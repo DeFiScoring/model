@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import resource
@@ -13,6 +14,7 @@ from collections import Counter
 from retrieval.retrieval_support import ConceptEmbedder, Reranker
 
 from dsi_intelligence.assistant.search import SearchPorts
+from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import fail
 from dsi_intelligence.knowledge.release.exclusion import exclusion_list
 from dsi_intelligence.retrieval.bench.corpus import DEV, REVISION, pools_of
@@ -22,7 +24,7 @@ from dsi_intelligence.retrieval.rank import words
 from dsi_intelligence.retrieval.retriever import create_retriever
 from dsi_intelligence.retrieval.vectors import build_vectors
 
-MODES = ("lexical", "embedding", "reranking", "combined")
+MODES = ("exact", "lexical", "hashed", "embedding", "reranking", "combined")
 DEPTH, CONTEXT, CALLS, RSS_CAP = 5, 600, 8, 384
 
 
@@ -77,10 +79,26 @@ class Measured:
         return self.retriever.resolve(citation, **given)
 
 
-async def bench(mode):
+def workload(scale):
+    docs, code = len(DEV["documents"]), len(DEV["code"])
+    return {
+        **DEV,
+        "documents": [*DEV["documents"], *(
+            {"id": f"doc.inventory-{i}", "text": f"The stationery cabinet contains assorted envelopes in tray {i}."}
+            for i in range(docs * (scale - 1))
+        )],
+        "code": [*DEV["code"], *(
+            {"id": f"code.inventory-{i}", "text": f"envelope_tray = {i}\n", "path": f"synthetic/inventory_{i}.py", "start_line": 1}
+            for i in range(code * (scale - 1))
+        )],
+    }
+
+
+async def bench(mode, scale):
     cap = RSS_CAP * 1024**2
     resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
-    pools = pools_of(DEV, exclusion_list(version="benchmark"))
+    cases = workload(scale)
+    pools = pools_of(cases, exclusion_list(version="benchmark"))
     operations = Requests()
     embedder = Embeddings(operations) if mode in ("embedding", "combined") else None
     reranker = Reranker(operations.score) if mode in ("reranking", "combined") else None
@@ -90,8 +108,13 @@ async def bench(mode):
         vectors = await build_vectors(embedder=embedder, view=view)
         operations.by_arm.clear()
     port = SearchPorts(embedder=embedder, reranker=reranker, vectors=vectors)
-    retriever = Measured(create_retriever(**pools, **port.options(), config={**port.settings(), "cache_size": 0}), operations)
-    parameters = dict(queries=DEV["queries"], revision=REVISION, as_of="2026-06-01T00:00:00Z", k=DEPTH, budget_tokens=CONTEXT)
+    cfg = {**port.settings(), "cache_size": 0}
+    if mode == "exact":
+        cfg["arms"] = ["exact"]
+    elif mode == "hashed":
+        cfg["arms"].append("hashed")
+    retriever = Measured(create_retriever(**pools, **port.options(), config=cfg), operations)
+    parameters = dict(queries=cases["queries"], revision=REVISION, as_of="2026-06-01T00:00:00Z", k=DEPTH, budget_tokens=CONTEXT)
     result = await evaluate(retriever, **parameters)
     dispatched, degraded = dict(operations.by_arm), dict(operations.degraded)
     tracemalloc.start()
@@ -100,10 +123,12 @@ async def bench(mode):
     tracemalloc.stop()
     retriever.packing = Counter()
     await evaluate(retriever, **parameters)
-    fields = ("queries", "query_digest", "answerable", "unanswerable", "answered_recall", "budget_recall", "precision",
-              "correct_abstentions", "wrong_abstentions", "citations", "invalid_citations", "latency_ms")
+    fields = ("queries", "query_digest", "answerable", "unanswerable", "recall", "answered_recall", "budget_recall", "mrr", "precision",
+              "correct_abstentions", "wrong_abstentions", "citations", "invalid_citations", "disputes", "disputes_marked", "latency_ms")
     print(json.dumps({
         "mode": mode, "synthetic": True, **{k: result[k] for k in fields},
+        "index_scale": scale, "documents": len(cases["documents"]), "code_chunks": len(cases["code"]),
+        "corpus_digest": digest(cases), "result_digest": digest(result["rows"]),
         "false_answers": result["unanswerable"] - result["correct_abstentions"],
         "k": DEPTH, "context_tokens": CONTEXT, "calls_per_query": CALLS, "address_space_cap_mib": RSS_CAP,
         "requests": dispatched, "degraded": degraded, "packing": dict(retriever.packing), "additional_peak_kib": round(peak / 1024, 2),
@@ -112,8 +137,12 @@ async def bench(mode):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        asyncio.run(bench(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", nargs="?", choices=MODES)
+    parser.add_argument("--scale", type=int, default=1, choices=(1, 2))
+    args = parser.parse_args()
+    if args.mode is not None:
+        asyncio.run(bench(args.mode, args.scale))
     else:
         for mode in MODES:
-            subprocess.run([sys.executable, "-m", "tests.assistant.bench_search", mode], check=True)
+            subprocess.run([sys.executable, "-m", "tests.assistant.bench_search", mode, "--scale", str(args.scale)], check=True)

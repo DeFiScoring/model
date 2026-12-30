@@ -11,6 +11,6 @@ exact query and full embedder identity. Authority, filters and live rights remai
 
 From `native/python` run `uv run --locked python -m tests.retrieval.bench_exact_vectors`. Optionally pass row sizes on the
 command line. At each size the benchmark resets seed 32, builds 384-dimensional unit vectors, then verifies exact top-50
-parity and reports 11 timed scans per mode. It measures scratch allocations in a separate traced invocation and cancels
-a bounded scan after its first cooperative block. Resident process RSS includes the generated index. The benchmark measures
-ranking and cancellation, while the two-pool regression measures query embedding calls.
+parity and reports 21 timed scans per mode with alternating execution order. It measures scratch allocations in a separate
+traced invocation and records the first cooperative block and the delay from cancellation to scan exit. Resident process
+RSS includes the generated index. The two-pool regression measures query embedding calls separately.

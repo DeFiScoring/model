@@ -37,7 +37,6 @@ from .retrieval import _class_of
 
 Json = dict[str, Any]
 SCHEMA = "dsi.assistant-search.v1"
-TASK = "retrieval_search"
 _FIELDS = ("schema", "catalogue", "places", "min-version", "registry_digest", "budget", "classification", "embed", "rerank")
 _ARM = ("model", "profile", "role", "authority")
 _AUTHORITY = ("program", "state", "anchor", "policy", "tools")
@@ -135,7 +134,7 @@ def search_task(
 
 def _qualification(registry: Any, model: Any, classification: str, clock: Callable[[], float]) -> None:
     at = iso(clock())
-    approved, _ = registry.qualification(model, TASK, at)
+    approved, _ = registry.qualification(model, f"retrieval_{model.kind}", at)
     if approved is None or registry.run_refusals(model, at):
         fail("refused", "search_model_not_qualified")
     if _CLASSES.index(classification) > _CLASSES.index(approved["scope"]["max_classification"]):
@@ -260,10 +259,11 @@ async def _open_arm(
             await checked()
             return await gateway.rerank(task, **given, timeout_ms=timeout)
 
+    task_kind = f"retrieval_{kind}"
     port, limits = connect(
         registry, model, gateway=LimitedGateway(),
-        task={**task, "task_id": task["task_id"].rsplit(".", 1)[0], "risk": "low", "classification": classification},
-        clock=clock, task_kind=TASK,
+        task={**task, "task_id": task["task_id"].rsplit(".", 1)[0], "kind": task_kind, "risk": "low", "classification": classification},
+        clock=clock, task_kind=task_kind,
     )
     port.check_standing = checked
     port.allows_passage = lambda p: _allows(p, classification, kind)

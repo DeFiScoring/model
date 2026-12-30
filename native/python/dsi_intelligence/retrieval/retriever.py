@@ -372,6 +372,8 @@ class Retriever:
             holds = index.holds(names, i) and (form is None or form(docs[i]["text"]))
             if cfg["min_rerank"] is not None:
                 supported = "rerank" in x and x["rerank"] >= cfg["min_rerank"]
+                if cfg["demands"]:
+                    supported = supported and holds and not (strict and match == 0)
             else:
                 worded = (match == 1 or covered >= enough) and about
                 supported = holds and not (strict and match == 0) and (worded or close >= cfg["min_similarity"])
@@ -558,8 +560,19 @@ class Retriever:
             if i in by_id and not excluded(self._exclusion, by_id[i]):
                 left[by_id[i]["pool"]].append(i)
         recheck = _get(self._code, "recheck")
-        live = set(_get(self._documents, "store").recheck(view, left["documents"])["live"]) if view is not None else set()
+        checked = _get(self._documents, "store").recheck(view, left["documents"]) if view is not None else {"live": []}
+        if (self._reranker is not None or "learned" in self.config["arms"]) and view_rights(view) is not None and checked.get("same_state") is not True:
+            fail("drift", "retrieval_release_changed")
+        live = set(checked["live"])
         return live | set(recheck(left["code"]) if recheck is not None else left["code"])
+
+    def _ranking_permissions(self, docs: Sequence[Record]) -> dict[str, list[str]]:
+        allowed = {}
+        for arm, port in (("learned", self._embedder if "learned" in self.config["arms"] else None), ("rerank", self._reranker)):
+            if (allows := _get(port, "allows_passage")) is not None:
+                pools = self.config.get(f"{arm}_pools", ("documents", "code"))
+                allowed[arm] = [d["id"] for d in docs if d["pool"] in pools and allows(d)]
+        return allowed
 
     async def search(
         self, *, query: Any = None, as_of: Any = None, revision: Any = None, release: Any = None, k: Any = 8, filters: Any = _NO_FILTERS,
@@ -611,10 +624,12 @@ class Retriever:
             return {**self._refused("retrieval_model_unavailable", base), "degraded": [why]}
         copy_keys = {d["id"]: _copy_key(d) for d in docs}
         key = self._cache_key(query, as_of, k, filters, base, named, e, docs, copy_keys)
+        permissions = self._ranking_permissions(docs)
+        rights = view_rights(e.view, _get(self._exclusion, "digest")) if self._reranker is not None or "learned" in self.config["arms"] else None
         degraded: set[str] = set()
         parts = with_subject(parts_of_question(query) if self.config["parts"] else [query])
         vector_ids = [(name, idx.get("generation")) for name, idx in sorted(self._vectors.items())]
-        saved_key = digest([key, vector_ids]) if vector_ids else key
+        saved_key = digest([key, vector_ids, rights, permissions]) if vector_ids or rights is not None or permissions else key
         entry = self._cache.get(saved_key)
         if entry is not None and self._impact is not None and not self._impact.is_live(entry.node):
             entry = None
@@ -623,8 +638,6 @@ class Retriever:
             entry = await self._find(e, by_id, copy_keys, parts, k, state, set(named["records"]), degraded, signal, key)
             if why := await self._check_ports(signal):
                 return {**self._refused("retrieval_model_unavailable", base), "degraded": [why]}
-            if self.config["cache_size"] > 0 and not degraded and entry.taken:
-                self._keep(saved_key, entry)
 
         out = e.out + [{"id": i, "reason": "dispute_truncated"} for i in entry.cut]
         shown = [i for x in entry.taken for i in (x["id"], *x.get("copies", ()))]
@@ -632,6 +645,10 @@ class Retriever:
             live = self._live(e.view, shown, by_id)
         except Exception as x:
             return self._refused(_code_of(x, "knowledge_unavailable"), base)
+        if permissions and permissions != self._ranking_permissions(docs):
+            return self._refused("retrieval_permissions_changed", base)
+        if not cached and self.config["cache_size"] > 0 and not degraded and entry.taken and all(i in live for i in shown):
+            self._keep(saved_key, entry)
         out += [{"id": i, "reason": "withdrawn_during_query"} for i in shown if i not in live]
         kept = self._join_support([x for x in entry.taken if x["id"] in live], by_id)
         claims = _claims(kept, by_id, e.hidden)

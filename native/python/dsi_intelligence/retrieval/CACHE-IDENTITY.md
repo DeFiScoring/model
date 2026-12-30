@@ -8,7 +8,9 @@ Passage-space identity comes from the registry's `index_digest` and includes the
 text form and input limits. Query prefixes and reranker artifacts are bound to results. A registered query-only profile
 change can reuse compatible passage vectors and still miss the result cache. Build reuse reselects rows from the current
 embedding view and checks the text and rights on each reuse. A signed audience, purpose, notice or exclusion change makes a
-prior index ineligible at search time. Registered ports are checked again even for a warm result.
+prior index ineligible at search time. Learned result keys also bind the current audience, purpose, notice and per-port
+passage permissions. Registered ports are checked again even for a warm result. A signed release or notice change during
+learned ranking invalidates the result, including when every returned passage would still resolve in the new release.
 
 Keep the indexes and vector diagnostics in operator storage. Turn off learned arms to fall back to the deterministic search
 while an index is being rebuilt.

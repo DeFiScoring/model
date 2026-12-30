@@ -119,3 +119,81 @@ def test_a_current_signed_view_must_match_notice_audience_and_exclusion():
     assert vector_problem(index, port, view["release"], rights=view_rights(changed, NONE.digest)) == "vectors_rights_changed"
     assert vector_problem(index, port, view["release"], rights=view_rights(view, "e" * 64)) == "vectors_rights_changed"
     assert vector_problem(index, port, view["release"], rights=view_rights({**view, "audience": "other"}, NONE.digest)) == "vectors_rights_changed"
+
+
+def signed_view(documents):
+    store = documents["store"]
+
+    def view(*, purpose, audience, use="rag"):
+        return {**store.view(use=use), "purpose": purpose, "audience": audience}
+
+    def recheck(previous, ids):
+        current = view(purpose=previous["purpose"], audience=previous["audience"])
+        same = all(current[field] == previous[field] for field in ("release", "notice"))
+        return {**store.recheck(previous, ids), "same_state": same}
+
+    return {**documents, "store": SimpleNamespace(view=view, recheck=recheck)}
+
+
+@pytest.mark.parametrize("field", ["audience", "purpose"])
+def test_a_warm_ranking_cannot_bypass_scope_checks(field):
+    seen = []
+
+    async def embed(texts, *, signal=None):
+        seen.extend(texts)
+        return [[1, 0] for _ in texts]
+
+    source = signed_view(pool([doc("a", "Reserve policy first passage.")]))
+    port = SimpleNamespace(name="same", version="1", model_digest="a" * 64, dim=2, embed=embed)
+    view = source["store"].view(use="embedding", audience=source["audience"], purpose=source["purpose"])
+    index = run(build_vectors(embedder=port, view=view, exclusion=NONE.digest))
+    kwargs = dict(documents=source, exclusion=NONE, embedder=port, vectors={"documents": index}, config={"arms": ["learned"]})
+    r = create_retriever(**kwargs)
+    assert ids(ask(r, "reserve policy")) == ["doc.a"]
+    assert ask(r, "reserve policy")["cached"]
+    source[field] = "different"
+    warm = ask(r, "reserve policy")
+    assert warm == ask(create_retriever(**kwargs), "reserve policy")
+    assert ids(warm) == [] and warm["degraded"] == ["documents:vectors_rights_changed"] and len(seen) == 2
+
+
+@pytest.mark.parametrize("change", ["notice", "release"])
+def test_a_release_state_change_during_reranking_invalidates_the_rank_even_if_its_top_passage_survives(change):
+    underlying = pool([doc("a", "The reserve policy has 4 checks."), doc("b", "The reserve policy has 8 checks.")])
+    source = signed_view(underlying)
+    calls = []
+
+    async def score(_q, texts, *, signal=None):
+        calls.append(texts)
+        if change == "notice":
+            underlying["store"].withdraw("doc.b")
+        elif len(calls) == 1:
+            underlying["store"]._release = {"generation": 2, "manifest_sha256": "1" * 64}
+        return [1 for _ in texts]
+
+    reranker = SimpleNamespace(name="scope", version="1", score=score, allows_passage=lambda _: True)
+    r = create_retriever(documents=source, exclusion=NONE, reranker=reranker)
+    stale = ask(r, "reserve policy")
+    assert stale["code"] == "retrieval_release_changed" and stale["passages"] == [] and r._cache == {}
+    fresh = ask(r, "reserve policy")
+    assert len(calls) == 2 and ids(fresh) == (["doc.a"] if change == "notice" else ["doc.a", "doc.b"])
+
+
+def test_a_warm_rerank_rechecks_per_passage_permissions():
+    documents = pool([doc("a", "The reserve policy has 4 checks."), doc("b", "The reserve policy has 8 checks.")])
+    authorized = {"doc.a", "doc.b"}
+    received = []
+
+    async def score(_q, texts, *, signal=None):
+        received.append(texts)
+        return [i for i in range(len(texts))]
+
+    reranker = SimpleNamespace(name="scope", version="1", score=score, allows_passage=lambda p: p["id"] in authorized)
+    kwargs = dict(documents=documents, exclusion=NONE, reranker=reranker)
+    r = create_retriever(**kwargs)
+    assert ask(r, "reserve policy")["status"] == "ok"
+    assert ask(r, "reserve policy")["cached"]
+    authorized.remove("doc.b")
+    warm = ask(r, "reserve policy")
+    assert warm == ask(create_retriever(**kwargs), "reserve policy")
+    assert received[1:] == [["The reserve policy has 4 checks."]] * 2

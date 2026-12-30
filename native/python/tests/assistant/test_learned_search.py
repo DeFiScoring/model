@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from functools import partial
 from types import SimpleNamespace
 
 import pytest
@@ -47,14 +48,16 @@ STAND_IN = PROGRAM.replace(b'        if path == b"/v1/chat/completions":\n', ROU
 @pytest.fixture(params=("embed", "rerank"))
 def station(repo, tmp_path, monkeypatch, request):
     kind = request.param
-    case = Released(repo, tmp_path)
+    task_kind = f"retrieval_{kind}"
+    case = Released(repo, tmp_path, access_class="public")
     world = model_authority(tmp_path / "people")
     fixture = shelf(tmp_path / "model", kind, program=STAND_IN)
-    fixture.profile.update({"role": "repository_analyst", "tasks": [search.TASK]})
+    fixture.profile["role"] = "repository_analyst"
     fixture.profile["serving"]["memory_bytes"] = 200_000_000
-    dates = {"issued_at": "2025-01-01T00:00:00Z", "expires_at": "2028-01-01T00:00:00Z"}
+    dates = {"issued_at": "2026-01-01T00:00:00Z", "expires_at": "2027-01-01T00:00:00Z"}
+    monkeypatch.setattr(fixture, "receipt", partial(fixture.receipt, measured_at="2025-12-30T00:00:00Z"))
     fixture.sign(world, "admission", fixture.admission(**dates))
-    fixture.sign(world, "qualification", fixture.qualification(task_kind=search.TASK, **dates))
+    fixture.sign(world, "qualification", fixture.qualification(task_kind=task_kind, **dates))
     registry = fixture.open(world, verify=False)
     m = registry.models()[0]
     (fixture.server / "answers.json").write_text("{}")
@@ -74,7 +77,7 @@ def station(repo, tmp_path, monkeypatch, request):
             return [[1, 0, 0, 0, 0] if NOTE in text else [0, 1, 0, 0, 0] for text in texts]
         p = SimpleNamespace(
             **pin(m), embed=embed, query_prefix=settings(m)["query_prefix"],
-            retrieval_profile={"pin": pin(m), "settings": settings(m), "index_digest": index_digest(m), "task_kind": search.TASK},
+            retrieval_profile={"pin": pin(m), "settings": settings(m), "index_digest": index_digest(m), "task_kind": task_kind},
         )
         opts = {"purpose": "engineering", "audience": "programme"}
         built = run(build_vectors(embedder=p, view=case.store.view(use="embedding", **opts), exclusion=exclusion_for(None, env).digest))
@@ -83,19 +86,19 @@ def station(repo, tmp_path, monkeypatch, request):
         vectors.chmod(0o600)
         arm["vectors"] = str(vectors)
         arm["generation"] = built["generation"]
-    task = search.search_task(query, registry.digest, m.digest, kind, classification="internal", budget=budget, generation=arm.get("generation"))
+    task = search.search_task(query, registry.digest, m.digest, kind, classification="public", budget=budget, generation=arm.get("generation"))
     who = {"actor": "analyst", "role": arm["role"], "purpose": "answer", "task_id": task}
     (office.places["state"] / "sessions.json").write_text(json.dumps({office.token: list(who.values())}))
     arm["authority"] = str(office.file(sessions=[{**who, "session": office.token}]))
     config = {
         "schema": search.SCHEMA, "catalogue": str(catalogue), "places": str(places), "min-version": "1", "registry_digest": registry.digest,
-        "classification": "internal", "budget": budget,
+        "classification": "public", "budget": budget,
         "embed": arm if kind == "embed" else None, "rerank": arm if kind == "rerank" else None,
     }
     file = fixture.base / "search.json"
     file.chmod(0o600) if file.exists() else file.touch(mode=0o600)
 
-    def invoke(learned=True, question=QUESTION, classification="internal"):
+    def invoke(learned=True, question=QUESTION, classification="public"):
         file.write_text(json.dumps(config))
         out, err = [], []
         argv = ["--website", str(case.repo.dir), "--repo", PRODUCT, "--revision", case.revision, "--release", case.id, "--knowledge", str(case.file), "--json"]

@@ -13,13 +13,14 @@ from random import Random
 from statistics import median, quantiles
 
 from dsi_intelligence.core.cancel import Cancelled, CancelToken
+from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.retrieval.rank import unit
 from dsi_intelligence.retrieval.top_vectors import select_vectors
 from dsi_intelligence.retrieval.vectors import rank_all
 
 DIM = 384
 DEPTH = 50
-REPEATS = 11
+REPEATS = 21
 
 
 async def worker(count):
@@ -36,27 +37,33 @@ async def worker(count):
         return (await select_vectors(index, docs, q, DEPTH)).hits
 
     oracle = await exact()
-    for name, run in (("reference", exact), ("bounded", bounded)):
+    arms = (("reference", exact), ("bounded", bounded))
+    for _, run in arms:
         assert await run() == oracle
-        times = []
-        for _ in range(REPEATS):
+    times = {name: [] for name, _ in arms}
+    for trial in range(REPEATS):
+        for name, run in (arms if trial % 2 == 0 else reversed(arms)):
             before = time.perf_counter()
-            await run()
-            times.append((time.perf_counter() - before) * 1000)
+            ranked = await run()
+            times[name].append((time.perf_counter() - before) * 1000)
+            assert ranked == oracle
+    for name, run in arms:
         tracemalloc.start()
         assert await run() == oracle
         _, peak = tracemalloc.get_traced_memory()
         tracemalloc.stop()
         result = {
-            "rows": count, "dimensions": DIM, "depth": DEPTH, "trials": REPEATS, "mode": name, "p50_ms": round(median(times), 2),
-            "p95_ms": round(quantiles(times, n=20, method="inclusive")[-1], 2), "scratch_kib": round(peak / 1024, 2),
-            "index_process_rss_mib": round(resident, 2),
+            "rows": count, "dimensions": DIM, "depth": DEPTH, "trials": REPEATS, "mode": name, "p50_ms": round(median(times[name]), 2),
+            "p95_ms": round(quantiles(times[name], n=20, method="inclusive")[-1], 2), "scratch_kib": round(peak / 1024, 2),
+            "index_process_rss_mib": round(resident, 2), "ranked_digest": digest(oracle),
         }
         if name == "bounded":
             token = CancelToken()
+            dispatched = time.perf_counter()
             scanning = asyncio.create_task(select_vectors(index, docs, q, DEPTH, token))
             await asyncio.sleep(0)
             before = time.perf_counter()
+            result["first_block_ms"] = round((before - dispatched) * 1000, 3)
             token.cancel()
             try:
                 await scanning
