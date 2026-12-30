@@ -23,7 +23,7 @@ from conftest import Repo
 from legacy import ROOT
 from samples import sample
 
-from dsi_intelligence.assistant.code_index import EXTRACTOR
+from dsi_intelligence.assistant.code_index import EXTRACTOR, NATIVE
 from dsi_intelligence.core.errors import DsiError
 
 Json = dict[str, Any]
@@ -215,7 +215,8 @@ def install_index(repo: Repo, commit: str, dir: Path) -> Path:
 def index_of(repo: Repo, commit: str) -> Json:
     """The index document itself, without its file."""
     index = json.loads(recorded_index(repo, commit).partition(b"\n")[2])["index"]
-    assert index["extractor"]["digest"] == EXTRACTOR["digest"] or (ENGINEERING and index["extractor"]["version"] == "4")
+    extractor = index["extractor"]
+    assert extractor["digest"] == EXTRACTOR["digest"] or (ENGINEERING and (extractor["name"], extractor["version"]) == NATIVE)
     return index
 
 

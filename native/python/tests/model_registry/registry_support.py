@@ -8,18 +8,27 @@ import struct
 from pathlib import Path
 from typing import Any
 
-from approvals.approval_support import CONTEXT, StandIn, World
+from approvals.approval_support import CONTEXT, Rust, StandIn, World
+from readiness.readiness_support import evaluation
 
 from dsi_intelligence.core.canonical import digest, sha256
-from dsi_intelligence.model_registry.decisions import ModelDecisions
+from dsi_intelligence.model_registry.decisions import PURPOSES, ModelDecisions
 from dsi_intelligence.model_registry.documents import Catalogue
-from dsi_intelligence.model_registry.registry import Registry, open_registry
+from dsi_intelligence.model_registry.qualification import MAPPING_DIGEST
+from dsi_intelligence.model_registry.registry import Model, Registry, open_registry
+from dsi_intelligence.specialists.profiles.catalog import profile as specialist_profile
 
 Json = dict[str, Any]
 AT, START, END = "2026-12-27T12:00:00Z", "2026-12-01T00:00:00Z", "2027-03-01T00:00:00Z"
 TEMPLATE = "{{ synthetic }}"
 AUTHORS = ["model-writer"]
 OPERATIONS = ("model_admit", "model_qualify")
+SPECIALIST_ID = "protocol-intelligence"
+TASK_KIND = "protocol_intelligence"
+
+
+def context_for(kind: str) -> Json:
+    return {**CONTEXT, "purpose": PURPOSES[kind]}
 
 
 def _text(s: str) -> bytes:
@@ -71,12 +80,12 @@ class Shelf:
         self.prompt: Json = {"schema": "dsi.model-prompt.v1", "id": "triage", "version": 1, "sha256": sha256("Sort."), "bytes": 5}
         self.profile: Json = {
             "schema": "dsi.model-profile.v1", "id": "triage-tiny", "revision": 1, "role": "triage", "weights": "", "adapter": None, "runtime": "", "prompt": "",
-            "specialist": {"id": "protocol-triage", "version": 1, "digest": "d" * 64},
+            "specialist": {"id": SPECIALIST_ID, "version": 1, "digest": specialist_profile(SPECIALIST_ID)["digest"]},
             "serving": {
                 "context_tokens": 2048, "parallel": 2, "max_output_tokens": 256, "batch_tokens": 512, "memory_bytes": 10**9, "own_bytes_per_token": 100,
                 "memory_basis": "estimated",
             },
-            "tasks": ["triage"], "scope": {"max_classification": "internal", "risk_ceiling": "low"},
+            "tasks": [TASK_KIND], "scope": {"max_classification": "internal", "risk_ceiling": "low"},
         }
         self.adapters: list[Json] = []
         self.admissions: list[Json] = []
@@ -121,31 +130,52 @@ class Shelf:
     def admission(self, **o: Any) -> Json:
         return {"schema": "dsi.model-admission.v1", "profile": self.id, "use": "local_trial", "issued_at": START, "expires_at": END, **o}
 
+    def model(self) -> Model:
+        adapter = next((a for a in self.adapters if digest(a) == self.profile["adapter"]), None)
+        return Model(self.id, self.profile, self.weights, adapter, self.runtime, self.prompt if self.profile["prompt"] else None)
+
     def receipt(self, **o: Any) -> Json:
-        return {"schema": "dsi.synthetic-receipt.v1", "profile": self.id, "synthetic": False, "identity": "verified", "result": "completed", **o}
+        m = self.model()
+        parts = {**m.evaluated_parts(), **{k: sha256(k) for k in ("tools", "corpus", "policy")}}
+        parts["tokenizer"] = parts["tokenizer"] or sha256("unknown synthetic tokenizer")
+        capability = "protocol-intelligence" if m.kind == "chat" else "retrieval"
+        return evaluation(**{"profile": self.id, "capability": capability, "parts": parts, "candidate": digest(parts), "measured_at": "2026-11-30T00:00:00Z", **o})
 
     def qualification(self, **o: Any) -> Json:
+        r = self.receipt()
+        m = self.model()
         return {
-            "schema": "dsi.model-qualification.v1", "version": 1, "profile": self.id, "task_kind": "triage",
-            "scope": {"max_classification": "internal", "risk_ceiling": "low"}, "max_context_tokens": 2048, "evidence": [digest(self.receipt())],
+            "schema": "dsi.model-qualification.v2", "version": 1, "profile": self.id, "task_kind": self.profile["tasks"][0],
+            "binding": {"mapping": MAPPING_DIGEST, "candidate": r["candidate"], "specialist": self.profile["specialist"], "parts": r["parts"], "model_kind": m.kind},
+            "scope": {"max_classification": "public", "risk_ceiling": "low"}, "max_context_tokens": 2048, "evidence": [digest(r)],
             "measured": {"latency_ms_p95": 900, "cost_per_accepted_micros": 40}, "issued_at": START, "expires_at": END, **o,
         }
 
     def sign(self, world: World, kind: str, statement: Json) -> Json:
         """A person signs, the authority records it, and the person adds the record to the catalogue."""
         d = ModelDecisions(world.service)
-        out = d.record(kind, statement, world.approve(d.request_for(kind, statement, CONTEXT, AUTHORS)), CONTEXT, AUTHORS)
+        receipts = [self.receipt()] if kind == "qualification" else []
+        context = context_for(kind)
+        request = d.request_for(kind, statement, context, AUTHORS, receipts=receipts)
+        out = d.record(kind, statement, world.approve(request, statement={"authors": AUTHORS}), context, AUTHORS, receipts=receipts)
         assert out["status"] == "done", out
-        record = {"statement": statement, "request": out["request"]}
+        record = {"statement": statement, "request": out["request"], **({"receipts": receipts} if receipts else {})}
         (self.admissions if kind == "admission" else self.qualifications).append(record)
         return record
 
 
-def model_authority(root: Path) -> StandIn:
-    """The stand-in with the two operations for models. The Rust program does not know them yet, see test_decisions.py."""
+def model_authority(root: Path, *, real: bool = False) -> World:
+    """A test authority with explicit opt-in for the model decision operations."""
     root.mkdir(parents=True, exist_ok=True)
+    if real:
+        return Rust(root, configure=enable_model_authority)
     w = StandIn(root)
-    for o in OPERATIONS:
-        w.policy["operations"][o] = {"reviewer_roles": ["human-owner"], "purposes": ["delivery"], "max_age_ms": 3_600_000, "max_run_ms": 60_000}
+    enable_model_authority(w.policy)
     w.policy_digest = digest(w.policy)
     return w
+
+
+def enable_model_authority(policy: Json) -> None:
+    policy["issuers"]["issuer-people"]["audiences"].append("models")
+    for o, purpose in zip(OPERATIONS, PURPOSES.values(), strict=True):
+        policy["operations"][o] = {"reviewer_roles": ["human-owner"], "purposes": [purpose], "max_age_ms": 3_600_000, "max_run_ms": 60_000}

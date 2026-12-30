@@ -145,3 +145,37 @@ The four sets after `dev` hold 123 families. A family counts as a whole, because
 - The weakest places stay visible in `families_not_clean`. `every_feed_dark` and `reorg_one_report` are never found, and of the reports in sources with random gaps 4 of 22 are right.
 - Six reports are still not covered by the run: four other methods, the comparison of estimators and the finality study.
 - All data is invented. No real incident was tested.
+
+## Installed native process controls
+
+From `native/python/eval`, use an explicitly installed runtime Python to identify
+its package and the worker. Use that same executable for the invocation.
+
+```sh
+/path/to/installed/python -I adapters/benchmark_runtime.py --identify > process.json
+python -m dsi_eval.benchmarks runtime synthetic.json --process process.json
+python -m dsi_eval.benchmarks reliability synthetic.json --process process.json
+python -m dsi_eval.benchmarks rates synthetic.json --process process.json
+python -m dsi_eval.benchmarks specialists synthetic.json --process process.json
+```
+
+A sample `synthetic.json` is
+`{"synthetic":true,"requests":6,"parallel":2,"context_tokens":2048}`.
+The runtime exercises the real gateway with a scripted provider. The rates and
+specialist controls also run the installed assistant's evidence and receipt
+checks. Reliability exercises cancellation and an oversized prompt. The external
+clock covers process startup and reply validation. Worker elapsed time and Linux
+process high-water RSS have their own fields. GPU coverage is unknown. Every
+control has null independent acceptance and unit cost.
+
+For an existing versioned trial receipt, set `trial_receipt_digest` in the
+process file to its canonical document digest. Run
+`python -m dsi_eval.benchmarks trial RECEIPT.json --process process.json`.
+Native schema checks, cleanup rules, load counts and distributions are validated
+in the worker. Import preserves the receipt source and offers inspection only.
+The current trial format does not bind the registered benchmark context,
+quantization, host identity and measurement policy for a resource admission.
+The CLI with no process retains its unavailable or unrun behavior.
+
+Rollback removes the optional process flags. Qualified or random-weight
+experiments still use their separately authorized native trial entry point.

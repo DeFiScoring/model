@@ -1,4 +1,4 @@
-//! Liquidation calls on Aave v3.3 to v3.6, worked out by hand, and laws for generated calls.
+//! Liquidation calls on Aave v3.3 to v3.7, worked out by hand, and laws for generated calls.
 //!
 //! The 47 cases of the independent Python oracle run in `dsi-risk/tests/oracle.rs`, and what the published contracts answered
 //! in `dsi-domain-tools/tests/contracts.rs`.
@@ -114,7 +114,7 @@ fn what_was_not_read_and_what_cannot_be_gets_no_number() {
         change(&mut c);
         code(&c)
     };
-    assert_eq!(code(&Call { release: "aave-v3.7".into(), ..good.clone() }), "unsupported_release");
+    assert_eq!(code(&Call { release: "aave-v3.8".into(), ..good.clone() }), "unsupported_rounding_profile");
     assert_eq!(with(|c| c.release = "aave-v2".into()), "unsupported_rounding_profile");
     assert_eq!(with(|c| c.collateral.price = None), "missing_price");
     assert_eq!(with(|c| c.collateral.price = Some(U256::ZERO)), "missing_price");
@@ -149,7 +149,7 @@ fn a_call_makes_no_token_and_never_takes_more_than_there_is() {
     let mut reached = 0;
     for _ in 0..3_000 {
         let mut c = call(1, 1, 1, 1);
-        c.release = g.pick(&["aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6"]).into();
+        c.release = g.pick(&["aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6", "aave-v3.7"]).into();
         c.collateral = Collateral {
             balance: g.big(n(1), n(1_000 * ETHER)),
             decimals: g.pick(&[6, 8, 18]),
@@ -193,4 +193,33 @@ fn from_v3_5_a_debt_is_rounded_up() {
     let outcome = |release: &str| seizure(&Call { release: release.into(), ..c.clone() }).unwrap();
     assert_eq!(outcome("aave-v3.4"), Outcome::MustNotLeaveDust);
     assert!(matches!(outcome("aave-v3.5"), Outcome::Liquidated(_)));
+}
+
+#[test]
+fn v3_7_rounds_collateral_down_and_the_protocol_fee_up_in_token_units() {
+    // At matching prices, two debt units buy two collateral units before the 25% bonus.
+    // v3.7 floors 2.5 to 2. Of these, floor(2/1.25) is principal and ceil(1/4) is the fee.
+    let mut c = call(10, 0, WAD / 2, 0);
+    c.collateral = Collateral { balance: n(10), decimals: 0, price: Some(n(100_000_000)), bonus_bps: 12_500, protocol_fee_bps: 2_500 };
+    c.debt = Debt { balance: n(2), decimals: 0, price: Some(n(100_000_000)) };
+    c.total_debt_base = n(200_000_000);
+    c.debt_to_cover = n(2);
+    c.release = "aave-v3.6".into();
+    let older = done(&c);
+    assert_eq!((older.repaid, older.seized, older.protocol_fee), (n(2), n(3), n(0)));
+
+    c.release = "aave-v3.7".into();
+    let latest = done(&c);
+    assert_eq!(latest, Seized { repaid: n(2), seized: n(2), protocol_fee: n(1), to_liquidator: n(1), debt_left: n(0), collateral_left: n(8) });
+
+    // In the inverse branch, all two collateral units cover ceil(2/1.25) debt units.
+    (c.collateral.balance, c.debt.balance, c.debt_to_cover) = (n(2), n(5), n(5));
+    c.total_debt_base = n(500_000_000);
+    let capped = done(&c);
+    assert_eq!((capped.repaid, capped.seized, capped.debt_left), (n(2), n(2), n(3)));
+
+    let overflow = Call { collateral: Collateral { balance: U256::MAX, ..c.collateral }, ..c.clone() };
+    assert_eq!(code(&overflow), "u256_overflow");
+    c.base_decimals = 6;
+    assert_eq!(code(&c), "liquidation_parameters");
 }

@@ -103,6 +103,7 @@ class Release(unittest.TestCase):
             ({**RUN, "status": "failed"}, "benchmark_not_complete"),
             ({**RUN, "problems": ["x"]}, "benchmark_not_complete"),
             ({**RUN, "schema": "x"}, "benchmark_not_complete"),
+            ({**RUN, "reports": {"expected": 10, "same": 10, "unrun": ["finality"]}}, "benchmark_not_complete"),
             ({**RUN, "seconds": 0}, "duration_not_measured"),
             ({**RUN, "seconds": 301}, "too_slow"),
         ):

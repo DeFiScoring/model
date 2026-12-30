@@ -14,7 +14,7 @@ use dsi_anomaly::config::Config;
 use dsi_anomaly::evaluate::run_scenario;
 use dsi_anomaly::synthetic::TICK;
 use serde_json::{Map, Value, json};
-use tapes::study::{Score, challenger, control, manifest, score};
+use tapes::study::{Score, challenger, control, manifest, score, shadow};
 use tapes::{DEV_SEEDS, DEVELOPMENT, FRESH_SEEDS, HELD_OUT};
 
 fn line(name: &str, s: &Score) {
@@ -40,6 +40,21 @@ fn both(families: &[&'static str], seeds: &[u32]) {
         line(&format!("challenger {k}"), &new[k]);
     }
     println!("{}", json!({ "policy": Policy::default().digest().unwrap(), "control": of(&old), "challenger": of(&new) }));
+}
+fn shadow_study() {
+    // Chosen separately from the original calibration and held-out seeds. The default policy is fixed.
+    let seeds = [81_001, 81_002, 81_003, 81_004, 81_005];
+    let old = score(HELD_OUT, &seeds, |t| control(t, &Config::default()));
+    let availability = score(HELD_OUT, &seeds, |t| challenger(t, &Policy::default()));
+    let guarded = score(HELD_OUT, &seeds, |t| shadow(t, &Policy::default()));
+    let of = |x: &std::collections::BTreeMap<String, Score>| x.iter().map(|(k, s)| (k.clone(), s.json())).collect::<Map<String, Value>>();
+    println!(
+        "{}",
+        json!({
+            "manifest": manifest(HELD_OUT, &seeds), "seeds": seeds, "policy": Policy::default().digest().unwrap(),
+            "control": of(&old), "availability": of(&availability), "shadow": of(&guarded),
+        })
+    );
 }
 /// How often the classifier gives each finding during the incidents of a held-out family.
 fn words(family: &str) {
@@ -93,6 +108,7 @@ fn main() {
         }
         Some("development") => both(DEVELOPMENT, &DEV_SEEDS),
         Some("held_out") => both(HELD_OUT, &FRESH_SEEDS),
-        _ => panic!("grid | manifest | development | held_out | sweep | words FAMILY | gaps"),
+        Some("shadow") => shadow_study(),
+        _ => panic!("grid | manifest | development | held_out | sweep | words FAMILY | gaps | shadow"),
     }
 }

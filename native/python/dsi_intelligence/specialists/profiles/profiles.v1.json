@@ -201,15 +201,15 @@
   },
   {
    "id": "scenario-forecasting",
-   "version": "1.1.0",
+   "version": "1.2.0",
    "title": "Forecasting and scenario-analysis research",
    "role": "quant-researcher",
    "answers_as": "financial-mathematician",
    "router_kind": "reasoning",
    "purpose": "Explains research-only estimates of the quant lab with their baseline and interval.",
-   "instructions": "You explain a research estimate. Always give its interval, its baseline and its time. It is an experiment on the data that it names and no prediction to act on.",
+   "instructions": "You explain a research estimate. Always give its interval and its time, and its baseline or the number of factors that were tried. It is an experiment on the data that it names and no prediction to act on.",
    "families": {
-    "estimate-explanation": {"identity": [], "claim_types": ["scenario_result", "source_statement"], "one_tool_of": ["lab.experiment.summary"], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1}
+    "estimate-explanation": {"identity": [], "claim_types": ["scenario_result", "source_statement"], "one_tool_of": ["lab.experiment.summary", "lab.factor.summary"], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1}
    },
    "criteria": [
     {"id": "figures", "measure": "Figures that differ from the tool receipt", "threshold": null},

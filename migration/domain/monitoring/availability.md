@@ -1,8 +1,28 @@
 # Is a source there at all? The availability monitor
 
 Record for [#229](https://github.com/DeFiScoring/model/issues/229). The code is `native/rust/crates/dsi-anomaly/src/availability.rs`.
-It runs beside the classifier, which is unchanged and stays the default. Nothing reads the monitor yet.
+It runs beside the classifier, which stays the default. The opt-in shadow projection is separate from the classifier and the original availability output.
 All tapes are synthetic. The author of the monitor also wrote them, so they are not a blind test.
+
+## Scoped shadow evidence
+
+`Monitor::shadow` reads one calibrated subject at a completed decision tick. It carries the record ID, digest, event time, collection time and known time separately for each source's last response and last progression. The scope includes network head sources. A fresh empty poll can be distinguished from a stopped endpoint and from a provider returning old observations. A late correction received now does not move the effective event time forward unless it actually supplies a newer event.
+
+Count independent origins after joining the alias relationships, including those declared by silent sources. A shared-failure group identifies correlated observations; the collector or the upstream service may still be responsible. Recent movement needs two independent sources. When heads are unavailable or recent progression cannot be established, the projection records what would resolve the ambiguity.
+
+Reports of a block removal include the evidence IDs. Matching independent reports can corroborate the same replacement and ancestor. A source's `linked` label is not a verified replay at this boundary. A single report, a mirrored report, an inconsistent transition and a raw `linked` claim therefore cannot become a confirmed incident in the shadow projection. Only a separate verified replay can establish the chain conclusion. The ordinary `dsi.availability/1` and classifier output are kept for historical comparisons.
+
+The monitor checkpoints use `dsi.availability-state/2` to retain the additional evidence. Restart by replaying the source records when a version 1 checkpoint is encountered. The checksum detects damaged checkpoints and does not authenticate their provenance. The scoped view refuses more than 32 calibrated sources or 32 open removal blocks, and at most 32 reports can be shown per removal. Bounds also apply to the waiting-record and report stores.
+
+From `native/rust`:
+
+```bash
+cargo run --release --locked --offline -p dsi-anomaly --example availability_shadow -- one_reorg_report 70007 45
+cargo run --release --locked --offline -p dsi-anomaly --example availability_shadow -- one_reorg_report 70007 45 restart-reverse
+cargo run --release --locked --offline -p dsi-anomaly --example availability_study -- shadow
+```
+
+The first two commands use the same public synthetic tape and produce identical scoped receipts. They include the ordinary classifier's findings on the same record prefix and whether its availability signal agrees. The study freezes the existing default policy, uses seeds 81001–81005 for the 20 public held-out generators and compares source-level flags. This is a new seeded sample from known generators, so it remains research evidence. Corroboration and requests for evidence are separate from detected feed failures and from confirmed reorganization counts.
 
 ## Plan, committed before a held-out tape was scored
 
@@ -83,15 +103,15 @@ Baseline on `92456b545a9c`, release build. The numbers of `family-scores.v1.json
 
 The monitor calls the first family `dark` and asks for evidence in the second, for every published seed. The labels, the vectors and the classifier did not change.
 
-## How it works
+## Historical availability output
 
 - **Two clocks.** The observation clock of a source moves with every arrival, the event clock only with a newer effective time or a greater height. A late correction does not make a feed fresh. A reading dated ahead of its own collection does not either.
 - **Rhythm.** The usual distance between readings and the share of missing ones come from the window before the start. A feed is silent when it missed so many in a row that chance alone does it once in 10,000 readings, and never fewer than 3. One or two long gaps in the window count as faults, three or more as habit. With fewer than 12 expected readings there is no judgement (`not_judged`).
 - **Independence.** Only upstream groups that were learned before the start count. A source that names another upstream later joins that group and never adds one.
 - **Reorganizations.** `confirmed` needs a linked replay of the headers, or two independent groups for the same removed block. Everything else is `evidence_requested` and ends after 10 ticks.
 - **Time.** `advance(until)` decides every tick, also without any record. Records that come after their tick was decided are refused and counted. A record without a time is refused and gives its source no credit.
-- **Restart.** `snapshot` has the schema `dsi.availability-state/1`, is sealed with its digest and belongs to one policy and one set of rhythms. Another version is refused. There is no migration from an older one.
-- **Bounds.** 20,000 waiting records, 4,096 sources, 32 open reports for each source. Over 5,000 ticks the snapshot stays the same size to within 100 bytes.
+- **Restart.** A checkpoint belongs to one policy and one set of rhythms. The shadow evidence fields are stored in format v2. A version 1 checkpoint needs replay from the original records.
+- **Bounds.** 20,000 waiting records, 4,096 sources, 4,096 open reports across sources, and 32 open reports for each source. The 5,000-tick test prints the sampled checkpoint sizes and verifies that the largest differs from the smallest by less than 100 bytes.
 
 A policy with other numbers has another digest. The rhythms name it, so a replay with another policy is refused.
 
@@ -107,7 +127,7 @@ cargo test --release --locked -p dsi-anomaly --test availability -- --show-outpu
 cargo run --release --locked -p dsi-anomaly --example availability_study -- held_out
 ```
 
-Other parts of the study: `grid`, `development`, `manifest`, `sweep`, `words`, `gaps`. A debug build checks the first seed of each held-out family and prints how many it checked. The workflow `native-anomaly.yml` makes a release build and checks all 200 tapes.
+Other parts of the study: `grid`, `development`, `manifest`, `sweep`, `words`, `gaps`, `shadow`. A debug build checks the first seed of each held-out family and prints how many it checked. The workflow `native-anomaly.yml` makes a release build and checks all 200 original tapes.
 
 ## Mutation
 

@@ -72,3 +72,30 @@ To take back one wrong relation, build the next graph with a relation that has `
 - `build_graph()` takes the upstream group from the recorded ancestors. A reworded copy whose origin nobody recorded still counts as a second origin.
 - No real protocol is in the graph yet. That needs released records with source rights.
 - If the source of a correction is withdrawn, the replaced claim does not return by itself. It needs a new claim.
+
+## Replay-bound specialist evidence
+
+Use `EvidenceResolver` when a task needs verified source independence, exact
+deployment identity or finality. It snapshots an authorized signed release
+directly from the store for a named purpose and audience, and checks its state
+again before use. The operator supplies read-only ports
+for admitted observations, a dated chain replay and a provider identity
+register. The ports are trust boundaries and must come from the evaluation's
+admitted inputs. The provider register must preserve known common ancestry as
+source rights and release visibility change. The task file supplies none of
+those facts.
+
+The resolver checks the exact released citation and bytes, known time,
+observation age, version and deployment, and the canonical block and finality
+at the requested cutoff. An unclassified upstream contributes no independent
+origin. Reworded mirrors with one provider stay together, as do exact copies
+and records connected by lineage. A relation uses an admitted statement digest
+and its exact UTF-16 locator. A late claim cannot support an earlier query.
+
+`protocols.profile_evidence.run_verified_specialist` adapts the verified
+metadata to the established specialist packet. It refreshes provenance before
+model dispatch and again before returning the result. The ordinary workflow
+entry point still requires the caller to wire this resolver to its admitted
+cohort and replay stores. This package contains no live chain or source port.
+Without those inputs, stop the verified route. Rolling back removes the
+opt-in adapter and leaves such evidence unresolved.

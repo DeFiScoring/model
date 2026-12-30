@@ -15,6 +15,7 @@ from ..core.jsre import js
 from ..core.kit import trim
 from ..core.times import utc_ms
 from .claims import Passage, note_allowed
+from .prompt_budget import fit_evidence
 from .question import unsupported_reason
 from .support import judge_support
 from .verification import CitationText, verify_claim
@@ -226,6 +227,7 @@ _OF_MODEL = (
 async def ask(
     query: Mapping[str, Any], *, source: Any, facts: Any = None, infer: Infer | None = None, ctx: Mapping[str, Any], role: str = _MODEL_ROLE,
     literal_needs_reader: bool | None = None, claim_verification: bool = False,
+    prompt_fits: Callable[[list[Json], Json], bool] | None = None,
 ) -> Json:
     """query: {question, repo, revision, release, as_of?}. release is a release ID, or "none".
 
@@ -233,6 +235,7 @@ async def ask(
     the repository without a model. infer: None, or infer(messages=, role=, schema=, classification=) -> a gateway result.
     role: the specialist that answers, one of ANSWER_ROLES. ctx: {started_at, clock() -> ISO time, revision_time, environment}.
     literal_needs_reader: see support.py. claim_verification: opt into the bounded citation check and recheck citations after inference.
+    prompt_fits checks the complete messages and schema before a model can see any evidence.
     """
     _check_query(query, ctx, role)
     question, revision, as_of = query["question"], query["revision"], query.get("as_of")
@@ -252,6 +255,13 @@ async def ask(
             rejected_evidence.append({"id": x["evidence"]["id"], "reason": why})
         else:
             items.append({**x, "label": f"E{len(items) + 1}"})
+    prompt_refused = False
+    if not unsupported and not known and items and infer is not None and prompt_fits is not None:
+        fitted = fit_evidence(items, lambda kept: prompt_fits(build_messages(question, kept, role), output_schema()))
+        prompt_refused = fitted is None
+        if fitted is not None and len(fitted) != len(items):
+            found = {**found, "gaps": [*found["gaps"], "prompt_evidence_omitted"]}
+            items = fitted
     ids = {x["evidence"]["id"] for x in items}
     shown, model = [f for f in known["facts"] if f["evidence"] in ids] if known else [], {}
     if unsupported:
@@ -262,6 +272,8 @@ async def ask(
         abstention = "no_verified_evidence"
     elif infer is None:
         abstention = "no_model_available"
+    elif prompt_refused:
+        abstention = "prompt_budget_exhausted"
     else:
         verification = (port, rejected_evidence, as_of or ctx["started_at"]) if claim_verification else None
         model = await _asked_model(infer, query, items, role, literal_needs_reader, verification=verification)

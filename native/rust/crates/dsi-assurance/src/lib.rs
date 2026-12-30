@@ -6,6 +6,7 @@ pub mod adapter;
 pub mod checklist;
 pub mod completeness;
 pub mod evaluate;
+pub mod proxy;
 pub mod records;
 
 pub use completeness::project;

@@ -18,18 +18,20 @@ from typing import Any
 
 from ..core.cancel import CancelToken, guarded
 from ..core.canonical import canonical, digest, sha256, u16, u16len
-from ..core.errors import fail
+from ..core.errors import DsiError, fail
 from ..core.kit import is_int, trim
 from ..core.times import utc_ms
 from ..knowledge.release.exclusion import excluded
 from .contradictions import possible_conflicts
 from .demands import demands_of
 from .filters import filter_problem, matches
+from .identity import profile_of, view_rights
 from .interface import HISTORICAL
 from .numbers import fixed
 from .question import answer_form, parts_of_question, with_subject
 from .rank import PoolIndex, build_index, fuse, literals
-from .vectors import finite_number, pin_of, stop_if_cancelled, vector_problem, vector_rank
+from .top_vectors import QueryEmbeddings, VectorSelection, select_vectors
+from .vectors import finite_number, pin_of, rank_all, stop_if_cancelled, vector_problem, verified_index
 
 Record = dict[str, Any]
 
@@ -145,11 +147,14 @@ class Retriever:
         arms = cfg["arms"]
         if not arms or any(a not in ARMS for a in arms) or ("learned" in arms and embedder is None) or ("entity" in arms and entities is None):
             fail("usage", "retrieval_arms")
+        if not is_int(cfg["depth"], 1):
+            fail("usage", "retrieval_depth")
         if cfg["min_rerank"] is not None and reranker is None:
             fail("usage", "reranker_required", "min_rerank needs one")
         self.config: Mapping[str, Any] = MappingProxyType(cfg)
         self._documents, self._code, self._exclusion, self._impact = documents, code, exclusion, impact
-        self._embedder, self._vectors, self._reranker, self._entities = embedder, vectors, reranker, entities
+        self._embedder, self._reranker, self._entities = embedder, reranker, entities
+        self._vectors = {name: verified_index(index) for name, index in vectors.items()}
         self._revision: str | None = None if code is None else _get(code, "revision")
         self._cache: dict[str, _Found] = {}
         self._indexes: dict[str, tuple[str, PoolIndex]] = {}
@@ -162,10 +167,27 @@ class Retriever:
         r, e = self._reranker, self._embedder
         # A rule that is off leaves no trace, so the keys stay those of the reference.
         cfg = {k: v for k, v in self.config.items() if self.config["demands"] or not k.startswith("demand")}
-        return digest({
+        pin = {
             "cfg": cfg, "reranker": None if r is None else {"name": r.name, "version": r.version}, "embedder": None if e is None else pin_of(e),
-            "vectors": [[k, v["model"], v["scope"]] for k, v in self._vectors.items()], "exclusion": _get(self._exclusion, "digest"),
-        })
+            "vectors": [[k, v.get("model"), v.get("scope")] for k, v in self._vectors.items()], "exclusion": _get(self._exclusion, "digest"),
+        }
+        for kind, port in (("embedder", e), ("reranker", r)):
+            if port is not None and (identity := {k: v for k in ("query_prefix", "preprocessing", "retrieval_profile") if (v := _get(port, k))}):
+                pin[f"{kind}_settings"] = identity
+        if r is not None and (artifact := _get(r, "model_digest")) is not None:
+            pin["reranker_artifact"] = artifact
+        return digest(pin)
+
+    async def _check_ports(self, signal: CancelToken | None) -> str | None:
+        """A cached order is still a use of the registered models' output."""
+        for arm, port in (("learned", self._embedder if "learned" in self.config["arms"] else None), ("reranker", self._reranker)):
+            try:
+                profile_of(port)
+                if (check := _get(port, "check_standing")) is not None:
+                    await guarded(check(), signal)
+            except DsiError as error:
+                return f"{arm}:{error.code}"
+        return None
 
     def _eligible(self, as_of: int | None) -> _Eligible:
         """Eligible passages of both pools for one question time, with a reason for every passage left out."""
@@ -255,9 +277,10 @@ class Retriever:
 
     async def _arms(
         self, name: str, index: PoolIndex, docs: list[Record], part: Record, scope: Any, degraded: set[str], signal: CancelToken | None,
-        linked: Collection[str],
-    ) -> dict[str, list[Record]]:
+        linked: Collection[str], queries: QueryEmbeddings, rights: Any = None,
+    ) -> tuple[dict[str, list[Record]], VectorSelection | None]:
         lists: dict[str, list[Record]] = {}
+        selected = None
         for arm in self.config["arms"]:
             if arm == "entity":
                 # What the graph links to a named entity. This helps the order and never supports an answer by itself.
@@ -266,21 +289,54 @@ class Retriever:
                 lists[arm] = [{"i": i, "score": 1} for i in hits]
             elif arm != "learned":
                 lists[arm] = getattr(index, arm)(part["search"])
-            elif problem := vector_problem(self._vectors.get(name), self._embedder, scope):
-                degraded.add(f"{name}:{problem}")
-            else:
-                lists[arm] = await vector_rank(
-                    index=self._vectors[name], embedder=self._embedder, query=part["search"], docs=docs,
-                    query_prefix=getattr(self._embedder, "query_prefix", None) or "", signal=signal,
-                )
-        return lists
+            elif name in self.config.get("learned_pools", ("documents", "code")):
+                if problem := vector_problem(self._vectors.get(name), self._embedder, scope, rights=rights):
+                    degraded.add(f"{name}:{problem}")
+                    continue
+                vectors = self._vectors[name]
+                allows = _get(self._embedder, "allows_passage")
+                if allows is not None and not any(allows(d) for d in docs):
+                    degraded.add(f"{name}:no_authorized_vectors")
+                    continue
+                try:
+                    q = await queries.get(self._embedder, part["search"], signal)
+                except DsiError as error:
+                    if allows is None:
+                        raise
+                    degraded.add(f"{name}:embed_{error.code}")
+                    continue
+                if self.config.get("vector_reference"):
+                    hits = rank_all(vectors, docs, q, signal, allows=allows)
+                    selected = VectorSelection(vectors, docs, q, hits, {h["i"]: h["score"] for h in hits}, allows)
+                else:
+                    selected = await select_vectors(vectors, docs, q, self.config["depth"], signal, allows=allows)
+                lists[arm] = selected.hits
+        return lists, selected
 
     async def _rerank(
         self, name: str, ranked: list[Record], docs: list[Record], query: str, degraded: set[str], signal: CancelToken | None,
+        live: Callable[[Iterable[str]], set[str]],
     ) -> list[Record]:
         depth, rrf = self.config["rerank_depth"], self.config["rrf"]
-        head, rest = ranked[:depth], ranked[depth:]
-        scores = await guarded(self._reranker.score(query, [docs[x["i"]]["text"] for x in head], signal=signal), signal)
+        allows = _get(self._reranker, "allows_passage")
+        if allows is None:
+            head, rest = ranked[:depth], ranked[depth:]
+        else:
+            eligible = [x for x in ranked if allows(docs[x["i"]])]
+            current = live(docs[x["i"]]["id"] for x in eligible)
+            head = [x for x in eligible if docs[x["i"]]["id"] in current][:depth]
+            if not head:
+                degraded.add(f"{name}:no_authorized_reranking")
+                return ranked
+            given = {x["i"] for x in head}
+            rest = [x for x in ranked if x["i"] not in given]
+        try:
+            scores = await guarded(self._reranker.score(query, [docs[x["i"]]["text"] for x in head], signal=signal), signal)
+        except DsiError as error:
+            if allows is None:
+                raise
+            degraded.add(f"{name}:rerank_{error.code}")
+            return ranked
         if not isinstance(scores, list | tuple) or len(scores) != len(head) or not all(map(finite_number, scores)):
             degraded.add(f"{name}:reranker_malformed")
             return ranked
@@ -292,6 +348,7 @@ class Retriever:
 
     async def _rank_pool(
         self, name: str, docs: list[Record], part: Record, scope: Any, degraded: set[str], signal: CancelToken | None, linked: Collection[str],
+        queries: QueryEmbeddings, live: Callable[[Iterable[str]], set[str]], rights: Any = None,
     ) -> list[Record]:
         cfg, query = self.config, part["text"]
         index, names = self._index_of(name, docs), part["names"] if cfg["names"] else []
@@ -300,20 +357,23 @@ class Retriever:
         # With demands, words only have to show the subject. The demands decide about the rest.
         enough = cfg["demand_coverage"] if cfg["demands"] else cfg["min_coverage"]
         strict = cfg["names"] and "exact" in cfg["arms"] and len(literals(query)) > 0
-        lists = await self._arms(name, index, docs, part, scope, degraded, signal, linked)
+        lists, selected = await self._arms(name, index, docs, part, scope, degraded, signal, linked, queries, rights)
         ranked = fuse(docs, lists, constant=cfg["rrf"], depth=cfg["depth"])
-        if self._reranker is not None and ranked:
-            ranked = await self._rerank(name, ranked, docs, part["search"], degraded, signal)
-        exact, similar = ({x["i"]: x["score"] for x in lists.get(arm, ())} for arm in ("exact", "learned"))
+        if self._reranker is not None and ranked and name in cfg.get("rerank_pools", ("documents", "code")):
+            ranked = await self._rerank(name, ranked, docs, part["search"], degraded, signal, live)
+        exact = {x["i"]: x["score"] for x in lists.get("exact", ())}
         out = []
         for x in ranked[: cfg["depth"]]:
             i = x["i"]
-            covered, match, close = index.coverage(query, i, cfg["absent_weight"]), exact.get(i, 0), similar.get(i, 0)
+            covered, match = index.coverage(query, i, cfg["absent_weight"]), exact.get(i, 0)
+            close = selected.similarity(i) if selected is not None else 0
             about = index.about(query, i, cfg["absent_weight"]) >= enough
             # A passage about another version, or one without a number for "how many", does not answer, however many words it shares.
             holds = index.holds(names, i) and (form is None or form(docs[i]["text"]))
             if cfg["min_rerank"] is not None:
                 supported = "rerank" in x and x["rerank"] >= cfg["min_rerank"]
+                if cfg["demands"]:
+                    supported = supported and holds and not (strict and match == 0)
             else:
                 worded = (match == 1 or covered >= enough) and about
                 supported = holds and not (strict and match == 0) and (worded or close >= cfg["min_similarity"])
@@ -461,13 +521,20 @@ class Retriever:
         self, e: _Eligible, by_id: Mapping[str, Record], keys: Mapping[str, str], parts: list[Record], k: int, state: Any, linked: Collection[str],
         degraded: set[str], signal: CancelToken | None, key: str,
     ) -> _Found:
-        found, ranked = [], []
+        found, ranked, queries = [], [], QueryEmbeddings()
+        def live(ids: Iterable[str]) -> set[str]:
+            try:
+                return self._live(e.view, ids, by_id)
+            except DsiError:
+                return set()
+
+        rights = view_rights(e.view, _get(self._vectors.get("documents", {}).get("rights"), "exclusion") and _get(self._exclusion, "digest"))
         for part in parts:
             lists = {}
             if e.documents:
-                lists["documents"] = await self._rank_pool("documents", e.documents, part, state, degraded, signal, linked)
+                lists["documents"] = await self._rank_pool("documents", e.documents, part, state, degraded, signal, linked, queries, live, rights)
             if e.code:
-                lists["code"] = await self._rank_pool("code", e.code, part, {"revision": self._revision}, degraded, signal, linked)
+                lists["code"] = await self._rank_pool("code", e.code, part, {"revision": self._revision}, degraded, signal, linked, queries, live)
             stop_if_cancelled(signal)
             found.append(self._merge(lists, by_id, keys, k))
             ranked += lists.get("documents", [])
@@ -493,8 +560,19 @@ class Retriever:
             if i in by_id and not excluded(self._exclusion, by_id[i]):
                 left[by_id[i]["pool"]].append(i)
         recheck = _get(self._code, "recheck")
-        live = set(_get(self._documents, "store").recheck(view, left["documents"])["live"]) if view is not None else set()
+        checked = _get(self._documents, "store").recheck(view, left["documents"]) if view is not None else {"live": []}
+        if (self._reranker is not None or "learned" in self.config["arms"]) and view_rights(view) is not None and checked.get("same_state") is not True:
+            fail("drift", "retrieval_release_changed")
+        live = set(checked["live"])
         return live | set(recheck(left["code"]) if recheck is not None else left["code"])
+
+    def _ranking_permissions(self, docs: Sequence[Record]) -> dict[str, list[str]]:
+        allowed = {}
+        for arm, port in (("learned", self._embedder if "learned" in self.config["arms"] else None), ("rerank", self._reranker)):
+            if (allows := _get(port, "allows_passage")) is not None:
+                pools = self.config.get(f"{arm}_pools", ("documents", "code"))
+                allowed[arm] = [d["id"] for d in docs if d["pool"] in pools and allows(d)]
+        return allowed
 
     async def search(
         self, *, query: Any = None, as_of: Any = None, revision: Any = None, release: Any = None, k: Any = 8, filters: Any = _NO_FILTERS,
@@ -542,18 +620,24 @@ class Retriever:
         if len(by_id) != len(docs):
             return self._refused("duplicate_passage_id", base)
 
+        if why := await self._check_ports(signal):
+            return {**self._refused("retrieval_model_unavailable", base), "degraded": [why]}
         copy_keys = {d["id"]: _copy_key(d) for d in docs}
         key = self._cache_key(query, as_of, k, filters, base, named, e, docs, copy_keys)
+        permissions = self._ranking_permissions(docs)
+        rights = view_rights(e.view, _get(self._exclusion, "digest")) if self._reranker is not None or "learned" in self.config["arms"] else None
         degraded: set[str] = set()
         parts = with_subject(parts_of_question(query) if self.config["parts"] else [query])
-        entry = self._cache.get(key)
+        vector_ids = [(name, idx.get("generation")) for name, idx in sorted(self._vectors.items())]
+        saved_key = digest([key, vector_ids, rights, permissions]) if vector_ids or rights is not None or permissions else key
+        entry = self._cache.get(saved_key)
         if entry is not None and self._impact is not None and not self._impact.is_live(entry.node):
             entry = None
         cached = entry is not None
         if entry is None:
             entry = await self._find(e, by_id, copy_keys, parts, k, state, set(named["records"]), degraded, signal, key)
-            if self.config["cache_size"] > 0 and not degraded and entry.taken:
-                self._keep(key, entry)
+            if why := await self._check_ports(signal):
+                return {**self._refused("retrieval_model_unavailable", base), "degraded": [why]}
 
         out = e.out + [{"id": i, "reason": "dispute_truncated"} for i in entry.cut]
         shown = [i for x in entry.taken for i in (x["id"], *x.get("copies", ()))]
@@ -561,6 +645,10 @@ class Retriever:
             live = self._live(e.view, shown, by_id)
         except Exception as x:
             return self._refused(_code_of(x, "knowledge_unavailable"), base)
+        if permissions and permissions != self._ranking_permissions(docs):
+            return self._refused("retrieval_permissions_changed", base)
+        if not cached and self.config["cache_size"] > 0 and not degraded and entry.taken and all(i in live for i in shown):
+            self._keep(saved_key, entry)
         out += [{"id": i, "reason": "withdrawn_during_query"} for i in shown if i not in live]
         kept = self._join_support([x for x in entry.taken if x["id"] in live], by_id)
         claims = _claims(kept, by_id, e.hidden)
