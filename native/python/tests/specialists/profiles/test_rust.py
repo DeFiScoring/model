@@ -38,7 +38,12 @@ class Client:
         self.asked.append((q, classification))
         state, reason, result, basis = self._answer
         method = {"id": q["method"], "version": "1", "units": "scales of 1e18", "rounding": "none", "assumptions": ["prices of 7 feeds"]}
-        receipt = {"tool": {"name": "domain-tools", "version": "0.1.0", "digest": "b" * 64}, "method": method, "basis": basis}
+        receipt = {
+            "schema": "dsi.domain-receipt/1", "tool": {"name": "domain-tools", "version": "0.1.0", "digest": "b" * 64},
+            "method": method, "basis": basis, "evidence_class": "deterministic_calculation", "call_digest": digest(q),
+            "state": state, "reason": reason, "result_digest": digest(result),
+            **{k: q[k] for k in ("as_of", "chain_id", "revision", "numeraire", "max_age_seconds", "evidence", "input_digest")},
+        }
         return Calculation(state, reason, result, receipt, digest(receipt))
 
 
@@ -133,6 +138,14 @@ def test_a_method_about_one_chain_may_rest_on_its_parent_chain() -> None:
 def test_an_input_that_is_not_final_is_a_doubt(block: Any, finality: Any, doubt: bool) -> None:
     receipt = {"method": "chain.completeness", "output": {}, "origin": {"evidence": [{"block": block, "finality": finality}]}}
     assert not_final(receipt) is doubt and not_final({**receipt, "origin": None}) is False
+
+
+def test_finality_does_not_transfer_to_another_hash_at_the_same_height() -> None:
+    tip = {"position": 100, "hash": "candidate"}
+    same = {"method": "chain.replay", "origin": None, "output": {"projection": {"tip": tip}, "finalized": tip}}
+    assert not not_final(same)
+    different = {**same, "output": {**same["output"], "finalized": {**tip, "hash": "replaced"}}}
+    assert not_final(different)
 
 
 def test_an_assumed_input_makes_a_scenario() -> None:

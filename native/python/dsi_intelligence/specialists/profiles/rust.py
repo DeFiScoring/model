@@ -14,15 +14,10 @@ from ...core.errors import fail
 from ...core.kit import is_int
 from ...domain_tools.calls import Evidence, domain_call
 from ...domain_tools.client import Calculation
-from .tools import RECEIPT, DomainTools, too_long
+from .tools import RECEIPT, DomainTools, native_notes, too_long
 
 Json = dict[str, Any]
 _STATUS = {"calculated": "ok", "partial": "partial", "abstained": "unknown"}
-
-
-def _notes(receipt: Mapping[str, Any]) -> list[str]:
-    m = receipt["method"]
-    return [f"units: {m['units']}", f"rounding: {m['rounding']}", *(f"assumption: {a}" for a in m["assumptions"])]
 
 
 def _receipt(request: Json, c: Calculation, *, synthetic: bool) -> Json:
@@ -32,7 +27,7 @@ def _receipt(request: Json, c: Calculation, *, synthetic: bool) -> Json:
         status, reason, output = "refused", "result_too_long_to_cite", None
     return {
         "schema": RECEIPT, "method": request["method"], "engine": {"name": tool["name"], "version": tool["version"], "build_digest": tool["digest"]},
-        "request_digest": digest(request), "status": status, "reason": reason, "output": output, "units": {}, "notes": _notes(c.receipt),
+        "request_digest": digest(request), "status": status, "reason": reason, "output": output, "units": {}, "notes": native_notes(c.receipt),
         "basis": c.receipt["basis"], "output_digest": None if output is None else digest(output), "synthetic": synthetic, "origin": c.receipt,
     }
 

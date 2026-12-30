@@ -1,14 +1,17 @@
 """A disclosed synthetic field swap through the full specialist entry point."""
 
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
 from domain_tools.world import World, needs_programs
 from specialists.profiles.test_profiles import altered, go, health, said, withheld
+from specialists.profiles.test_rust import AS_OF, NOW, asks, ltv, real
 from specialists.profiles.test_rust import go as rust_go
-from specialists.profiles.test_rust import ltv, real
 
 from dsi_intelligence.core.canonical import digest
+from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.specialists.profiles.tools import check_receipt, domain_request
 
 
 def test_a_number_belongs_to_its_receipt_field_not_to_the_receipt_as_a_whole():
@@ -74,6 +77,16 @@ def test_replay_preserves_warnings_and_request_identity():
     assert first["answer"]["claims"][0]["calculation"] == binding
 
 
+def test_a_receipt_for_one_deployment_cannot_be_relabelled_as_another():
+    t = health()
+    old = domain_request(t["tools"][0], t)
+    receipt = go(t)["tool_receipts"][0]
+    assert check_receipt(receipt, old) == receipt
+    changed = {**t, "subject": {**t["subject"], "deployment": "synthetic-other"}}
+    with pytest.raises(DsiError, match="tool_receipt_of_another_request"):
+        check_receipt(receipt, domain_request(changed["tools"][0], changed))
+
+
 @pytest.mark.parametrize("changed", ["1.25", "-1.2", "-125"])
 def test_signed_exact_decimal_cannot_borrow_a_nearby_number(changed):
     def amounts(r):
@@ -108,6 +121,58 @@ def test_real_rust_debt_collateral_comparison_preserves_both_fields(tmp_path: Pa
     assert claim["text"] == valid["text"]
     assert claim["calculation"]["comparison"] == {"field": "collateral", "relation": "less than", "value": "9"}
     assert withheld(result) == ["source_shows_another_value"]
+    (receipt,) = result["tool_receipts"]
+    assert claim["calculation"]["rust_receipt_digest"] == digest(receipt["origin"])
+    assert claim["calculation"]["observations"] == receipt["origin"]["evidence"]
+
+
+@needs_programs
+def test_the_wrapper_cannot_substitute_a_rust_value_unit_or_observation(tmp_path: Path):
+    unit = {"decimals": 0, "price": "1", "price_decimals": 0}
+    task = ltv()
+    task["tools"][0]["inputs"] = {"collateral": [{**unit, "units": "9"}], "debts": [{**unit, "units": "6"}]}
+    request = domain_request(task["tools"][0], task)
+    receipt = real(World(tmp_path))(request)
+    assert check_receipt(receipt, request) == receipt
+    changed = []
+    swapped = deepcopy(receipt)
+    swapped["output"]["debt"], swapped["output"]["collateral"] = swapped["output"]["collateral"], swapped["output"]["debt"]
+    swapped["output_digest"] = digest(swapped["output"])
+    changed.append(swapped)
+    changed.append({**receipt, "units": {"debt": "bps"}})
+    changed.append({**receipt, "notes": []})
+    replaced = deepcopy(receipt)
+    replaced["origin"]["evidence"][0]["block"]["hash"] = "other"
+    changed.append(replaced)
+    for candidate in changed:
+        with pytest.raises(DsiError, match="tool_receipt_origin_mismatch"):
+            check_receipt(candidate, request)
+
+
+@needs_programs
+@pytest.mark.parametrize("answered", [True, False])
+def test_loan_health_bounds_keep_the_position_and_the_discovery_gap(tmp_path: Path, answered: bool):
+    def seen(value, updated_at=None):
+        return {"value": {"block": 100, "value": str(value), "updated_at": updated_at}}
+
+    position = {"id": "example-loan", "principal": seen(10**6), "borrow_index": seen(10**15), "base_price": seen(10**8, NOW), "base_scale": "1000000",
+                "assets_listed": True, "assets": [{"id": "collateral", "balance": seen(2 * 10**18), "price": seen(10**8, NOW),
+                                                  "scale": str(10**18), "liquidate_factor": str(75 * 10**16)}]}
+    inputs = {"block": 100, "max_price_age_seconds": 3600, "comet": [position], "morpho": [], "searched": [{"place": "example", "answered": answered}]}
+    task = asks("risk-explanation", "lending-portfolio", "exposure.positions", inputs)
+    lead = "The" if answered else "In this incomplete portfolio, the"
+    quote = "positions.0.current.health_at_least: 3/2"
+    good = f"{lead} current health of example-loan is at least 3/2."
+    other = f"{lead} current health of another-loan is at least 3/2."
+    exact = f"{lead} current health of example-loan is 3/2."
+    result = rust_go(task, real(World(tmp_path)), *(("computed_figure", text, quote) for text in (good, other, exact)))
+    (claim,) = result["claims"]
+    assert claim["text"] == good
+    assert claim["calculation"]["position_id"] == "example-loan" and claim["calculation"]["unit"] == "ratio"
+    assert claim["calculation"]["effective_at"] == AS_OF
+    assert result["tool_receipts"][0]["status"] == ("ok" if answered else "partial")
+    assert ("incomplete_figures" in result["uncertainty"]) is not answered
+    assert len(result["answer"]["rejected_claims"]) == 2
 
 
 def test_a_previous_unbound_answer_cannot_be_reviewed_as_a_bound_calculation():
