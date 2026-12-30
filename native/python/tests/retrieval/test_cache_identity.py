@@ -55,6 +55,8 @@ def test_reranker_identity_is_in_the_result_pin(change):
     assert r._pinned() != before
     assert not second["cached"] and len(calls) == 2
     assert ids(second) == list(reversed(ids(first)))
+    cold = create_retriever(documents=documents, exclusion=NONE, reranker=port)
+    assert second == ask(cold, "reserve policy") and len(calls) == 3
 
 
 def test_registered_query_profile_changes_keep_the_same_passage_index():
