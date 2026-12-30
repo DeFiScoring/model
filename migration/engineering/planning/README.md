@@ -75,3 +75,8 @@ The first gave 2,890 passed, the second 887, both with 0 failed and 0 skipped.
 | Tasks (`tasks.sqlite`) | Go opens the database of the JavaScript and goes on. `old_test.go` shows it | The JavaScript can go on with it. Not tested for tasks that Go finished with the real authority. Stop all workers first |
 
 Make a copy of `DSI_HOME` before either step, while nothing runs. Never put back an old copy of the tasks alone: the anchor file notices it, and a person has to adopt the store.
+### Native component and reconciliation checks
+
+Planning accepts a stored index from its current native extractor and verifies the indexed blobs against the pinned tree before taking symbols or dependencies. It leaves out files excluded by either repository policy or the index. An issue can cite a Go, Python or Rust component as navigation evidence. A cited component does not add a write target. An explicit native symbol target contributes a dependency scope only when its definition is unique in the named file.
+
+Reconciliation stays read-only. For an unlinked pull request that changes owned paths, the issue citation now names the scope that actually overlaps. The native fixtures cover the merged #103 cases for supersession phrasing and refusals, own-issue references, and UTF-16 ranges. The GitHub snapshot fixtures verify exact-head checks, incomplete pages, and the absence of write requests.

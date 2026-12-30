@@ -6,8 +6,11 @@ import math
 import random
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from itertools import groupby
+from operator import itemgetter
 from typing import Any
 
+from ...core.errors import fail
 from .features import Example
 from .splits import auc
 
@@ -79,7 +82,27 @@ def cost_at(scores: Sequence[float], positive: Sequence[bool], threshold: float,
 
 def best_threshold(scores: Sequence[float], positive: Sequence[bool], costs: Mapping[str, float]) -> float:
     """The cheapest threshold on training data. The highest one wins a tie, so nothing is raised without a reason. 1.1 never alarms."""
-    return min((1.1, *set(scores)), key=lambda t: (cost_at(scores, positive, t, costs)["cost"], -t))
+    if len(scores) != len(positive):
+        fail("usage", "bad_alarm_lengths")
+    false_cost, miss_cost = costs.get("false_alarm"), costs.get("miss")
+    if any(type(v) not in (int, float) or v < 0 or (isinstance(v, float) and not math.isfinite(v)) for v in (false_cost, miss_cost)):
+        fail("usage", "bad_alarm_costs")
+    ranked, missed = [], 0
+    for score, target in zip(scores, positive, strict=True):
+        if type(score) not in (float, int) or not 0 <= score <= 1 or type(target) is not bool:
+            fail("usage", "bad_alarm_observation")
+        ranked.append((score, target))
+        missed += target
+    ranked.sort(key=itemgetter(0), reverse=True)
+    best, price, false = 1.1, 0 * false_cost + missed * miss_cost, 0
+    for cut, tied in groupby(ranked, key=itemgetter(0)):
+        for _, target in tied:
+            missed -= target
+            false += not target
+        cost = false * false_cost + missed * miss_cost
+        if cost < price:
+            best, price = cut, cost
+    return best
 
 
 def per_class(pairs: Sequence[tuple[str, str]], classes: Sequence[str]) -> Json:

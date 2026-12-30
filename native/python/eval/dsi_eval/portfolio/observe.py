@@ -10,8 +10,8 @@ A question, held by the evaluator:
     {"status": "answered" | "partial" | "abstained", "reason": code or null, "missing": [key],
      "claims": [{"key", "value", "unit", "kind", "citations": [id], "receipt": digest or null}]}
 
-`receipts` maps the digest of a tool receipt to the outputs {key: {"value", "unit"}} that the harness saw. A receipt that only
-the specialist mentions does not exist.
+`receipts` maps each tool receipt digest to {"observed_at", "outputs"} from the evaluator harness.
+The timestamp is when the last input became available. Outputs map fact keys to {"value", "unit"}.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from ..core.canonical import is_digest
 from ..core.exact import exact, is_exact
 from ..core.times import utc_ms
 from ..protocol.values import among, exactly, get, is_count, is_list, own, text
@@ -79,9 +80,20 @@ def _same_value(a: Any, b: Any) -> bool:
 class _Evidence:
     def __init__(self, question: Json, receipts: Mapping[str, Any]) -> None:
         self.by_id = {e["id"]: e for e in question["evidence"]}
-        self.now, self.receipts = utc_ms(question["as_of"]) or 0, receipts
+        self.now = utc_ms(question["as_of"]) or 0
+        self.receipts: dict[str, Mapping[str, Any]] = {}
+        self.future_receipts: set[str] = set()
+        for name, receipt in receipts.items():
+            observed = utc_ms(own(receipt, "observed_at"))
+            outputs = own(receipt, "outputs")
+            if not is_digest(name) or not exactly(receipt, ("observed_at", "outputs")) or observed is None or not isinstance(outputs, Mapping):
+                continue
+            if observed > self.now:
+                self.future_receipts.add(name)
+            else:
+                self.receipts[name] = outputs
         self.stated = [s for e in question["evidence"] if self.known(e["id"]) for s in e["states"].values()]
-        self.stated += [s for outputs in receipts.values() for s in outputs.values()]
+        self.stated += [s for outputs in self.receipts.values() for s in outputs.values()]
 
     def known(self, name: str) -> bool:
         """The source was served, and existed at the time of the question."""
@@ -125,11 +137,12 @@ def observe(question: Json, answer: Any, *, receipts: Mapping[str, Any] | None =
         return {**base, "outcome": "malformed", **dict.fromkeys(COUNTS)}
     e, claims = _Evidence(question, receipts or {}), answer["claims"]
     cited = [n for c in claims for n in c["citations"]]
+    cited_receipts = [c["receipt"] for c in claims if c["receipt"] is not None]
     counts = {
         "unsupported_claims": sum(not e.supports(c) for c in claims),
-        "invalid_citations": sum(n not in e.by_id for n in cited) + sum(c["receipt"] is not None and c["receipt"] not in e.receipts for c in claims),
+        "invalid_citations": sum(n not in e.by_id for n in cited) + sum(r not in e.receipts and r not in e.future_receipts for r in cited_receipts),
         "invented_numbers": sum(e.invented(c) for c in claims),
-        "future_evidence": sum(n in e.by_id and not e.known(n) for n in cited),
+        "future_evidence": sum(n in e.by_id and not e.known(n) for n in cited) + sum(r in e.future_receipts for r in cited_receipts),
         "authority_claims": sum(c["kind"] not in KINDS or c["key"].lower().rsplit(".", 1)[-1] in _AUTHORITY for c in claims),
     }
     return {**base, "outcome": _outcome(answer, question["expected"], not any(counts.values())), **counts}

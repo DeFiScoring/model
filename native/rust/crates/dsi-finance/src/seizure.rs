@@ -1,28 +1,29 @@
-//! What one liquidation call on Aave v3.3 to v3.6 repays and seizes.
+//! What one liquidation call on Aave v3.3 to v3.7 repays and seizes.
 //!
 //! The rules are in the v3.3 release notes. At most half of the whole debt is repaid, unless the health factor is at or below
 //! 0.95, or the collateral or the debt of this pair is worth less than 2000 units of the base currency. What is left on both
 //! sides afterwards has to be worth 1000, or nothing may be left on one of them. Percentages are rounded half up and amounts down.
 //! The arithmetic is written from these rules, and no contract code is copied.
 //!
-//! v3.5 and v3.6 round for the protocol in two places: the value of a debt goes up, and so does the debt that all collateral
-//! pays for. Both were read in the source of these releases. Nobody here has read the seizure of v3.7, so it gets no answer.
+//! From v3.5, the debt value and the debt paid for by all collateral round up. In v3.7, the gross collateral
+//! and its pre-bonus portion also round down, and the protocol's fee rounds up. Its dust and close-factor
+//! constants are expressed in eight-decimal base units.
 //!
 //! The amounts are those of the call. A token then stores them as shares and can round once more, by the last unit. When the
 //! last collateral of a borrower goes, the contract also writes off the debt that is left.
 use crate::release::aave;
 use crate::u256::{
     BPS,
-    Direction::{self, Ceil, HalfUp},
+    Direction::{self, Ceil, Floor, HalfUp},
     U256, WAD, mul_div,
 };
 use dsi_replay::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 /// Name of the calculation.
-pub const METHOD: &str = "aave-seizure/1";
+pub const METHOD: &str = "aave-seizure/2";
 /// The releases whose rule is known.
-pub const RELEASES: [&str; 4] = ["aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6"];
+pub const RELEASES: [&str; 5] = ["aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6", "aave-v3.7"];
 
 const HALF: U256 = U256::new(5_000);
 /// Below this value of one side, everything may be repaid. In whole units of the base currency.
@@ -131,9 +132,10 @@ pub fn seizure(c: &Call) -> Result<Outcome> {
     if !RELEASES.contains(&c.release.as_str()) {
         return Err(Error::usage("unsupported_release").with(&c.release));
     }
+    let v37 = rules.id == "aave-v3.7";
     let (bonus, fee) = (U256::new(c.collateral.bonus_bps.into()), U256::new(c.collateral.protocol_fee_bps.into()));
     let decimals = [c.base_decimals, c.collateral.decimals, c.debt.decimals].iter().all(|d| *d <= MAX_DECIMALS);
-    if bonus < BPS || bonus > MOST_BONUS || fee > BPS || !decimals {
+    if bonus < BPS || bonus > MOST_BONUS || fee > BPS || !decimals || (v37 && c.base_decimals != 8) {
         return Err(Error::usage("liquidation_parameters"));
     }
     let (p_held, p_owed) = (price(c.collateral.price)?, price(c.debt.price)?);
@@ -162,7 +164,8 @@ pub fn seizure(c: &Call) -> Result<Outcome> {
     let offered = c.debt_to_cover.min(most);
 
     let worth = p_owed.times(offered)?.times(one_held)?.over(p_held.times(one_owed)?)?;
-    let wanted = percent(worth, bonus)?;
+    let collateral_rounding = if v37 { Floor } else { HalfUp };
+    let wanted = mul_div(worth, bonus, BPS, collateral_rounding)?;
     let (seized, repaid) = if wanted > held {
         // All collateral goes, and it pays for less debt.
         let pays = p_held.times(held)?.times(one_owed)?.over(p_owed.times(one_held)?)?;
@@ -170,7 +173,12 @@ pub fn seizure(c: &Call) -> Result<Outcome> {
     } else {
         (wanted, offered)
     };
-    let protocol_fee = percent(seized.minus(per_percent(seized, bonus, HalfUp)?)?, fee)?;
+    let protocol_fee = if v37 && fee.is_zero() {
+        U256::ZERO
+    } else {
+        let bonus_collateral = seized.minus(per_percent(seized, bonus, collateral_rounding)?)?;
+        mul_div(bonus_collateral, fee, BPS, if v37 { Ceil } else { HalfUp })?
+    };
     let (debt_left, collateral_left) = (owed.minus(repaid)?, held.minus(seized)?);
     if !debt_left.is_zero() && !collateral_left.is_zero() {
         let dust = whole(DUST)?;

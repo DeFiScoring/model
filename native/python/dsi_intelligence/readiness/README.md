@@ -36,7 +36,7 @@ The forms are closed ([inputs.v1.json](inputs.v1.json)). A file with an unknown 
 | `blocked` | A gate before the end of the trial is not passed |
 | `synthetic_only` | The only runs used a stand-in or invented data |
 | `trial_complete` | Files, admission and a real trial are fine. The rest is open |
-| `independently_reviewed` | Every gate passed, and a signed qualification names the evaluation receipt |
+| `independently_reviewed` | Every gate passed, and each requested task has a current signed qualification covering its required evaluation capabilities |
 | `expired`, `revoked` | Something that was valid has ended or was withdrawn. This wins over every other state |
 
 - A trial cannot qualify itself. The review needs a signature of a person that names an evaluation receipt of this report.
@@ -57,3 +57,24 @@ Numbers are compared only when the profile, build, budget and the cases are equa
 ## When something fails
 
 `usage: input_unreadable` or `two_status_summaries`: check the list of files. A summary under `refused` with `wrong_form` comes from another version: make it again with the program of this version. Remove the module folder to go back. Nothing else depends on it, and it stores nothing.
+
+## Exact task coverage
+
+Use the task IDs in the [qualification map](../model_registry/qualification-map.v1.json). A generic routing kind cannot establish eligibility. The current ceiling is public input and low risk. A task whose mapped capability is unavailable stays blocked.
+
+| Specialist | Task | Required evaluation capabilities |
+|---|---|---|
+| `protocol-intelligence` | `protocol_intelligence` | `protocol-intelligence` |
+| `cross-chain-reasoning` | `cross_chain_reasoning` | `blockchain-intelligence`, `protocol-intelligence` |
+| `contract-assurance` | `contract_assurance` | `security-research`, `deterministic-tools` |
+| `oracle-integrity` | `oracle_integrity` | `blockchain-intelligence`, `security-research` |
+| `risk-explanation` | `risk_explanation` | `financial-reasoning`, `deterministic-tools` |
+| `liquidity-liquidation` | `liquidity_liquidation` | `financial-reasoning`, `deterministic-tools` |
+| `systemic-stress` | `systemic_stress` | `financial-reasoning`, `research-forecasting` |
+| `anomaly-incident` | `anomaly_incident` | `blockchain-intelligence`, `security-research` |
+| `scenario-forecasting` | `scenario_forecasting` | `financial-reasoning`, `research-forecasting` |
+| `research-synthesis` | `research_synthesis` | `protocol-intelligence`, `retrieval` |
+
+A newer comparable stop or defer supersedes the older positive receipt. The report keeps the newer verdict visible and requires fresh review. A withdrawn corpus or model is shown as revoked. Historical receipts remain available for review. The reader uses aggregate summaries only.
+
+From `native/python`, run `uv run --no-sync pytest tests/model_registry tests/readiness tests/workflows tests/inference/trials`. Set `DSI_AUTHORITY_BIN` to the built #286 authority for the signed round trip and supervised trial. The trial uses a scripted server and ephemeral principals. `PYTHONPATH=tests uv run --no-sync python tests/readiness/measure.py 100 1000` measures invented receipts with duplicate, missing and conflicting evidence.

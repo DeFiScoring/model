@@ -39,7 +39,7 @@ def public(key: Ed25519PrivateKey) -> str:
     return text(key.public_key().public_bytes_raw(), base64.urlsafe_b64encode).rstrip("=")
 
 
-def trust(owner: Ed25519PrivateKey, analyst: Ed25519PrivateKey) -> Json:
+def trust(owner: Ed25519PrivateKey, analyst: Ed25519PrivateKey, *, actor: Json = ACTOR) -> Json:
     def person(identity: str, kind: str, role: str) -> Json:
         return {"identity": identity, "kind": kind, "roles": [role], "status": "active"}
 
@@ -47,9 +47,9 @@ def trust(owner: Ed25519PrivateKey, analyst: Ed25519PrivateKey) -> Json:
         entry = {"keyid": f"key-{who}", "public_key": public(key), "not_before": at(-3600), "not_after": at(3600), "status": "active"}
         return {"principals": [who], "audiences": ["knowledge"], "keys": [entry]}
 
-    people = {"owner-1": person("owner-1", "human", "human-owner"), ACTOR["id"]: person("model-a", "model", ACTOR["role"])}
+    people = {"owner-1": person("owner-1", "human", "human-owner"), actor["id"]: person("model-a", "model", actor["role"])}
     rule = {"reviewer_roles": ["human-owner"], "purposes": ["delivery"], "max_age_ms": 3_600_000, "max_run_ms": 60_000}
-    issuers = {"issuer-owner": issuer("owner-1", owner), "issuer-analyst": issuer(ACTOR["id"], analyst)}
+    issuers = {"issuer-owner": issuer("owner-1", owner), "issuer-analyst": issuer(actor["id"], analyst)}
     policy = {"schema": "dsi.trust-policy.v1", "epoch": 1, "environment": "test", "principals": people, "issuers": issuers}
     return {**policy, "operations": {"knowledge_admit": rule}}
 
@@ -57,19 +57,21 @@ def trust(owner: Ed25519PrivateKey, analyst: Ed25519PrivateKey) -> Json:
 Ask = Callable[[str, Json], Any]
 
 
-def opened(folder: Path, program: str, gateway: Json) -> tuple[Ask, str]:
+def opened(
+    folder: Path, program: str, gateway: Json, *, actor: Json = ACTOR, purpose: str = "answer", task_id: str = "task.read",
+) -> tuple[Ask, str]:
     """A new authority in the folder with these tools, and the session of the analyst."""
     key = Ed25519PrivateKey.generate()
-    for name, value in (("policy", trust(Ed25519PrivateKey.generate(), key)), ("tools", {**TOOLS, **gateway})):
+    for name, value in (("policy", trust(Ed25519PrivateKey.generate(), key, actor=actor)), ("tools", {**TOOLS, **gateway})):
         (folder / f"{name}.json").write_text(json.dumps(value))
     places = [x for n, p in PLACES for x in (f"--{n}", str(folder / p))]
-    subprocess.run([program, "init", *places], check=True, stdout=subprocess.DEVNULL, timeout=30)
+    subprocess.run([program, "init", *places], check=True, stdout=subprocess.DEVNULL, timeout=30, env={})
 
     def ask(command: str, value: Json) -> Any:
         argv = [program, "serve", "worker", *places, "--tools", str(folder / "tools.json")]
         return call(argv, env={}, cwd="/", command=command, value=value, deadline_ms=10_000)
 
-    wish: Json = {"schema": "dsi.session-request.v1", "actor": ACTOR["id"], "role": ACTOR["role"], "purpose": "answer", "task_id": "task.read"}
+    wish: Json = {"schema": "dsi.session-request.v1", "actor": actor["id"], "role": actor["role"], "purpose": purpose, "task_id": task_id}
     wish |= {"ttl_ms": 600_000, "nonce": digest("one"), "issued_at": at(0), "authority_epoch": ask("status", {})["epoch"]}
     body = canonical(wish).encode()
     signature = key.sign(f"DSSEv1 {len(SESSION)} {SESSION} {len(body)} ".encode() + body)

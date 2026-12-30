@@ -12,6 +12,7 @@ import os
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -102,8 +103,10 @@ def decision_in(envelope: Json) -> Json:
 
 
 class Rust(World):
-    def __init__(self, root: Path, **o: Any) -> None:
+    def __init__(self, root: Path, *, configure: Callable[[Json], None] | None = None, **o: Any) -> None:
         super().__init__(root, **o)
+        if configure is not None:
+            configure(self.policy)
         assert BIN
         self.files = {"--state": root / "authority", "--anchor": root / "anchor", "--policy": root / "policy.json"}
         self.files["--policy"].write_text(json.dumps(self.policy))

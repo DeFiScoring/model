@@ -17,7 +17,7 @@ from ..assistant.ask import render
 from ..assistant.backend import create_backend
 from ..assistant.sources import open_sources, read_json
 from ..core.cancel import CancelToken
-from ..core.canonical import loads, pretty
+from ..core.canonical import loads, pretty, sha256
 from ..core.errors import EXIT, fail
 from ..core.git import commit_time, resolve_commit
 from ..core.state import store_dir
@@ -28,6 +28,8 @@ from ..retrieval.retriever import DEFAULTS as RETRIEVER
 from ..telemetry.command import switch_file
 from . import bundle
 from .calculation import AnomalyReplay
+from .candidate import SCHEMA as REGISTERED_BACKEND
+from .candidate import open_candidate
 from .domain import SCHEMA as DOMAIN
 from .domain import DomainPrograms, check_domain_request, run_domain
 from .flow import Parts, Replay, Tape, run_workflow
@@ -100,8 +102,13 @@ async def _run(name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str
         fail("usage", "bad_backend_file")
     sessions = open_sessions(given["authority"]) if given.get("authority") else None
     parts = _parts(r, given, env=env, clock=clock)
-    backend = None if config is None else create_backend(
-        config, switch_file=switch_file(env), state_dir=store_dir("attempts", env), provider=provider, sessions=sessions)
+    candidate, backend = None, None
+    if config is not None and config.get("schema") == REGISTERED_BACKEND:
+        if r["schema"] != DOMAIN or sessions is None or provider is not None:
+            fail("refused", "registered_workflow_requires_specialist_and_authority")
+        candidate = open_candidate(config, r, given["authority"], sessions, switch=switch_file(env), clock=clock)
+    elif config is not None:
+        backend = create_backend(config, switch_file=switch_file(env), state_dir=store_dir("attempts", env), provider=provider, sessions=sessions)
     token, loop = CancelToken(), asyncio.get_running_loop()
     try:
         # Signals are only for the main thread. Elsewhere the caller cancels.
@@ -109,7 +116,10 @@ async def _run(name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str
             for s in (signal.SIGINT, signal.SIGTERM):
                 loop.add_signal_handler(s, token.cancel)
         go = run_domain if r["schema"] == DOMAIN else run_workflow
-        files = await go(r, cohort, parts=parts, tape=Tape(lambda: iso(clock()), backend.infer if backend else None), signal=token)
+        sender = candidate or backend
+        tape = Tape(lambda: iso(clock()), sender.infer if sender else None, candidate=candidate.pin if candidate else None,
+                    confirm=candidate.confirm if candidate else None)
+        files = await go(r, cohort, parts=parts, tape=tape, signal=token)
     finally:
         with suppress(RuntimeError, ValueError):
             for s in (signal.SIGINT, signal.SIGTERM):
@@ -122,12 +132,15 @@ async def _run(name: str, given: Mapping[str, Any], io: Any, *, env: Mapping[str
 
 
 async def _replay(id: str, given: Mapping[str, Any], io: Any, *, root: Path, env: Mapping[str, str], clock: Callable[[], float]) -> int:
-    old = bundle.read(root, id)
+    snapshot = bundle.read_selected(root, id, {"request.json", "record.json", "report.json", "cohort.json"})
+    old = snapshot.files
     r, tape = _checked(loads(old["request.json"]), given), Replay(loads(old["record.json"]))
     if loads(old["report.json"])["status"] in ("cancelled", "failed"):
         fail("refused", "run_did_not_finish")
     files = await (run_domain if r["schema"] == DOMAIN else run_workflow)(r, old["cohort.json"], parts=_parts(r, given, env=env, clock=clock), tape=tape)
-    report, differs = loads(files["report.json"]), sorted(n for n in {*old, *files} if old.get(n) != files.get(n))
+    before = {name: entry["sha256"] for name, entry in snapshot.entries.items()}
+    after = {name: sha256(value) for name, value in files.items()}
+    report, differs = loads(files["report.json"]), sorted(n for n in before.keys() | after.keys() if before.get(n) != after.get(n))
     result = {"bundle": id, "same": not differs, "differs": differs, "status": report["status"], "reason": report["reason"]}
     if given.get("json"):
         io.out(pretty(result))
@@ -144,7 +157,8 @@ async def act(
         return await _run(name, given, io, env=env, clock=clock, provider=provider)
     if action == "replay":
         return await _replay(name, given, io, root=root, env=env, clock=clock)
-    files = bundle.read(root, name)
-    report = loads(files["report.json"])
-    io.out(pretty({"bundle": name, "whole": True, "status": report["status"]}) if given.get("json") else f"whole: {len(files)} files, {report['status']}\n")
+    snapshot = bundle.read_selected(root, name, {"report.json"})
+    report = loads(snapshot.files["report.json"])
+    shown = {"bundle": name, "whole": True, "status": report["status"]}
+    io.out(pretty(shown) if given.get("json") else f"whole: {len(snapshot.entries)} files, {report['status']}\n")
     return EXIT["ok"]
