@@ -26,17 +26,15 @@ def _text(v: float | None) -> str | None:
 def summary(experiment: Mapping[str, Any], model: str) -> tuple[Json, Json]:
     """(output, units). The unit says "research estimate", so no figure stands alone as a fact."""
     r = experiment["models"].get(model)
-    historic = experiment["schema"] == "dsi.lab-experiment.v1"
-    gain_key = "gain_over_best_baseline" if historic else "gain_over_reference"
-    if r is None or r[gain_key] is None:
+    if r is None or r["gain_over_reference"] is None:
         fail("usage", "no_candidate_with_this_name")
-    measure, gain = experiment["measure"], r[gain_key]
-    best = experiment["best_baseline" if historic else "reference_baseline"]
+    measure, gain = experiment["measure"], r["gain_over_reference"]
+    best = experiment["reference_baseline"]
     figures = {
         "candidate_error": _text(r[measure]), "baseline_error": _text(experiment["models"][best][measure]),
         "gain": _text(gain["mean"]), "gain_low": _text(gain["low"]), "gain_high": _text(gain["high"])}
     output = {"experiment": experiment["family"], "candidate": model, "baseline": best, "measure": measure, "verdict": r["verdict"],
-              "baseline_policy": "historical_test_selected" if historic else "fixed_by_label_kind",
+              "baseline_policy": "fixed_by_label_kind",
               "survivorship": experiment["survivorship"]["status"], **figures}
     return output, {k: "(research estimate)" for k, v in figures.items() if v is not None}
 
@@ -59,7 +57,7 @@ def factor_summary(result: Mapping[str, Any], factor: str) -> tuple[Json, Json]:
 def lab_tool(experiments: Sequence[Mapping[str, Any]]) -> DomainTools:
     """call(request) for run_specialist(). The request names one experiment or study by its digest, and one model or factor."""
     by = {e["digest"]: e for e in experiments}
-    kinds = {METHOD: {"dsi.lab-experiment.v1", "dsi.lab-experiment.v2"}, FACTOR: {"dsi.lab-factor-result.v1"}}
+    kinds = {METHOD: {"dsi.lab-experiment.v3"}, FACTOR: {"dsi.lab-factor-result.v2"}}
 
     def call(request: Json) -> Json:
         if request["method"] not in kinds:

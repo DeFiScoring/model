@@ -11,7 +11,7 @@ from operator import itemgetter
 from typing import Any
 
 from ...core.errors import fail
-from .features import Example
+from .features import Example, finite_result
 from .splits import auc
 
 Json = dict[str, Any]
@@ -24,7 +24,7 @@ def rounded(v: Any) -> Any:
     if isinstance(v, bool) or v is None or isinstance(v, int | str):
         return v
     if isinstance(v, float):
-        return round(v, 6) + 0.0
+        return round(finite_result(v), 6) + 0.0
     if isinstance(v, Mapping):
         return {k: rounded(x) for k, x in v.items()}
     return [rounded(x) for x in v]

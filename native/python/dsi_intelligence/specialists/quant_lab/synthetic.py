@@ -22,6 +22,7 @@ ENTITIES, DAYS = 8, 90
 #: A late change, so that the drift measure has something to find.
 REGIME = 70
 #: Entities of `wind-down` that end: day of the end, and the days until it became known.
+SYNTHETIC_SCOPE = dict(network="synthetic", protocol=None, deployment=None, version=None, market=None)
 ENDS = {8: (40, 0), 9: (52, 4), 10: (64, 0), 11: (74, 2), 12: (82, 0)}
 #: An entity of `wind-down` that was listed on this day. Its older rows were delivered with the listing.
 LISTED = {7: 25}
@@ -42,7 +43,7 @@ class _Writer:
             "fetched_at": iso(event + late), "values": values, "missing": {k: "provider_gave_no_value" for k, v in values.items() if v is None},
             "source_id": f"src_{_source(self._family)[:32]}",
             "source_digest": _source(self._family), "correction_of": of, "group": group,
-            "scope": {"network": "synthetic", "protocol": None, "deployment": None, "version": None, "market": None}}
+            "scope": dict(SYNTHETIC_SCOPE)}
         # The dataset package (#212) names a row after its content.
         row["id"] = f"obs.{digest(row)[:40]}"
         self.rows.append(row)
@@ -69,13 +70,16 @@ def factor_history(seed: str = "lab-1", *, entities: int = 40, strength: float =
             row = {"pull": pull, "echo": pull + w.noise(0.7), "habit": habit + w.noise(0.05), "chatter": w.noise(1)}
             row["outcome"] = 5 + usual + away
             given = {k: _text(v) if k == "outcome" or w.r.random() >= 0.03 else None for k, v in row.items()}
-            w.add(f"entity-{n}", START + day * DAY, given, late=late)
+            w.add(f"entity-{n}", START + day * DAY, {**given, "outcome_status": "confirmed"}, late=late)
     names = ("pull", "echo", "habit", "chatter")
     manifest = {
-        "schema": "dsi.feature-manifest.v1", "id": "synthetic.factor-history", "version": "1.0.0", "purpose": "research", "synthetic": True,
+        "schema": "dsi.feature-manifest.v2", "id": "synthetic.factor-history", "version": "1.0.0", "purpose": "research", "synthetic": True,
         "rights": "synthetic",
-        "features": [{"name": n, "value": n, "transform": "last", "window_seconds": 7 * 86_400, "max_age_seconds": 3 * 86_400} for n in names],
-        "label": {"value": "outcome", "kind": "number", "horizon_seconds": 3 * 86_400, "classes": None}, "source_digests": [_source("factor-history")]}
+        "features": [{"name": n, "value": n, "transform": "last", "unit": "synthetic_index", "window_seconds": 7 * 86_400,
+                      "max_age_seconds": 3 * 86_400} for n in names],
+        "label": {"value": "outcome", "kind": "number", "horizon_seconds": 3 * 86_400, "classes": None,
+                  "unit": "synthetic_index", "coverage": _coverage(False)},
+        "source_digests": [_source("factor-history")]}
     plan = {
         "id": "synthetic.factor-study", "factors": [{"name": n, "sign": 1, "why": "Invented for this history"} for n in names],
         "dropped": [{"name": "colour", "reason": "Looked at in an earlier draft of this made-up study"}], "min_entities": 8, "min_dates": 10, "block_dates": 3,
@@ -96,10 +100,10 @@ def _series(w: _Writer, entity: str, day: int, x: float, y: float, state: str, g
     at = START + day * DAY
     late = DAY * 2 if w.r.random() < 0.05 else 3_600_000
     gone = w.r.random() < 0.04
-    first = w.add(entity, at, {"x": None if gone else _text(x), "y": _text(y)}, late=late)
+    first = w.add(entity, at, {"x": None if gone else _text(x), "y": _text(y), **({"outcome_status": "confirmed"} if state == "none" else {})}, late=late)
     if w.r.random() < 0.03:
-        w.add(entity, at, {"x": _text(x * 1.02), "y": _text(y)}, late=late + 3 * DAY, of=first)
-    w.add(entity, at + 1000, {"state": state}, group=group, late=DAY // 2)
+        w.add(entity, at, {"x": _text(x * 1.02), "y": _text(y), **({"outcome_status": "confirmed"} if state == "none" else {})}, late=late + 3 * DAY, of=first)
+    w.add(entity, at + 1000, {"state": state, **({"outcome_status": "confirmed"} if state != "none" else {})}, group=group, late=DAY // 2)
 
 
 def _episodes(w: _Writer, rate: float) -> list[tuple[int, int]]:
@@ -156,10 +160,11 @@ def _cohort(entities: int, ends: Mapping[int, tuple[int, int]], listed: Mapping[
         start = iso(START + listed.get(n, 0) * DAY)
         day, late = ends.get(n, (None, 0))
         return {
-            "entity": f"entity-{n}", "eligible_from": start, "eligible_known_at": start, "ended_at": None if day is None else iso(START + day * DAY),
+            "entity": f"entity-{n}", "scope": dict(SYNTHETIC_SCOPE), "eligible_from": start, "eligible_known_at": start,
+            "ended_at": None if day is None else iso(START + day * DAY),
             "ended_known_at": None if day is None else iso(START + (day + late) * DAY), "end_reason": None if day is None else "wound_down"}
 
-    return {"schema": "dsi.lab-cohort.v1", "members": [member(n) for n in range(entities)], "gaps": []}
+    return {"schema": "dsi.lab-cohort.v2", "members": [member(n) for n in range(entities)], "gaps": []}
 
 
 def survivors_only(data: Json) -> Json:
@@ -167,6 +172,11 @@ def survivors_only(data: Json) -> Json:
     gone = {m["entity"] for m in data["cohort"]["members"] if m["ended_at"] is not None}
     left = [m for m in data["cohort"]["members"] if m["entity"] not in gone]
     return {**data, "rows": [r for r in data["rows"] if r["entity"] not in gone], "cohort": {**data["cohort"], "members": left}}
+
+
+def _coverage(classification: bool) -> Json:
+    return {"mode": "any_event" if classification else "endpoint", "cadence_seconds": 86_400 if classification else None,
+            "endpoint_tolerance_seconds": None if classification else 43_200, "max_delay_seconds": 172_800}
 
 
 def dataset(family: str, seed: str = "lab-1") -> Json:
@@ -192,13 +202,15 @@ def dataset(family: str, seed: str = "lab-1") -> Json:
             classes = None
 
     def feature(name: str, value: str, transform: str, days: int) -> Json:
-        return {"name": name, "value": value, "transform": transform, "window_seconds": days * 86_400, "max_age_seconds": 3 * 86_400}
+        return {"name": name, "value": value, "transform": transform, "unit": "observations" if transform == "count" else "synthetic_index",
+                "window_seconds": days * 86_400, "max_age_seconds": 3 * 86_400}
 
     manifest = {
-        "schema": "dsi.feature-manifest.v1", "id": f"synthetic.{family}", "version": "1.0.0", "purpose": "research", "synthetic": True, "rights": "synthetic",
+        "schema": "dsi.feature-manifest.v2", "id": f"synthetic.{family}", "version": "1.0.0", "purpose": "research", "synthetic": True, "rights": "synthetic",
         "features": [feature("x_last", "x", "last", 7), feature("x_change", "x", "change", 7), feature("x_mean", "x", "mean", 14),
                      feature("y_last", "y", "last", 7), feature("reports", "x", "count", 7)],
-        "label": {"value": "state" if classes else "x", "kind": "class" if classes else "number", "horizon_seconds": 3 * 86_400, "classes": classes},
+        "label": {"value": "state" if classes else "x", "kind": "class" if classes else "number", "horizon_seconds": 3 * 86_400, "classes": classes,
+                  "unit": "category" if classes else "synthetic_index", "coverage": _coverage(classes is not None)},
         "source_digests": [_source(family)],
     }
     # Decisions are taken at noon, after the first report of the day.

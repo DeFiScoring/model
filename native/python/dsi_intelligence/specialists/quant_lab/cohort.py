@@ -19,10 +19,11 @@ from ...core.errors import fail
 from ...core.jsre import js
 from ...core.kit import has_exactly
 from ...core.times import utc_ms
-from .features import Example
+from .features import Example, observation_scope, scoped_subject
 
 Json = dict[str, Any]
-SCHEMA = "dsi.lab-cohort.v1"
+SCHEMA = "dsi.lab-cohort.v2"
+LEGACY = "dsi.lab-cohort.v1"
 MEMBER = ("entity", "eligible_from", "eligible_known_at", "ended_at", "ended_known_at", "end_reason")
 GAP = ("entity", "from", "to", "reason")
 _ENTITY, _REASON = js(r"^[a-z0-9][a-z0-9_.:-]{0,63}$"), js(r"^[a-z][a-z0-9_]{0,63}$")
@@ -49,6 +50,19 @@ class Cohort:
     #: Entity -> (from, to, known_at, reason). `to` is not included.
     gaps: Mapping[str, tuple[tuple[int, int, int, str], ...]]
     digest: str
+    names: Mapping[str, str]
+    subjects: tuple[tuple[str, tuple[str | None, ...]], ...]
+
+    def outcome_exit(self, identity: str, at: int, cutoff: int, span: int) -> int | None:
+        """A later return cannot fill the gap after the spell that issued a decision."""
+        spell = next((s for s in reversed(self.spells.get(identity, ())) if s.holds(at)), None)
+        if spell is None or spell.end is None or spell.end_known is None or spell.end_known > cutoff or spell.end > at + span:
+            return None
+        return spell.end
+
+    def coverage_gap(self, identity: str, at: int, cutoff: int, span: int) -> str | None:
+        reasons = {why for start, end, known, why in self.gaps.get(identity, ()) if start <= at + span and end > at and known <= cutoff}
+        return ",".join(sorted(reasons)) if reasons else None
 
     def at(self, time: int) -> set[str]:
         return {e for e, spells in self.spells.items() if any(s.holds(time) for s in spells)}
@@ -81,12 +95,23 @@ def _time(v: Any) -> int:
     return t
 
 
-def read_cohort(c: Any) -> Cohort:
-    if not has_exactly(c, ("schema", "members", "gaps")) or c["schema"] != SCHEMA or not isinstance(c["members"], list) or not isinstance(c["gaps"], list):
+def read_cohort(c: Any, *, require_scoped: bool = False) -> Cohort:
+    if (not has_exactly(c, ("schema", "members", "gaps")) or c["schema"] not in (SCHEMA, LEGACY)
+            or not isinstance(c["members"], list) or not isinstance(c["gaps"], list)):
         fail("usage", "bad_cohort")
+    scoped = c["schema"] == SCHEMA
+    if require_scoped and not scoped:
+        fail("refused", "cohort_scope_required")
+    member_fields = (*MEMBER, "scope") if scoped else MEMBER
+    gap_fields = (*GAP, "scope") if scoped else GAP
     spells: dict[str, list[Spell]] = defaultdict(list)
+    names = {}
+    subjects = {}
+
+    def identity(row: Mapping[str, Any]) -> str:
+        return scoped_subject(row["entity"], observation_scope(row["entity"], row["scope"])) if scoped else row["entity"]
     for m in c["members"]:
-        if not has_exactly(m, MEMBER) or not isinstance(m["entity"], str) or not _ENTITY.search(m["entity"]):
+        if not has_exactly(m, member_fields) or not isinstance(m["entity"], str) or not _ENTITY.search(m["entity"]):
             fail("usage", "bad_cohort_member")
         last = (m["ended_at"], m["ended_known_at"], m["end_reason"])
         gone = [x for x in last if x is not None]
@@ -96,7 +121,11 @@ def read_cohort(c: Any) -> Cohort:
         s = Spell(_time(m["eligible_from"]), _time(m["eligible_known_at"]), end, end_known)
         if s.end is not None and s.end <= s.start:
             fail("refused", "cohort_end_before_start")
-        spells[m["entity"]].append(s)
+        key = identity(m)
+        names[key] = m["entity"]
+        if scoped:
+            subjects[key] = (m["entity"], observation_scope(m["entity"], m["scope"]))
+        spells[key].append(s)
     if not spells:
         fail("usage", "bad_cohort")
     for own in spells.values():
@@ -105,44 +134,51 @@ def read_cohort(c: Any) -> Cohort:
             fail("refused", "cohort_member_twice")
     gaps: dict[str, list[tuple[int, int, int, str]]] = defaultdict(list)
     for g in c["gaps"]:
-        if not (has_exactly(g, GAP) or has_exactly(g, (*GAP, "known_at"))) or g["entity"] not in spells or not _REASON.search(str(g["reason"])):
+        if not (has_exactly(g, gap_fields) or has_exactly(g, (*gap_fields, "known_at"))) or identity(g) not in spells or not _REASON.search(str(g["reason"])):
             fail("usage", "bad_cohort_gap")
         start, end = _time(g["from"]), _time(g["to"])
         if start >= end:
             fail("usage", "bad_cohort_gap")
-        gaps[g["entity"]].append((start, end, _time(g.get("known_at", g["from"])), g["reason"]))
+        gaps[identity(g)].append((start, end, _time(g.get("known_at", g["from"])), g["reason"]))
     for own in gaps.values():
         own.sort()
         if any(a[1] > b[0] for a, b in pairwise(own)):
             fail("refused", "overlapping_cohort_gaps")
-    return Cohort({e: tuple(s) for e, s in spells.items()}, {e: tuple(g) for e, g in gaps.items()}, digest(c))
+    return Cohort({e: tuple(s) for e, s in spells.items()}, {e: tuple(g) for e, g in gaps.items()}, digest(c), names, tuple(subjects.values()))
 
 
-def compare(cohort: Cohort, examples: Sequence[Example], entities: set[str], times: Sequence[int], *, span: int, until: int) -> tuple[list[Example], Json]:
+def compare(
+    cohort: Cohort, examples: Sequence[Example], entities: set[str], times: Sequence[int], *,
+    span: int, until: int, exclusions: Mapping[tuple[str, int], str] | None = None,
+) -> tuple[list[Example], Json]:
     """(examples of eligible entities, report). A missing example without a recorded reason ends the run.
 
     entities: all that have a row. span: the horizon of the label. Dates whose horizon is not over at `until` are not asked for.
     """
     if entities - set(cohort.spells):
-        fail("refused", "entity_outside_the_cohort", ", ".join(sorted(e for e in entities - set(cohort.spells) if _ENTITY.search(e))[:5]))
+        fail("refused", "entity_outside_the_cohort", ", ".join(sorted(entities - set(cohort.spells))[:5]))
     dates = [t for t in sorted(set(times)) if t + span <= until]
     wanted = {(e, t) for t in dates for e in cohort.at(t)}
-    kept = [e for e in examples if (e.entity, e.at) in wanted]
+    kept = [e for e in examples if (e.identity, e.at) in wanted]
     named: Counter[tuple[str, str]] = Counter()
     silent: set[str] = set()
-    for entity, t in wanted - {(e.entity, e.at) for e in kept}:
+    for entity, t in wanted - {(e.identity, e.at) for e in kept}:
         why = cohort.why_missing(entity, t, t + span, known_at=until)
+        if why is None and exclusions is not None:
+            why = exclusions.get((entity, t))
         if why is None:
             silent.add(entity)
         else:
             named[entity, why] += 1
     if silent:
-        fail("refused", "cohort_entity_without_rows", ", ".join(sorted(silent)[:5]))
+        fail("refused", "cohort_entity_without_rows", ", ".join(sorted({cohort.names[e] for e in silent})[:5]))
     return kept, {
         "status": "checked", "cohort_digest": cohort.digest, "entities": len(cohort.spells), "ended": len(cohort.ended(until)), "dates": len(dates),
-        "expected": len(wanted), "with_example": len(kept), "gaps": [{"entity": e, "reason": r, "dates": n} for (e, r), n in sorted(named.items())],
+        "expected": len(wanted), "with_example": len(kept),
+        "gaps": [{"entity": cohort.names[e], **({"subject": e} if e != cohort.names[e] else {}), "reason": r, "dates": n}
+                 for (e, r), n in sorted(named.items())],
         "not_eligible_then": len(examples) - len(kept),
-        "label_cut_short_by_an_end": sum(cohort.ends_within(e.entity, e.at + span, known_at=until) for e in kept)}
+        "label_cut_short_by_an_end": sum(cohort.ends_within(e.identity, e.at + span, known_at=until) for e in kept)}
 
 
 UNCHECKED: Json = {"status": "survivorship_unchecked", "reason": "no_cohort_given"}
