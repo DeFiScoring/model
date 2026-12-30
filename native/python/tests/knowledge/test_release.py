@@ -287,6 +287,33 @@ def test_a_grant_is_bound_to_its_use_purpose_audience_and_dates(tmp_path: Path) 
     assert texts(store) == ["Quotable, no vectors."]
 
 
+def test_parent_review_and_use_rights_apply_to_all_signed_descendants(tmp_path: Path) -> None:
+    ch = Channel(tmp_path)
+    records = admit_all(ch.intake, [
+        {**THREE[0], "grant": {"rights": {"embedding": False}}, "framing": {"review_expires_at": "2026-02-01T01:00:00Z"}},
+        *THREE[1:],
+        {"path": "d.md", "data": "Grandchild text derived from the child."},
+        {"path": "e.md", "data": "Future text.", "framing": {"valid_from": "2026-02-02T00:00:00Z"}},
+    ])
+    by_text = {r["data"]["text"]: r for r in records}
+    parent, child, unrelated = (by_text[x["data"]] for x in THREE)
+    grandchild = by_text["Grandchild text derived from the child."]
+    child["depends_on"] = [parent["record_id"]]
+    grandchild["depends_on"] = [child["record_id"]]
+    store = ch.start(records)
+    before = store.view(**USE)
+    assert {p["id"] for p in before["passages"]} == {x["record_id"] for x in records if x["data"]["text"] != "Future text."}
+    assert texts(store, use="embedding") == [unrelated["data"]["text"]]
+    assert reasons(store, use="embedding").count("dependency_unavailable") == 2
+
+    ch.time += HOUR
+    reopened = ch.open()
+    ids = [r["record_id"] for r in records]
+    assert reopened.recheck(before, ids)["live"] == [unrelated["record_id"]]
+    assert texts(reopened) == [unrelated["data"]["text"]]
+    assert sorted(reasons(reopened)) == ["dependency_unavailable", "dependency_unavailable", "not_yet_valid", "review_expired"]
+
+
 def test_evaluation_material_and_what_derives_from_it_are_never_served(tmp_path: Path) -> None:
     ch = Channel(tmp_path)
     records, a, _, _ = family(ch)
@@ -299,6 +326,17 @@ def test_evaluation_material_and_what_derives_from_it_are_never_served(tmp_path:
             raise RuntimeError("x")
 
     assert texts(ch.open(exclusion=Broken())) == []
+
+
+def test_source_exclusion_hides_exact_copies_under_other_source_ids(tmp_path: Path) -> None:
+    ch = Channel(tmp_path)
+    content = "Synthetic duplicate passage about a reserve."
+    control = THREE[2]
+    store, records = ch.ready([{"path": "original.md", "data": content}, {"path": "alias.md", "data": content}, control])
+    assert len(records) == 3 and texts(store).count(content) == 2
+    restricted = ch.open(exclusion=exclusion_list(version="2", ids=[key("original.md")]))
+    assert texts(restricted) == [control["data"]]
+    assert reasons(restricted) == ["evaluation_material", "evaluation_material"]
 
 
 def test_a_release_cannot_be_built_with_a_dangling_dependency_or_an_altered_record(tmp_path: Path) -> None:
@@ -328,6 +366,25 @@ def test_a_withdrawal_reaches_everything_derived_also_when_it_arrives_late() -> 
     s = m.snapshot()
     assert create_impact_map(s).register(id="x", kind="memory", parents=["doc.a"]) == "invalidate"
     assert code(lambda: create_impact_map({**s, "withdrawn": []})) == "impact_map_corrupt"
+
+
+def test_direct_artifact_withdrawal_is_durable_and_includes_late_registration() -> None:
+    impact = create_impact_map()
+    impact.register(id="index", kind="embedding", parents=["source"])
+    impact.register(id="cache", kind="cache", parents=["index"])
+    impact.register(id="other", kind="cache", parents=["source"])
+    roots = ["index", "late"]
+    assert impact.affected(roots) == ["cache", "index"]
+    assert impact.withdraw(roots)["purge"] == ["cache", "index"]
+    snapshot = impact.snapshot()
+    for artifact in snapshot["artifacts"]:
+        if artifact["id"] == "index":
+            artifact["status"] = "live"  # Older snapshots marked only the descendants of a withdrawn artifact.
+    snapshot["digest"] = digest({**snapshot, "digest": None})
+    restored = create_impact_map(snapshot)
+    assert restored.register(id="late", kind="embedding", parents=["source"]) == "purge"
+    assert restored.register(id="answer", kind="answer", parents=["late"]) == "stale"
+    assert {x: restored.is_live(x) for x in ("cache", "index", "late", "other")} == {"cache": False, "index": False, "late": False, "other": True}
 
 
 def test_the_same_records_always_give_the_same_release_bytes(tmp_path: Path) -> None:

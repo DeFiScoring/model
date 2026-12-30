@@ -311,8 +311,21 @@ class ReleaseStore:
         manifest, items = self._load_generation(active)
         at, every = self._now(), [passage_of(x["record"]) for x in items]
         # Text derived from evaluation material leaks it, so descendants go too.
-        held = {p["id"] for p in every if excluded(self._exclusion, p)}
+        excluded_passages = [p for p in every if excluded(self._exclusion, p)]
+        held_text = {p["digest"] for p in excluded_passages}
+        held_objects = {p["citation"]["object_digest"] for p in excluded_passages}
+        held = {p["id"] for p in every if p["digest"] in held_text or p["citation"]["object_digest"] in held_objects}
         dead, tainted = dead_records(items, notice), dead_records(items, notice, held)
+        denied = {}
+        for p in every:
+            reason = grant_allows(p["grant"], use=use, purpose=purpose, audience=audience, at=at)
+            if reason is None and ms(p["review_expires_at"]) <= at:
+                reason = "review_expired"
+            if reason is None and ms(p["valid_from"]) > at:
+                reason = "not_yet_valid"
+            if reason is not None:
+                denied[p["id"]] = reason
+        unavailable = dead_records(items, notice, denied.keys()) if denied else dead
         passages, out, hidden = [], [], []
         for p in every:
             if p["id"] in dead:
@@ -320,7 +333,9 @@ class ReleaseStore:
             elif p["id"] in tainted:
                 reason = "evaluation_material"
             else:
-                reason = grant_allows(p["grant"], use=use, purpose=purpose, audience=audience, at=at)
+                reason = denied.get(p["id"])
+                if reason is None and p["id"] in unavailable:
+                    reason = "dependency_unavailable"
             if reason is None:
                 passages.append(p)
                 continue
