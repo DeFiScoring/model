@@ -50,6 +50,23 @@ The tests build the Go programs once for each run, into a temporary folder. The 
 - Something that did not run is `unrun`, never a zero and never a pass.
 - Expected answers of private cases never enter this repository, a log or a store of the runtime.
 
+## Evaluation custody and receipt verification
+
+The public development allocation is 35 engineering, 20 protocol research, 25 quantitative and 20 chain cases. A duplicate case ID is refused before a split is assigned. Linked families, root causes and protocol lineages remain grouped at the cutoff. The public development suite cannot qualify a candidate.
+
+An independent decision can qualify a blind assessment only if the custodian scan was performed between registry closure and measurement and is still within the approved maximum age. The owner and each distinct evaluation role must resolve to registered people. The implementer may also be a registered builder. A legacy assessment can still be inspected when the scan time is unavailable.
+
+On restart, use `portfolio.receipt.verify_receipt` with the stored aggregate and the evaluator-custodied plan, report, verdict, criteria register, scan and selected arm. Pass the evaluator's proof verifier again for a verified receipt. This recomputes the public aggregate without reading raw candidate outputs or exporting case IDs, findings or answers. `linkage` identifies the receipt format. Receipts remain evidence for an independent decision.
+
+```bash
+cd native/python/eval
+uv run --locked python -m unittest discover -s tests/protocol -t .
+uv run --locked python -m unittest discover -s tests/portfolio -t .
+uv run --locked python -m tests.portfolio.bench_receipt
+```
+
+Reproduce against the exact base and keep real holdout custody, owner permissions and evaluation decisions outside Git. If rolling back, preserve stored receipts and the candidate/run snapshots. Suspended or withdrawn approval must be checked through the authority path before any use.
+
 ## Differences from the old code
 
 | Old | Now | Reason |

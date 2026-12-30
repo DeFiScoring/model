@@ -188,10 +188,27 @@ def judge(
 
 def record_for(verdict: Json, plan: Json, report: Json, arm: str, *, scope: str, now: str, valid_until: str) -> Json:
     """The provisional record that `protocol.record.authorize` puts before a person. Only a `go` has one."""
-    row = next((a for a in verdict["arms"] if a["arm"] == arm), None)
-    if not sealed(verdict) or row is None or row["verdict"] != "go" or verdict["report_digest"] != report["digest"] or verdict["plan_digest"] != plan["digest"]:
+    if (
+        not all(sealed(doc) for doc in (verdict, plan, report))
+        or verdict.get("schema") != VERDICT
+        or verdict.get("status") != "judged"
+        or verdict.get("report_digest") != report["digest"]
+        or verdict.get("plan_digest") != plan["digest"]
+        or report.get("plan_digest") != plan["digest"]
+    ):
         raise TypeError("no_go")
-    identity = next(a["identity"] for a in plan["arms"] if a["id"] == arm)
+    row = next((a for a in verdict["arms"] if a["arm"] == arm), None)
+    if row is None or row["verdict"] != "go":
+        raise TypeError("no_go")
+    artifact = next((a for a in plan["arms"] if a["id"] == arm), None)
+    measured = next((a for a in report["arms"] if a["arm"] == arm), None)
+    if artifact is None or measured is None:
+        raise TypeError("no_go")
+    binding = row["binding"]
+    expected = arm_binding(plan["digest"], artifact, measured, binding["profile"]["registry"])
+    if any(binding.get(k) != value for k, value in expected.items()):
+        raise TypeError("no_go")
+    identity = artifact["identity"]
     subject = {
         "model": {"id": f"{arm}-identity", "digest": candidate_digest(identity)},
         **{k: identity[k] for k in ("corpus", "policy", "runtime")},

@@ -94,6 +94,9 @@ class Verdicts(unittest.TestCase):
         self.assertEqual((rows_of(v)["one"]["verdict"], rows_of(v)["one"]["missing"]), ("go", []))
         self.assertIs(v["qualified"], False)
         record = record_for(v, p, report, "one", scope="protocol questions, local", now=s.NOW, valid_until=s.LATER)
+        swapped = {**p, "arms": [p["arms"][0], {**p["arms"][1], "identity": s.identity("replacement")}]}
+        with self.assertRaisesRegex(TypeError, "^no_go$"):
+            record_for(v, swapped, report, "one", scope="x", now=s.NOW, valid_until=s.LATER)
         self.assertEqual((record["status"], record["authorized_by"]), ("provisional", None))
         with self.assertRaises(TypeError):
             record_for(v, p, report, "rules", scope="x", now=s.NOW, valid_until=s.LATER)
