@@ -25,7 +25,7 @@ fn main() {
     let tick = args[2].parse::<i64>().expect("tick");
     assert!((1..=tapes::TICKS).contains(&tick), "tick outside tape");
     let mut x = if family == "conflicting_sources" {
-        scenario(family, &args[1], Time::at(1_768_003_200_000)).unwrap()
+        scenario(family, &seed.to_string(), Time::at(1_768_003_200_000)).unwrap()
     } else {
         let family = *tapes::DEVELOPMENT.iter().chain(tapes::HELD_OUT).find(|&&f| f == family).expect("synthetic family");
         tapes::tape(family, seed).scenario
