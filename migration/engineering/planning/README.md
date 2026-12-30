@@ -80,3 +80,42 @@ Make a copy of `DSI_HOME` before either step, while nothing runs. Never put back
 Planning accepts a stored index from its current native extractor and verifies the indexed blobs against the pinned tree before taking symbols or dependencies. It leaves out files excluded by either repository policy or the index. An issue can cite a Go, Python or Rust component as navigation evidence. A cited component does not add a write target. An explicit native symbol target contributes a dependency scope only when its definition is unique in the named file.
 
 Reconciliation stays read-only. For an unlinked pull request that changes owned paths, the issue citation now names the scope that actually overlaps. The native fixtures cover the merged #103 cases for supersession phrasing and refusals, own-issue references, and UTF-16 ranges. The GitHub snapshot fixtures verify exact-head checks, incomplete pages, and the absence of write requests.
+
+### Indexed planner command vectors
+
+The named `indexed_runs` in `native/go/internal/planning/testdata/command.v1.json` cover `report`, `records`, `impact`, `related`, and both `spec` formats. Each case checks `drift:index_not_reusable` on the old stored index and compares the rebuilt native index's command result with a fixed digest of the exit code and exact printed bytes. A second native run checks repeatability. The separate `runs` list retains the original expected results for unrelated commands.
+
+The old index was deliberately synthetic. The current fixture has two declarations, `One` in `docs/b.md` and `TIME_OUT` in `src/ledger/client.mjs`, with spans checked against the pinned Git objects. The tree has no resolvable graph edges, route implementations, or table migrations. `command-reference.index` describes those facts independently of the Go extractor. The six historical outputs and the six new expectations can be reproduced with the legacy planner at `f3f0f17357686b03d8c7d05cbed56c7d9168c20d` and Node 22.24.0. Use a legacy checkout with `npm ci` completed. From the candidate checkout, set `legacy_checkout` to that checkout and run:
+
+```bash
+python3 - "$legacy_checkout" <<'PY'
+import hashlib, json, os, subprocess, sys, tempfile
+from pathlib import Path
+
+legacy = Path(sys.argv[1]).resolve()
+fixture = Path('native/go/internal/planning/testdata').resolve()
+case = json.loads((fixture / 'command.v1.json').read_text())['cases'][0]
+with tempfile.TemporaryDirectory() as work:
+    work = Path(work)
+    repo = work / 'repo.git'
+    subprocess.run(['git', 'init', '--quiet', '--bare', repo], check=True)
+    subprocess.run(['git', '-C', repo, 'fast-import', '--quiet'], input=case['stream'].encode(), check=True)
+    for name, text in case['files'].items():
+        (work / name).write_bytes(text.encode())
+    for case_run in case['indexed_runs']:
+        for index, digest in [(work / 'index', case_run['legacy_digest']),
+                              (fixture / 'command-reference.index', case_run['expect']['digest'])]:
+            args = [a.replace('{repo}', str(repo)).replace('{dir}', str(work)).replace('{index}', str(index))
+                    for a in case_run['args']]
+            out = subprocess.check_output(['node', '--import', './test/support/no-network.mjs',
+                                           'src/cli/dsi.mjs', 'plan', *args], cwd=legacy,
+                                          env={**os.environ, 'DSI_HOME': str(work / 'state')})
+            answer = json.dumps({'code': 0, 'text': out.decode()}, ensure_ascii=False, separators=(',', ':'))
+            assert hashlib.sha256(answer.encode()).hexdigest() == digest, case_run['name']
+            print(case_run['name'], digest)
+PY
+```
+
+The Go integration case separately indexes a repository with real call and test edges, then checks the exact impact, declaration citation, step dependencies, and write scopes. A reopened issue requires review. If a closing merge or the issue lacks a usable timestamp, or the timestamps tie, the planner reports unknown ordering and retains the review blocker. World fixture 5 had a malformed issue timestamp. Its three changed digests come from replacing the corresponding legacy finding with `unknown:reopen_order_not_proven`, rebuilding its identifier and counts, and running the legacy proposal and Markdown renderers. The other world expectations still use their original values.
+
+For `index_not_reusable`, rebuild the index with `dsi-engineering index build` at the requested revision. Roll back by restoring the prior planning binary and rebuilding with its matching index writer. Session 11 covers plan construction and evidence. Session 12 owns live executor scheduling, leases, and fairness. A plan's order and proposed scopes are inputs for review and grant no lease.

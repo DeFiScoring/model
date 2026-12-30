@@ -44,6 +44,26 @@ func states(r *Report) []string {
 	return out
 }
 
+func TestReopenedRegressionRequiresEstablishedOrdering(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name              string
+		updated, mergedAt any
+	}{
+		{"missing issue time", nil, testDay},
+		{"malformed merge time", testAt, "unknown"},
+		{"indistinguishable times", testDay, testDay},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			issue := anIssue(1, obj{"state_reason": "reopened", "updated_at": c.updated})
+			pull := aPull(2, obj{"state": "closed", "merged_at": c.mergedAt, "body": "Fixes #1."})
+			s := backlog(t, issues(issue), issues(pull))
+			findings := kinds(&reconciled(t, s, nil).Report, "reopened_regression")
+			same(t, "reopen ordering", texts(findings, statusAndReason), []string{"unknown:reopen_order_not_proven"})
+		})
+	}
+}
+
 func TestARenamedSymbolIsReportedMissingAndUnknownWithoutAnIndex(t *testing.T) {
 	t.Parallel()
 	r := repository(t, map[string]string{"src/a.mjs": "export function newName() {}\n"})
