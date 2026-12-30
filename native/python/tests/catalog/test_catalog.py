@@ -251,6 +251,22 @@ def test_register_exits_with_1_until_every_tab_is_reviewed_and_the_snapshot_is_a
     assert go(names, **yours)["totals"]["missing"] == 1
 
 
+def test_a_malformed_overlay_cannot_replace_the_register_baseline(tmp_path: Path) -> None:
+    home, book = tmp_path / "home", tmp_path / "register.xlsx"
+    book.write_bytes(make_xlsx([{"title": "Synthetic tab", "rows": [["ID"], ["SYN-1"]]}]))
+    _, _, report = command(home, "register", book)
+    overlay = {
+        "schema": "dsi.tab-overlay.v1", "exported_by": "owner", "tabs": {"Synthetic tab": {}},
+        "accepts": {"content_digest": report["content_digest"], "reviewer": "reviewer", "reviewed_at": "2026-01-05T00:00:00Z"},
+    }
+    (home / "research" / "tab-overlay.json").write_text(json.dumps(overlay), "utf-8")
+    original = (home / "research" / "research-catalog.json").read_bytes()
+    with refused("overlay_malformed"):
+        command(home, "register", book)
+    assert not (home / "research" / "register-baseline.json").exists()
+    assert (home / "research" / "research-catalog.json").read_bytes() == original
+
+
 def test_a_reclassified_source_a_withdrawn_alias_and_new_formulas_are_all_seen() -> None:
     c = create_catalog()
     record = lambda k, **o: record_capture(c, {

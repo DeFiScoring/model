@@ -27,7 +27,7 @@ from .importer import MAX_BUNDLE_BYTES, import_export
 from .jstext import decode_utf8, parse_json, trim
 from .operator import approved_manifest, check_review, classify_exports, review_queue, review_template, source_history, store_status
 from .restricted import parse_restricted
-from .store import open_store
+from .store import Store, open_store
 from .zip import ZIP_LIMITS
 
 NAME = "intake"
@@ -176,27 +176,35 @@ def _inventory(root: Path, folder: str, now: str, exported_by: str, *, bind_cata
     return shown, report["complete"] and not unsafe
 
 
-async def _register(root: Path, file: str, now: str) -> tuple[Record, bool]:
-    files = _PrivateFiles(root)
+async def _register(store: Store, file: str, now: str) -> tuple[Record, bool]:
+    files = store.with_lock(lambda: _PrivateFiles(store.root))
     data = _read(file)
     parsed = parse_restricted(name="register.xlsx", bytes=data)
     if not parsed["ok"]:
         refuse(parsed["code"])
     port = xlsx_port(tabs=parsed["result"]["tabs"], digest=sha256(data), modified_at=None)
     capture = await capture_workbook(port, source_key=source_key(files.hmac_key, "master-register"), captured_at=now, access_class="restricted")
-    snapshot, policy, overlay = capture["snapshot"], _public("tab-policy.v1.json"), files.json("tab-overlay.json")
+    return store.with_lock(lambda: _record_register(files, capture["snapshot"]))
+
+
+def _record_register(files: _PrivateFiles, snapshot: Record) -> tuple[Record, bool]:
+    policy, overlay = _public("tab-policy.v1.json"), files.json("tab-overlay.json")
+    reviewed = apply_overlay(policy, overlay)
     # Only a snapshot that a reviewer accepted becomes the baseline of later comparisons.
-    if accepted_by(overlay, snapshot):
-        files.save("register-baseline.json", snapshot)
-    previous = files.json("register-baseline.json")
-    reconciliation = reconcile_tabs(policy=apply_overlay(policy, overlay), observed=snapshot["tabs"], previous=previous and previous["tabs"])
-    files.save("register-reconciliation.json", {"snapshot": snapshot, "reconciliation": reconciliation})
+    accepted = accepted_by(overlay, snapshot)
+    previous = snapshot if accepted else files.json("register-baseline.json")
+    reconciliation = reconcile_tabs(policy=reviewed, observed=snapshot["tabs"], previous=previous and previous["tabs"])
     catalog = files.json("research-catalog.json") or create_catalog()
     recorded = record_capture(catalog, {
         "source_key": snapshot["source_key"], "name": "master-register", "revision": snapshot["revision"], "digest": snapshot["content_digest"],
-        "modified_at": None, "captured_at": now, "parent_key": None, "access_class": snapshot["access_class"],
+        "modified_at": snapshot["modified_at"], "captured_at": snapshot["captured_at"], "parent_key": None, "access_class": snapshot["access_class"],
     })
+    if recorded["status"] == "conflict":
+        refuse(recorded["reason"])
     files.save("research-catalog.json", catalog)
+    files.save("register-reconciliation.json", {"snapshot": snapshot, "reconciliation": reconciliation})
+    if accepted:
+        files.save("register-baseline.json", snapshot)
     # Without an accepted baseline a changed header or formula cannot be seen, so the result is not complete.
     ok = (
         previous is not None and reconciliation["no_silent_omissions"] and reconciliation["baseline_reconciles"]
@@ -331,7 +339,7 @@ async def run(argv: Sequence[str], io: Any) -> int:
 
         return say(store.with_lock(append))
     if action == "register":
-        return say(*await _register(root, given, now))
+        return say(*await _register(store, given, now))
     if action == "inventory":
         return say(*store.with_lock(lambda: _inventory(root, given, now, values["exported-by"], bind_catalog=bool(values.get("bind-catalog")))))
     if action == "review":
