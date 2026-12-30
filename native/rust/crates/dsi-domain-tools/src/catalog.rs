@@ -1,5 +1,6 @@
 //! Every calculation that a program may ask for. What is not listed here is refused, and the nearest method is no substitute.
 use crate::methods::{Context, Outcome, chain, exposure, governance, lending, liquidity, observed, oracle, shares, stress};
+use dsi_finance::aave_rates::RELEASES as AAVE_RATES;
 use dsi_finance::release::{AAVE, AAVE_REPOSITORY};
 use dsi_finance::seizure::RELEASES as SEIZURE;
 use dsi_replay::{Error, Result};
@@ -23,6 +24,8 @@ pub enum Rule {
     Aave,
     /// The releases whose seizure was read.
     AaveSeizure,
+    /// The releases whose rate curve was read.
+    AaveRates,
     /// Sources of the lending engines.
     Lending(&'static str),
     /// An entry of the catalog of `dsi-risk`.
@@ -318,20 +321,27 @@ pub const METHODS: [Method; 54] = [
     },
     Method {
         id: "lending.aave.rates",
+        version: "2",
         measures: "usage, borrow rate and supply rate of a reserve",
         units: "raw token units, curve in basis points, usages and annual rates of 1e27",
         rounding: "half up in every step",
         assumptions: &["the reserve uses the published curve of the stated release", "a v3.3 reserve has virtual accounting, which GHO had not"],
-        rule: Rule::AaveSeizure,
+        rule: Rule::AaveRates,
         run: lending::aave_rates,
         ..LENDING
     },
     Method {
         id: "lending.aave.seizure",
+        version: "2",
         measures: "what one liquidation call repays and seizes, or why it reverts",
         units: "raw token units, prices with the stated decimals, basis points, health factor of 1e18",
-        rounding: "percentages half up, amounts down",
-        assumptions: &["the contract runs the stated release", "health factor and whole debt are what the contract reports", "no efficiency or isolation mode"],
+        rounding: "release-specific; v3.7 gross and pre-bonus collateral down, capped debt and protocol fee up",
+        assumptions: &[
+            "the contract runs the stated release",
+            "health factor and whole debt are what the contract reports",
+            "no efficiency or isolation mode",
+            "v3.7 uses an eight-decimal base currency and amounts before share transfers and debt write-offs",
+        ],
         rule: Rule::AaveSeizure,
         independent_reference: Some("aave.seizure"),
         run: lending::aave_seizure,
@@ -649,8 +659,9 @@ impl Method {
     /// When a catalog of the engines is damaged or has lost an entry.
     pub fn sources(&self) -> Result<Vec<Value>> {
         Ok(match self.rule {
-            Rule::Aave | Rule::AaveSeizure => {
-                let read = AAVE.iter().filter(|r| self.rule == Rule::Aave || SEIZURE.contains(&r.id));
+            Rule::Aave | Rule::AaveSeizure | Rule::AaveRates => {
+                let allowed = if self.rule == Rule::AaveRates { AAVE_RATES.as_slice() } else { SEIZURE.as_slice() };
+                let read = AAVE.iter().filter(|r| self.rule == Rule::Aave || allowed.contains(&r.id));
                 read.map(|r| json!({ "release": r.id, "repository": AAVE_REPOSITORY, "commit": r.commit, "tag": r.tag })).collect()
             }
             Rule::Lending("comet") => comet(),

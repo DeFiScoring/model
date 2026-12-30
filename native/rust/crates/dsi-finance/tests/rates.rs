@@ -27,7 +27,12 @@ fn code(change: impl FnOnce(&mut Reserve)) -> &'static str {
 
 #[test]
 fn both_slopes_meet_at_the_optimal_usage() {
-    let at = |free, debt| rates(&reserve(free, debt)).unwrap();
+    let at = |free, debt| {
+        let v36 = reserve(free, debt);
+        let old = rates(&v36).unwrap();
+        assert_eq!(rates(&Reserve { release: "aave-v3.7".into(), ..v36 }).unwrap(), old);
+        old
+    };
     // Half of the way: 1 + 4/2 = 3 percent at a usage of 40, so suppliers get 3 * 0.4 * 0.9 = 1.08 percent.
     let r = at(60, 40);
     assert_eq!((r.borrow_usage, r.borrow_rate, r.supply_rate), (n(40 * PERCENT), n(3 * PERCENT), n(108 * PERCENT / 100)));
@@ -43,6 +48,7 @@ fn both_slopes_meet_at_the_optimal_usage() {
 fn a_deficit_costs_the_suppliers_and_not_the_borrowers() {
     let mut r = reserve(60, 40);
     r.deficit = n(100);
+    r.release = "aave-v3.7".into();
     let with = rates(&r).unwrap();
     assert_eq!((with.borrow_usage, with.supply_usage), (n(40 * PERCENT), n(20 * PERCENT)));
     assert_eq!((with.borrow_rate, with.supply_rate), (n(3 * PERCENT), n(54 * PERCENT / 100)));
@@ -50,7 +56,7 @@ fn a_deficit_costs_the_suppliers_and_not_the_borrowers() {
 
 #[test]
 fn what_no_reserve_accepts_has_no_rate() {
-    assert_eq!(code(|r| r.release = "aave-v3.7".into()), "unsupported_release");
+    assert_eq!(code(|r| r.release = "aave-v3.8".into()), "unsupported_rounding_profile");
     assert_eq!(code(|r| r.release = "aave-v2".into()), "unsupported_rounding_profile");
     let changes: [fn(&mut Reserve); 5] = [
         |r| r.curve.optimal_usage_bps = 99,

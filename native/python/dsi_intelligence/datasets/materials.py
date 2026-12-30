@@ -10,10 +10,16 @@ from typing import Any
 
 from ..core.canonical import digest
 from ..core.errors import refuse
+from ..knowledge.release.exclusion import excluded
 from .facts import SCOPE, check_facts, check_observation
 
 Material = dict[str, Any]
 _NOWHERE = dict.fromkeys(SCOPE)
+
+
+def material_excluded(port: Any, material: Material) -> bool:
+    """Apply the shared #227 policy to the source object identity as well as the passage identity."""
+    return excluded(port, {**material, "citation": {"source_id": material["source_id"], "object_digest": material["source_digest"]}})
 
 
 def _by_id(entries: Iterable[Any], check: Any, key: str) -> dict[str, Any]:

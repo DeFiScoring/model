@@ -3,5 +3,6 @@
  "provider-anomaly": "e76043156fddff864809fcdc5bb2c36e82130a77f090193b8ebebaf9506d4a32",
  "failure-class": "3b2cdfc677a4b9401f04ff601934198eb0d94471b736db6b2552540b9dbe9837",
  "scenario-forecast": "0fa97a59bf7cc1f6a3fbd2cdab0323f250da35f784f742b94e82b821b2f4d21d",
- "wind-down": "4d2e627b2a1f55dcdee30150525b87e82729b25c85ee26096eaed5472932590e"
+ "wind-down": "4d2e627b2a1f55dcdee30150525b87e82729b25c85ee26096eaed5472932590e",
+ "factor-study": "3d4f50f266c78adaeca937ed0d002a7bb95fe2bf97baedee22a330829f082d6a"
 }

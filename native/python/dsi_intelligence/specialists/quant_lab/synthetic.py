@@ -53,6 +53,40 @@ class _Writer:
         return size * (sum(self.r.random() for _ in range(6)) - 3)
 
 
+def factor_history(seed: str = "lab-1", *, entities: int = 40, strength: float = 0.15) -> Json:
+    """{data, plan} for a factor study. `pull` moves the later outcome by `strength`. `echo` follows `pull`, and the other two are noise.
+
+    `habit` belongs to the entity and hardly moves, which is the noise that is easiest to mistake for a finding.
+    """
+    w = _Writer("factor-history", seed)
+    ends = {n: (40 + 11 * k, 2 * k) for k, n in enumerate(range(3, entities, 13))}
+    for n in range(entities):
+        habit, usual, pull, away = w.noise(1), w.noise(0.5), w.noise(1), 0.0
+        for day in range(ends[n][0] if n in ends else DAYS):
+            away = 0.7 * away + 0.3 * strength * pull * 2 + w.noise(0.2)
+            pull = 0.9 * pull + w.noise(0.3)
+            late = DAY * 2 if w.r.random() < 0.05 else 3_600_000
+            row = {"pull": pull, "echo": pull + w.noise(0.7), "habit": habit + w.noise(0.05), "chatter": w.noise(1)}
+            row["outcome"] = 5 + usual + away
+            given = {k: _text(v) if k == "outcome" or w.r.random() >= 0.03 else None for k, v in row.items()}
+            w.add(f"entity-{n}", START + day * DAY, given, late=late)
+    names = ("pull", "echo", "habit", "chatter")
+    manifest = {
+        "schema": "dsi.feature-manifest.v1", "id": "synthetic.factor-history", "version": "1.0.0", "purpose": "research", "synthetic": True,
+        "rights": "synthetic",
+        "features": [{"name": n, "value": n, "transform": "last", "window_seconds": 7 * 86_400, "max_age_seconds": 3 * 86_400} for n in names],
+        "label": {"value": "outcome", "kind": "number", "horizon_seconds": 3 * 86_400, "classes": None}, "source_digests": [_source("factor-history")]}
+    plan = {
+        "id": "synthetic.factor-study", "factors": [{"name": n, "sign": 1, "why": "Invented for this history"} for n in names],
+        "dropped": [{"name": "colour", "reason": "Looked at in an earlier draft of this made-up study"}], "min_entities": 8, "min_dates": 10, "block_dates": 3,
+        "draws": 999, "seed": seed, "regimes": [{"name": "early", "from": iso(START)}, {"name": "late", "from": iso(START + 50 * DAY)}],
+        "frozen_at": iso(START + (DAYS + 5) * DAY)}
+    data = {
+        "rows": w.rows, "manifest": manifest, "times": [START + day * DAY + DAY // 2 for day in range(8, DAYS - 3, 2)], "until": START + (DAYS + 5) * DAY,
+        "cohort": _cohort(entities, ends, {})}
+    return {"data": data, "plan": plan}
+
+
 def _text(x: float) -> str:
     return f"{x:.4f}"
 

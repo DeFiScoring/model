@@ -89,6 +89,49 @@ def test_the_preflight_command_quarantines_everything_without_the_exclusion_list
     assert status == 0 and out["status"] == {"ready": 2} and "lines" not in out
     assert run(tmp_path / "empty", "preflight", write(tmp_path / "in.json", {**given, "exclusion": OPEN}), "--at", AT)[0] == 1, "nothing imported is not ready"
 
+def test_redacted_preflight_aggregates_each_purpose_and_current_withdrawals(tmp_path):
+    home = tmp_path / "home"
+    ch = Channel(home)
+    same = "A repeated synthetic market paragraph."
+    store, _ = ch.ready([
+        {"path": "one.md", "data": same}, {"path": "two.md", "data": same},
+        {"path": "old.md", "data": "A passage with expired use rights."},
+        {"path": "withdrawn.md", "data": "A passage withdrawn from the release."},
+    ])
+    view = store.view(use="rag", purpose="engineering", audience="programme")
+    gone = next(p for p in view["passages"] if p["text"].startswith("A passage withdrawn"))
+    old = next(p for p in view["passages"] if p["text"].startswith("A passage with expired"))
+    cs = list_candidates(ch.intake)
+    store.apply_notice(ch.notice({"records": [{"record_id": gone["id"], "reason_code": "rights-withdrawn"}]}))
+    grants = [p["grant"] if p != old else {**p["grant"], "expires_at": AT} for p in view["passages"]]
+    inputs = {
+        "facts": [_facts_of(c) for c in cs], "grants": grants, "exclusion": OPEN, "grant_purpose": "engineering", "audience": "programme",
+        "knowledge": _input(ch, view["passages"])["knowledge"],
+    }
+    file = write(tmp_path / "preflight.json", inputs)
+    status, out = run(home, "preflight", file, "--at", AT)
+    assert status == 1
+    assert out["withdrawal_check"]["state"] == "verified" and out["withdrawal_check"]["notice"]["sequence"] == 2
+    assert out["by_purpose"]["retrieval"] == {
+        "discovered": 4, "eligible": 2, "duplicates": 1, "denied": 0, "expired": 1, "withdrawn": 1, "quarantined": 0,
+    }
+    assert out["by_purpose"]["training"]["eligible"] == 0
+    assert all(c["citation"]["source_id"] not in json.dumps(out) for c in cs) and "lines" not in out
+
+
+def test_future_facts_and_future_grants_do_not_count_as_eligible_or_expired(tmp_path):
+    ch = Channel(tmp_path / "home")
+    import_members(ch.intake, TEXTS)
+    a, b = list_candidates(ch.intake)
+    grants = [grant_for(a["citation"]["source_id"]), grant_for(b["citation"]["source_id"], issued_at="2026-03-01T00:00:00Z")]
+    found = preflight(
+        candidates=[a, b], grants=grants, facts=[_facts_of(a, known_at="2026-03-01T00:00:00Z", fetched_at="2026-03-02T00:00:00Z"), _facts_of(b)],
+        exclusion=NONE, grant_purpose="engineering", audience="programme", at=AT,
+    )
+    assert found["lines"][0]["missing"] == ["not_yet_known"]
+    assert found["by_purpose"]["retrieval"]["denied"] == 2
+    assert found["by_purpose"]["retrieval"]["eligible"] == found["by_purpose"]["retrieval"]["expired"] == 0
+
 
 def _released(home: Path) -> tuple[Channel, Any]:
     ch = Channel(home)
@@ -171,3 +214,42 @@ def test_a_wrong_call_is_refused(tmp_path: Path, argv: list[str]) -> None:
 ])
 def test_a_wrong_input_file_is_refused(tmp_path: Path, given: Any) -> None:
     assert code(lambda: run(tmp_path, "build", write(tmp_path / "in.json", given))) == "invalid_arguments"
+
+
+def test_withdrawal_during_near_scan_leaves_no_manifest(tmp_path, monkeypatch):
+    from dsi_intelligence.datasets import build as builder
+
+    home = tmp_path / "home"
+    ch, store = _released(home)
+    ps = store.view(use="rag", purpose="engineering", audience="programme")["passages"]
+    file = write(tmp_path / "in.json", _input(ch, ps))
+    scan = builder.near_duplicates
+
+    def withdrawn(*args, **kwargs):
+        out = scan(*args, **kwargs)
+        store.apply_notice(ch.notice({"records": [{"record_id": ps[0]["id"], "reason_code": "poisoned"}]}))
+        return out
+
+    monkeypatch.setattr(builder, "near_duplicates", withdrawn)
+    assert code(lambda: run(home, "build", file)) == "dataset_source_changed"
+    assert not (home / "research" / "datasets").exists()
+
+
+def test_corrupt_release_object_during_near_scan_leaves_no_manifest(tmp_path, monkeypatch):
+    from dsi_intelligence.datasets import build as builder
+
+    home = tmp_path / "home"
+    ch, store = _released(home)
+    ps = store.view(use="rag", purpose="engineering", audience="programme")["passages"]
+    file = write(tmp_path / "in.json", _input(ch, ps))
+    scan = builder.near_duplicates
+
+    def corrupt(*args, **kwargs):
+        out = scan(*args, **kwargs)
+        obj = next((ch.base / "release" / "generations").glob("*/objects/*"))
+        obj.write_bytes(b"corrupt")
+        return out
+
+    monkeypatch.setattr(builder, "near_duplicates", corrupt)
+    assert code(lambda: run(home, "build", file)) == "object_digest_mismatch"
+    assert not (home / "research" / "datasets").exists()

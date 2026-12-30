@@ -150,6 +150,14 @@ class Shift(unittest.TestCase):
             self.assertEqual(review_needed(features, result)["status"], "suspend")
 
 
+REGISTRATION = {
+    "runtime_sha256": "3" * 64,
+    "profile_sha256": "4" * 64,
+    "quantization_sha256": "5" * 64,
+    "machine_sha256": "6" * 64,
+    "measurement_policy_sha256": "7" * 64,
+    "latency_population": "paired",
+}
 LIMITS = {
     "max_ttft_ms_p95": 2000,
     "max_wall_ms_p95": 9000,
@@ -159,14 +167,27 @@ LIMITS = {
     "min_decode_tokens_per_s_p50": 10,
     "context_tokens": 8192,
     "loads": [1, 2],
+    "registration": REGISTRATION,
 }
 WEIGHTS = "2" * 64
 
 
 def trial(load, **over):
-    warm = {"runs": 20, "ttft_ms_p95": 900, "wall_ms_p95": 5000, "decode_tokens_per_s_p50": 30, **over.pop("warm", {})}
+    warm_update = over.pop("warm", {})
+    warm = {
+        "runs": 20,
+        "ttft_samples": 20,
+        "wall_samples": 20,
+        "decode_samples": 20,
+        "latency_population": "paired",
+        "ttft_ms_p95": 900,
+        "wall_ms_p95": 5000,
+        "decode_tokens_per_s_p50": 30,
+    }
+    warm = {**warm, **warm_update} if isinstance(warm_update, dict) else warm_update
     head = {
         "kind": "measured",
+        "measurement_id": f"{load:064x}",
         "synthetic": False,
         "outcome": "completed",
         "host": "h",
@@ -176,7 +197,7 @@ def trial(load, **over):
         "peak_bytes": 10**9,
         "swap_bytes": 0,
     }
-    return seal({**head, "identity": {"weights_sha256": WEIGHTS, "runtime_sha256": "3" * 64}, "warm": warm, **over})
+    return seal({**head, "identity": {"weights_sha256": WEIGHTS, **{k: v for k, v in REGISTRATION.items() if k != "latency_population"}}, "warm": warm, **over})
 
 
 class Resources(unittest.TestCase):

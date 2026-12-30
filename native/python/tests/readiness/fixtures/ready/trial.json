@@ -11,9 +11,9 @@
   "runtime": "ad09b997d9cc9430dbc76ea33f7ce9be16a5b5aabf31cbe9f29936b7750e8810",
   "prompt": "1deea3cbcfa323cd64aee027fc56beeb6e5b874e57986bef61c8167a38f2ad72",
   "specialist": {
-   "id": "invented-triage",
+   "id": "protocol-intelligence",
    "version": 1,
-   "digest": "3baf6d2032446d04ca34a4cc20e3e3c7174d2ad3d5711bcb5de297b895e95011"
+   "digest": "3ecb4fa1611f3ccac3cbb2ab260301b948d53d53fbb3b2f60316959e78706dc1"
   }
  },
  "registry_digest": "190a09f5b760cb2408fd6cbbc0f4de04494cb8c29e0f19547a23283d67db566d",
