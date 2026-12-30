@@ -203,7 +203,9 @@ func TestApprovalCannotBeClaimed(t *testing.T) {
 	ctx, w, now := t.Context(), k.w, k.w.Clock.Now()
 	fence, err := l.Acquire(ctx, k.wf, "worker.1", 1e6, now)
 	must(t, err)
-	facts := operations.Facts{Verdict: v.Verdict, CI: &operations.Gate{Accepted: true, SHA: v.Head}, ReleaseDigest: v.ReleaseDigest}
+	required := evaluation.Required()
+	ci := operations.CheckGate(w.GitHub.Checks(v.Head, required), v.Head, required)
+	facts := operations.Facts{Verdict: v.Verdict, CI: &ci, ReleaseDigest: v.ReleaseDigest}
 	complete := func(f operations.Facts, s *operations.Signed) error {
 		_, err := l.Transition(ctx, k.wf, fence, "complete", f, now, s, operations.Said{Envelopes: w.GitHub.Reviews(v.Pull), Threads: []operations.Thread{}})
 		return err
@@ -227,6 +229,9 @@ func TestApprovalCannotBeClaimed(t *testing.T) {
 	}
 	good := release(evaluation.Statement{})
 	refused(t, complete(facts, &operations.Signed{Envelope: good, Action: "resume"}), "approval_for_something_else")
+	unbound := facts
+	unbound.CI = &operations.Gate{Accepted: true, SHA: v.Head}
+	refused(t, complete(unbound, &operations.Signed{Envelope: release(evaluation.Statement{}), Action: "release"}), "release_evidence_changed")
 	must(t, complete(facts, &operations.Signed{Envelope: good, Action: "release"}))
 	equal(t, k.view(l).State, "completed_simulation")
 	refused(t, complete(facts, &operations.Signed{Envelope: good, Action: "release"}), "workflow_is_finished")

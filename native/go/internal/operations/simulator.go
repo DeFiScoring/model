@@ -79,7 +79,8 @@ type Traces struct {
 	Comments []int64
 }
 
-// Request is one change that the lifecycle asks for. Key is for the record of effects. It does not stop a repeat.
+// Request is one change that the lifecycle asks for. Key also identifies a
+// queued request that a successful retry has already finished.
 type Request struct {
 	Kind     Kind
 	Args     Args
@@ -437,7 +438,22 @@ func (s *Simulator) Send(ctx context.Context, r Request) (Result, error) {
 	case "timeout_lost":
 		return Result{}, &TransportError{Code: "timeout"}
 	case "timeout_late":
-		s.late = append(s.late, late{at + LateMS, func() { _, _ = land() }})
+		effects, repeats := len(s.effects), len(s.repeats)
+		args := r.Args
+		args.Body = strings.TrimSuffix(args.Body, "\n\n"+Marker(r.Workflow, r.Key))
+		key, keyErr := OperationKey(r.Workflow, r.Kind, args)
+		finished := func(e SeenEffect) bool {
+			return e.Kind == r.Kind && e.Key == r.Key && e.Workflow == r.Workflow && e.By == r.By
+		}
+		s.late = append(s.late, late{at + LateMS, func() {
+			// A successful retry resolves this queued delivery even when the
+			// object was subsequently removed. A failed retry resolves nothing.
+			if keyErr == nil && key == r.Key && (slices.ContainsFunc(s.effects[effects:], finished) ||
+				slices.ContainsFunc(s.repeats[repeats:], finished)) {
+				return
+			}
+			_, _ = land()
+		}})
 		return Result{}, &TransportError{Code: "timeout"}
 	}
 	out, err := land()

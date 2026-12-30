@@ -108,7 +108,7 @@ func claims(p *Parts) ([]Claim, error) {
 		}
 		out = append(out, c)
 	}
-	if t := v.Receipt; t != nil && t.Result == "passed" && t.Subject.Digest == v.PatchDigest {
+	if t := v.Receipt; operations.ReceiptMatches(v, t) && t.Result == "passed" {
 		passed := []string{}
 		for _, c := range t.Checks {
 			if c.Outcome == "passed" {
@@ -402,12 +402,26 @@ func BuildBundle(p *Parts) (*Bundle, error) {
 	if neverAsked(v) {
 		c.Blockers = append(c.Blockers, "whole_change_not_asked")
 	}
+	var release, patch, head string
 	for _, e := range p.Events {
+		if e.Workflow != v.ID {
+			continue
+		}
 		at := wire.FormatUTC(e.At)
 		if a, step := approvalOf(e); a != nil {
-			c.Approvals = append(c.Approvals, BundleApproval{step, a.Outcome, a.By, a.Digest, true, at, orNull(v.ReleaseDigest), orNull(v.PatchDigest), orNull(v.Head)})
+			c.Approvals = append(c.Approvals, BundleApproval{step, a.Outcome, a.By, a.Digest, true, at, orNull(release), orNull(patch), orNull(head)})
 		}
 		if t := e.Transition; t != nil {
+			switch t.Event {
+			case "propose_branch":
+				head = v.BaseSHA
+			case "prepare_commit", "revise":
+				release, patch, head = "", t.Facts.PatchDigest, t.Facts.Head
+			case "prepare_release":
+				if t.Facts.Release != nil {
+					release = t.Facts.Release.ReleaseDigest
+				}
+			}
 			c.History = append(c.History, BundleStep{at, t.Event, t.To, orNull(t.Facts.Reason)})
 		}
 	}

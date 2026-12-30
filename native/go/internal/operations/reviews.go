@@ -250,12 +250,26 @@ type About struct {
 	// Question counts how often the workflow was stopped, so the same release after a "no" is a new question.
 	Question *int `json:"question,omitzero"`
 	// ExcludePerson is the person behind the excluded account, who has no other account that may approve.
-	ExcludePerson string `json:"exclude_person,omitzero"`
-	Reviewer      string `json:"reviewer,omitzero"`
+	ExcludePerson  string `json:"exclude_person,omitzero"`
+	Reviewer       string `json:"reviewer,omitzero"`
+	ReviewEvidence string `json:"review_evidence,omitzero"`
 }
 
 func about(v *View) About {
 	return About{TaskID: v.Task.ID, Issue: v.Issue, Repo: v.Repo, Revision: v.BaseSHA}
+}
+
+// ReviewQuestion binds the signed patch decision to the candidate commit,
+// author, allowed scope, and exact independent verification receipt.
+func ReviewQuestion(v *View, actor string, epoch int64) Question {
+	at := about(v)
+	at.ExcludePerson = v.AuthorPerson
+	if v.Receipt != nil && v.Head != "" {
+		at.ReviewEvidence = wire.MustDigest(map[string]any{
+			"head": v.Head, "scope": v.Task.Scope, "receipt": v.Receipt, "author": v.Author,
+		})
+	}
+	return Question{Kind: "review", SubjectKind: "patch", Subject: v.PatchDigest, Actor: actor, About: at, Exclude: v.Author.ID, Epoch: epoch}
 }
 
 // ask returns "" when the authority confirms the envelope, a reason when it does not, and an error when it gave no answer.
@@ -310,10 +324,8 @@ func (h Hearing) hear(ctx context.Context, envelope any) (out heard) {
 		out.code = "malformed"
 		return out
 	}
-	at := about(h.View)
-	at.ExcludePerson = h.View.AuthorPerson
-	// The patch digest covers repository, base, paths, modes and bytes. A changed candidate has another one.
-	q := Question{Kind: "review", SubjectKind: "patch", Subject: h.View.PatchDigest, Actor: h.Actor, About: at, Exclude: h.View.Author.ID, Epoch: h.Epoch, Envelope: envelope}
+	q := ReviewQuestion(h.View, h.Actor, h.Epoch)
+	q.Envelope = envelope
 	if out.code, _, out.err = ask(ctx, h.Authority, q, out.s); out.err != nil {
 		return out
 	}

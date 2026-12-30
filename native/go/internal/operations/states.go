@@ -155,7 +155,8 @@ func intact(r *Release) bool {
 	return r.Ready && len(r.Blockers) == 0 && err == nil && d == r.ReleaseDigest
 }
 
-func receiptFor(v *View, r *Receipt) bool {
+// ReceiptMatches checks the independent receipt against the task and candidate.
+func ReceiptMatches(v *View, r *Receipt) bool {
 	if r == nil || len(wire.Problems("receipt", r)) > 0 {
 		return false
 	}
@@ -229,8 +230,8 @@ var preconditions = []struct {
 	{"reopenings_left", func(v *View, _ *Facts) bool { return v.Reopened < MaxReopenings }},
 	{"reruns_left", func(v *View, _ *Facts) bool { return v.Reruns < MaxReruns }},
 	{"head_unchanged", func(v *View, f *Facts) bool { return f.Head == v.Head }},
-	{"receipt_passed", func(v *View, f *Facts) bool { return receiptFor(v, f.Receipt) && f.Receipt.Result == "passed" }},
-	{"receipt_not_passed", func(v *View, f *Facts) bool { return receiptFor(v, f.Receipt) && f.Receipt.Result != "passed" }},
+	{"receipt_passed", func(v *View, f *Facts) bool { return ReceiptMatches(v, f.Receipt) && f.Receipt.Result == "passed" }},
+	{"receipt_not_passed", func(v *View, f *Facts) bool { return ReceiptMatches(v, f.Receipt) && f.Receipt.Result != "passed" }},
 	{"reviewers_cover_roles", func(_ *View, f *Facts) bool {
 		people := map[string]bool{}
 		for _, r := range f.Reviewers {
@@ -381,6 +382,9 @@ func Check(v *View, event string, f *Facts) (to, denied string) {
 		}
 	}
 	if t.To == escalatedFrom {
+		if v.EscalatedFrom == "decision_pending" && v.Reason == "release_evidence_changed" {
+			return "ci_pending", ""
+		}
 		return v.EscalatedFrom, ""
 	}
 	return t.To, ""

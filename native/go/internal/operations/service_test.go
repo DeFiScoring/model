@@ -137,7 +137,34 @@ func TestAnApprovalOfARealPersonIsUsedOnce(t *testing.T) {
 }
 
 func reviewOf(v *operations.View) operations.Question {
-	return operations.Question{Kind: "review", SubjectKind: "patch", Subject: v.PatchDigest, Actor: servicetest.Host.ID, Epoch: 1, Exclude: servicetest.Writer.ID, About: operations.About{TaskID: v.Task.ID, Issue: v.Issue, Repo: v.Repo, Revision: v.BaseSHA}}
+	return operations.ReviewQuestion(v, servicetest.Host.ID, 1)
+}
+
+func TestRealReviewCannotBeReusedWithOtherEvidence(t *testing.T) {
+	t.Parallel()
+	s := withService(t)
+	_, _, _, v := ready(t, evaluation.Scenario{}, "review_requested")
+	v.Author.ID, v.AuthorPerson = servicetest.Writer.ID, "model-one"
+	q := reviewOf(v)
+	envelope := s.sign(q, servicetest.By{Actor: servicetest.Reviewer})
+	s.says(q, envelope, "")
+	for name, change := range map[string]func(*operations.View){
+		"head":  func(x *operations.View) { x.Head = long("a", 40) },
+		"scope": func(x *operations.View) { x.Task.Scope.Write = []string{"docs/unrelated.md"} },
+		"test run": func(x *operations.View) {
+			receipt := *x.Receipt
+			receipt.OutputDigests = []string{wire.MustDigest("replaced test result")}
+			x.Receipt = &receipt
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			changed := *v
+			change(&changed)
+			s.says(reviewOf(&changed), envelope, "input_changed")
+		})
+	}
+	q.About.ReviewEvidence = ""
+	s.says(q, envelope, "review_evidence_missing")
 }
 
 // The rules for reviews: an objection stays when its time is over, an approval does not, and a changed copy counts for nothing.
