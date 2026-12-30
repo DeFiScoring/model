@@ -12,10 +12,13 @@ import pytest
 from inference.test_local import gone
 from inference.trials.trial_support import PROGRAM as TRIAL_PROGRAM
 from inference.trials.trial_support import Bench
-from model_registry.registry_support import file_of
+from model_registry.registry_support import AUTHORS, context_for, file_of
 from workflows.test_domain import GAVE, Client, Domain
 
+from dsi_intelligence.approvals.adapters import request_of
 from dsi_intelligence.core.canonical import digest
+from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.model_registry.decisions import ModelDecisions
 from dsi_intelligence.model_registry.registry import Registry
 from dsi_intelligence.specialists.profiles.catalog import profile
 from dsi_intelligence.workflows import bundle, candidate, running
@@ -32,6 +35,26 @@ def workflow_answer(text):
 PROGRAM = (TRIAL_PROGRAM.replace(b"def answer(c, body):", ANSWER.encode() + b"def answer(c, body):")
            .replace(b"if text in ANSWERS:", b"if True:")
            .replace(b"json.dumps(ANSWERS[text])", b"json.dumps(workflow_answer(text))"))
+
+
+def sign_liquidity_qualification(bench, **over):
+    # The fixture has no real evaluation or model. Exercise the two separate capabilities required by the current mapping.
+    shelf = bench.shelf
+    receipts = [
+        shelf.receipt(capability=capability, measured_at="2019-12-31T00:00:00Z", expires_at="2099-01-02T00:00:00Z")
+        for capability in ("financial-reasoning", "deterministic-tools")
+    ]
+    statement = shelf.qualification(
+        **{"task_kind": TASK, "issued_at": "2020-01-01T00:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "max_context_tokens": 4096,
+           "evidence": [digest(r) for r in receipts], **over},
+    )
+    decisions = ModelDecisions(bench.world.service)
+    context = context_for("qualification")
+    request = decisions.request_for("qualification", statement, context, AUTHORS, receipts=receipts)
+    out = decisions.record("qualification", statement, bench.world.approve(request, statement={"authors": AUTHORS}), context, AUTHORS, receipts=receipts)
+    assert out["status"] == "done", out
+    shelf.qualifications.append({"statement": statement, "request": out["request"], "receipts": receipts})
+    return statement
 
 
 @pytest.fixture
@@ -51,8 +74,9 @@ def ready(repo, tmp_path, monkeypatch):
         "tasks": [TASK, "triage"], "runtime": digest(shelf.runtime),
     })
     bench.admit()
-    statement = shelf.qualification(task_kind=TASK, issued_at="2020-01-01T00:00:00Z", expires_at="2099-01-01T00:00:00Z", max_context_tokens=4096)
-    shelf.sign(bench.world, "qualification", statement)
+    statement = sign_liquidity_qualification(bench)
+    rejected, reasons = shelf.open(bench.world, verify=False).qualification(shelf.model(), TASK, "2026-12-27T12:00:00Z")
+    assert rejected is None and "synthetic" in reasons
 
     # Exercise signed standing, task and scope against the local policy fixture. Real registry eligibility still rejects all synthetic candidates.
     qualification = Registry.qualification
@@ -155,8 +179,16 @@ def test_registered_workflow_refuses_substitution_before_inference(ready, fault,
         bench.shelf.withdrawn.append(digest(qualification))
     else:
         bench.shelf.qualifications.clear()
-        statement = bench.shelf.qualification(task_kind="triage") if fault == "unrelated" else {**qualification, "expires_at": "2021-01-01T00:00:00Z"}
-        bench.shelf.sign(bench.world, "qualification", statement)
+        if fault == "unrelated":
+            # Current policy will not issue a qualification for triage under this specialist.
+            statement = {**qualification, "task_kind": "triage"}
+            context = context_for("qualification")
+            with pytest.raises(DsiError, match="unsupported_qualification_scope"):
+                ModelDecisions(bench.world.service).request_for("qualification", statement, context, AUTHORS)
+            # An old catalogue entry for another task must not be borrowed by the workflow.
+            bench.shelf.qualifications.append({"statement": statement, "request": request_of("model_qualify", "models", context, statement, AUTHORS)})
+        else:
+            sign_liquidity_qualification(bench, expires_at="2021-01-01T00:00:00Z")
     result = run(**override)
     assert result["report"]["reason"] == reason, (result["report"], result["err"])
     assert bench.lines("asked") == [] and bench.lines("pids") == []
