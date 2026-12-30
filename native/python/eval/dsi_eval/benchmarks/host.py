@@ -6,6 +6,7 @@ import os
 import platform
 import subprocess
 from collections.abc import Callable
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,42 @@ def memory_bytes(read: Callable[[str], str] = _text) -> int | None:
     return int(value.removesuffix(" kB")) * 1024 if value and value.endswith(" kB") else None
 
 
+def _quota(values: list[str]) -> tuple[int, int] | None:
+    if len(values) != 2 or not all(v.isascii() and v.isdigit() and 0 < len(v) <= 18 for v in values):
+        return None
+    quota, period = map(int, values)
+    return (quota, period) if quota > 0 and period > 0 else None
+
+
+def cpu_quota(read: Callable[[str], str] = _text) -> tuple[int, int] | None:
+    """The tightest readable cgroup quota and period, in microseconds."""
+    root = Path("/sys/fs/cgroup")
+    quotas = []
+    levels: list[tuple[Path, Path, bool]] = [(root, root, True)]
+    for line in read("/proc/self/cgroup").splitlines():
+        _, _, rest = line.partition(":")
+        controllers, sep, group = rest.partition(":")
+        if not sep or not group.startswith("/") or ".." in Path(group).parts:
+            continue
+        if not controllers:
+            levels.append((root, root / group.lstrip("/"), True))
+        elif "cpu" in controllers.split(","):
+            for mount in ("cpu", "cpu,cpuacct"):
+                base = root / mount
+                levels.append((base, base / group.lstrip("/"), False))
+    for base, path, v2 in levels:
+        for folder in (path, *path.parents):
+            if not folder.is_relative_to(base):
+                break
+            values = (
+                read(str(folder / "cpu.max")).split()
+                if v2 else [read(str(folder / f"cpu.cfs_{kind}_us")).strip() for kind in ("quota", "period")]
+            )
+            if limit := _quota(values):
+                quotas.append(limit)
+    return min(quotas, key=lambda p: Fraction(*p), default=None)
+
+
 def gpu(root: Path = Path("/"), system: str = "") -> str:
     """Only a driver that lists a card counts. A tool on the path does not show that there is a card."""
     if (system or platform.system()) != "Linux":
@@ -49,9 +86,14 @@ def gpu(root: Path = Path("/"), system: str = "") -> str:
 
 def describe() -> dict[str, Any]:
     """No host name and no path, because results may be published."""
+    visible = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
+    quota = cpu_quota()
+    budget = -(-quota[0] // quota[1]) if quota else None
     return {
         "cpu": cpu_model(),
-        "cpus": len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count(),
+        "cpus": min((n for n in (visible, budget) if n is not None), default=None),
+        "visible_cpus": visible,
+        "cpu_quota": {"quota_us": quota[0], "period_us": quota[1]} if quota else None,
         "memory_bytes": memory_bytes(),
         "gpu": gpu(),
         "system": f"{platform.system()} {platform.machine()}",

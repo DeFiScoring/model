@@ -124,9 +124,18 @@ class Compare(Case):
         return seal({**self.real, "rows": rows, **over})
 
     def test_equal_work_gives_ratios(self):
-        twice = self.changed({"wall_ms_p50": self.real["rows"][0]["wall_ms_p50"] * 2})
+        p50 = self.real["rows"][0]["wall_ms_p50"] * 2
+        twice = self.changed({"wall_ms_p50": p50, "wall_ms_p95": p50})
         r = compare(self.real, twice)
         self.assertEqual((r["rows"][0]["wall_ms_p50_ratio"], r["rows"][0]["kind"], r["input_digest"]), (2, "real", self.real["input_digest"]))
+
+    def test_resealed_impossible_measurements_cannot_produce_a_ratio(self):
+        for change in (
+            {"wall_ms_p50": -1}, {"wall_ms_p50": 4, "wall_ms_p95": 1}, {"cpu_ms_p50": True},
+            {"peak_rss_bytes": -1}, {"throughput_per_s": "fast"}, {"failed": 1},
+        ):
+            with self.subTest(change=change):
+                self.refuses("impossible_measurement", compare, self.real, self.changed(change))
 
     def test_unequal_work_is_refused(self):
         self.refuses("stub_compared_with_real", compare, self.real, self.changed({"kind": "stub"}))
@@ -166,6 +175,18 @@ class Compare(Case):
 
 
 class Host(Case):
+    def test_cpu_quota_observes_parent_limits_and_distinguishes_unlimited(self):
+        files = {
+            "/proc/self/cgroup": "0::/worker/runtime\n",
+            "/sys/fs/cgroup/cpu.max": "max 100000",
+            "/sys/fs/cgroup/worker/cpu.max": "250000 100000",
+            "/sys/fs/cgroup/worker/runtime/cpu.max": "300000 100000",
+        }
+        self.assertEqual(host.cpu_quota(lambda path: files.get(path, "")), (250_000, 100_000))
+        files["/sys/fs/cgroup/worker/cpu.max"] = "max 100000"
+        files["/sys/fs/cgroup/worker/runtime/cpu.max"] = "bad 100000"
+        self.assertIsNone(host.cpu_quota(lambda path: files.get(path, "")))
+
     def test_a_gpu_is_reported_only_when_the_driver_lists_it(self):
         with tempfile.TemporaryDirectory(prefix="dsi-eval-") as folder:
             root = Path(folder)

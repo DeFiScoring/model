@@ -14,16 +14,21 @@ python -m dsi_eval.benchmarks mixed mixed.json --process process.json
 The seeded schedule fixes a plateau, a burst from a noisy submitter and a
 recovery window. It mixes installed lexical retrieval, a deterministic exact
 arithmetic stand-in, scripted generation, and a scripted reviewer using the
-native claim-checking path. The windows are short so this can run as a
-reproducible smoke workload. The schedule and SHA-256 are in the report.
+native claim-checking path. The default windows form a smoke workload. Set
+`"plateau_periods":8` for 96 plateau arrivals over 14.25 seconds, and
+`"fault_probe":true` to inject one recovery failure per replay. The full
+schedule and SHA-256 are in the report.
 
 At each feasible load, three fresh processes and three prewarmed processes run
 the same arrival stream. A bounded queue and per-case deadline keep failed,
 cancelled and rejected requests in the accounting. The worker waits for the
-gateway to settle and checks for open reservations. The installed workers
-record process RSS high-water marks and latency distributions with sample counts.
-This provider has no distinct first-token measurement or GPU observations. Both
-fields retain missing coverage.
+gateway to settle and checks for open reservations. Wall latency starts at the
+planned arrival, even when the event loop admits a job late. The receipt reports
+that admission delay, the time waiting after enqueue, and time in service. The
+evaluator reconciles the durations, attempts and charged tokens with per-task rows.
+Warm runs record a separate successful warmup. CPU time and RSS describe the
+observed worker process. These controls have no distinct first-token observation
+or GPU observations. Both fields retain missing coverage.
 
 Fixture-verified completions per minute describe this script and its hardware.
 They provide no independently accepted task count, unit cost or approved
@@ -52,3 +57,27 @@ limit interpretation.
 
 Schedule digest `ccffce413f2b78f7691ad126065c289b62d62823fb522e35c0f32a7770fa9e47`.
 Report digest `76733e0fde39b9c5a2651f237b5f1e0292052b966dd18776c63ff4d27ee3037f`.
+
+## Reconciliation on main
+
+The replay from PR #362 was applied to main at `f3f0f17357686b03d8c7d05cbed56c7d9168c20d` and repeated in the four-CPU-quota Cloud container with Python 3.12.14. The baseline uses the PR worker, and the revised smoke uses the same schedule with arrival-based timing and per-task accounting. The condition columns show medians over three repetitions each.
+
+| Slots | Baseline verified/min | Revised cold verified/min | Revised prewarmed verified/min | Revised worst queue p95 ms |
+|---:|---:|---:|---:|---:|
+| 1 | 228.30 | 250.18 | 233.33 | 114.78 |
+| 2 | 261.75 | 262.63 | 262.10 | 254.61 |
+| 4 | 297.73 | 298.27 | 299.81 | 178.03 |
+| 8 | 300.28 | 292.03 | 297.89 | 84.24 |
+
+These short runs leave four and eight slots in the same observed throughput range. Shared-host interference matters. The boundary and timer corrections affect which work finishes on time, so variations in accepted fixture work are part of the recorded result.
+
+The longer schedule used `"plateau_periods":8`, `"fault_probe":true`, and loads `[2,4]`. Each repetition had 116 arrivals. The measured first-token, energy and GPU metrics remain unavailable.
+
+| Slots | Verified of 696 | Failed | Canceled | Rejected | Cold verified/min | Prewarmed verified/min | Worst queue p95 ms | Peak RSS MiB |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2 | 673 | 6 | 8 | 9 | 353.94 | 360.05 | 101.10 | 33.13 |
+| 4 | 684 | 6 | 6 | 0 | 363.85 | 364.01 | 27.29 | 33.13 |
+
+All six injected failures per load remained in the denominator. The worker left no open reservations. Four slots reduced queue wait and no arrivals were rejected in that observed sample. The median worker CPU averaged 0.074 and 0.064 cores at two and four slots. Neither this observation nor RSS establishes device capacity for a real candidate. The scale recommendation remains to defer until equivalent independently accepted workloads and attributable costs can be compared.
+
+The four-load schedule digest is `ccffce413f2b78f7691ad126065c289b62d62823fb522e35c0f32a7770fa9e47`. The longer schedule digest is `922b03e76726aa6ed53f1a5b0d34cefaa7c18d8174850c9344f2bd79ce91178c`. Report digests in order are `24fb62502d070f2ac723771d86cc2091fd06dbad81134e27192259bed2f57e37`, `79b5d137e31c343ced9f9adb4f53561763245d42c5410a32803f18fdeb8f954c`, and `b64836e5ead6d75ccb43d171a473e9d07040040e3860218a557112113f4255a0`.

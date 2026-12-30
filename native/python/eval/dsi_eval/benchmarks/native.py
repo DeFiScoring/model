@@ -74,7 +74,15 @@ class NativeBench:
             fail("refused", "benchmark_source_type")
         wall = reply.get("wall_ms")
         peak = reply.get("process_peak_bytes")
-        if not is_number(wall) or wall is None or not 0 <= wall <= elapsed_ms or (peak is not None and not is_count(peak, 1)) or reply.get("gpu_peak_bytes") is not None:
+        cpu, visible, identify = reply.get("cpu_ms"), reply.get("visible_cpus"), reply.get("identify_ms")
+        if (
+            not is_number(wall) or not 0 <= wall <= elapsed_ms
+            or (peak is not None and not is_count(peak, 1))
+            or (visible is not None and not is_count(visible, 1))
+            or (cpu is not None and (not is_number(cpu) or cpu < 0 or (visible is not None and cpu > visible * (wall + 1))))
+            or (identify is not None and (not is_number(identify) or identify < 0 or identify + wall > elapsed_ms))
+            or reply.get("gpu_peak_bytes") is not None
+        ):
             fail("failed", "impossible_process_measurement")
         result = reply.get("result")
         if not isinstance(result, dict):
@@ -83,8 +91,18 @@ class NativeBench:
             if result.get("receipt_digest") != digest(spec["receipt"]) or result.get("receipt_result") != spec["receipt"].get("result"):
                 fail("drift", "trial_receipt_binding")
         elif action == "mixed":
-            if not is_digest(result.get("model_digest")) or not is_digest(result.get("host_fingerprint")) or result.get("parallel") != spec.get("parallel"):
+            if (
+                result.get("model_digest") != digest({"model": "bench-control", "reply": "stand-in"})
+                or not is_digest(result.get("host_fingerprint"))
+                or result.get("parallel") != spec.get("parallel")
+                or result.get("context_tokens") != spec.get("context_tokens")
+                or result.get("warm") is not spec.get("warm")
+                or result.get("repeat") != spec.get("repeat")
+            ):
                 fail("drift", "mixed_result_identity")
+            work, work_cpu = result.get("work_ms"), result.get("work_cpu_ms")
+            if not is_number(work) or not 0 < work <= wall or not is_number(work_cpu) or cpu is None or not 0 <= work_cpu <= cpu:
+                fail("failed", "impossible_process_measurement")
         else:
             _scripted_result(result, spec)
         return seal(
@@ -99,6 +117,9 @@ class NativeBench:
                 "request_digest": reply["request_digest"],
                 "external_ms": elapsed_ms,
                 "worker_ms": wall,
+                "process_cpu_ms": cpu,
+                "visible_cpus": visible,
+                "identify_ms": identify,
                 "process_peak_bytes": peak,
                 "gpu_peak_bytes": None,
                 "result": result,

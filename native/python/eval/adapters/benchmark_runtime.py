@@ -9,14 +9,13 @@ import sys
 import time
 from collections import Counter
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from uuid import uuid4
 
 import dsi_intelligence
-from dsi_intelligence.assistant.ask import ask
-from dsi_intelligence.assistant.specialists import challenge, computed_source
 from dsi_intelligence.core.cancel import CancelToken
 from dsi_intelligence.core.canonical import digest, loads, sha256
 from dsi_intelligence.core.errors import DsiError
@@ -26,7 +25,6 @@ from dsi_intelligence.inference.gateway import create_gateway
 from dsi_intelligence.inference.ports import PORTS, aborted
 from dsi_intelligence.inference.providers.scripted import create_scripted_provider
 from dsi_intelligence.inference.trials.receipt import check_receipt
-from dsi_intelligence.retrieval.rank import build_index
 from dsi_intelligence.telemetry.ledger import open_ledger
 from dsi_intelligence.telemetry.meter import create_meter
 
@@ -52,6 +50,10 @@ def peak():
         return None
     status = Path("/proc/self/status").read_text("ascii")
     return next((int(line.split()[1]) * 1024 for line in status.splitlines() if line.startswith("VmHWM:") and line.split()[-1] == "kB"), None)
+
+
+def visible_cpus():
+    return len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
 
 
 def allow(permission):
@@ -110,7 +112,17 @@ REPLY = {"claims": [{"text": STATEMENT, "quote": STATEMENT, "evidence": ["E1"]}]
 NOW = "2026-01-01T00:00:00Z"
 
 
+@lru_cache(maxsize=1)
+def assistant_ports():
+    """Keep process startup for runtime-only and receipt commands free of claim-rule compilation."""
+    from dsi_intelligence.assistant.ask import ask
+    from dsi_intelligence.assistant.specialists import challenge, computed_source
+
+    return ask, challenge, computed_source
+
+
 async def assistant_check(infer, source=None, question="What review does the synthetic vault require?", *, review=None):
+    ask, challenge, computed_source = assistant_ports()
     repo, revision = "example/synthetic", "a" * 40
     citation = {
         "schema": "dsi.citation.v1",
@@ -160,6 +172,8 @@ async def run_controls(action, spec):
     persist = TemporaryDirectory(prefix="dsi-benchmark-")
     ledger = open_ledger(file=Path(persist.name) / "meter.jsonl")
     assistant = action in ("rates", "specialists")
+    if assistant:
+        assistant_ports()
     payload = json.dumps(REPLY) if assistant else '{"fixture":"stand-in"}'
     provider = create_scripted_provider(model={"id": MODEL, "context_tokens": context, "max_output_tokens": 128}, respond=lambda _: payload, latency_ms=delay)
     g = gate(ledger, provider, parallel, context)
@@ -263,7 +277,16 @@ async def run_controls(action, spec):
 
 
 def host_identity():
-    return digest({"system": platform.system(), "kernel": platform.release(), "machine": platform.machine(), "host": platform.node(), "cpus": os.cpu_count()})
+    limits = {}
+    for name in ("cpu.max", "memory.max"):
+        try:
+            limits[name] = (Path("/sys/fs/cgroup") / name).read_text("ascii").strip()
+        except OSError:
+            limits[name] = None
+    return digest({
+        "system": platform.system(), "kernel": platform.release(), "machine": platform.machine(), "host": platform.node(),
+        "cpus": visible_cpus(), "limits": limits,
+    })
 
 
 def _mixed_spec(work):
@@ -284,14 +307,21 @@ def _mixed_spec(work):
         _integer(job, "context_bytes", -1, 0, 6000)
         if job.get("cancel_after_ms") is not None:
             _integer(job, "cancel_after_ms", 0, 1, job["deadline_ms"])
+        if type(job.get("fault", False)) is not bool:
+            raise ValueError("invalid_mixed_case")
         prior = arrival
     return jobs
 
 
 async def run_mixed(work):
+    from dsi_intelligence.retrieval.rank import build_index
+
+    assistant_ports()
     jobs = _mixed_spec(work)
     parallel = _integer(work, "parallel", 0, 1, 8)
     memory_limit = _integer(work, "memory_budget_bytes", 0, 64 * 1024**2, 64 * 1024**3)
+    if type(work.get("warm")) is not bool or not is_int(work.get("repeat"), 0) or work.get("context_tokens") != 4096:
+        raise ValueError("invalid_mixed_workload")
     indexed = build_index(
         [
             {"id": "fixture-vault", "citation": {"path": "vault.txt"}, "text": STATEMENT},
@@ -328,6 +358,8 @@ async def run_mixed(work):
         async def functional_check(job, token):
             matching = indexed.lexical("vault independent review")
             retrieved = bool(matching and indexed.docs[matching[0]["i"]]["id"] == "fixture-vault")
+            if job.get("fault"):
+                return False
             if job["kind"] == "lookup":
                 return retrieved
             if job["kind"] == "quantitative":
@@ -351,16 +383,18 @@ async def run_mixed(work):
 
         def terminal(job, status, *, began=None, checked=False, cancelled_at=None):
             end = time.monotonic() * 1000
-            elapsed = end - job["submitted_at"]
             rows[job["id"]] = {
                 **{k: job[k] for k in ("id", "kind", "phase", "arrival_ms", "submitter")},
                 "status": status,
                 "checked": checked,
-                "wall_ms": elapsed,
-                "queue_ms": None if began is None else began - job["submitted_at"],
+                "wall_ms": end - job["scheduled_at"],
+                "admission_delay_ms": job["admitted_at"] - job["scheduled_at"],
+                "queue_ms": None if began is None else began - job["admitted_at"],
                 "service_ms": None if began is None else end - began,
                 "first_token_ms": None,
                 "cancel_to_return_ms": None if cancelled_at is None else max(0, end - cancelled_at),
+                "attempts": 0,
+                "tokens_charged": 0,
             }
 
         async def serve():
@@ -382,18 +416,21 @@ async def run_mixed(work):
             requested = []
 
             def cancel(reason):
-                requested.append(time.monotonic() * 1000)
-                token.cancel(reason)
+                if not token.cancelled:
+                    requested.append(time.monotonic() * 1000)
+                    token.cancel(reason)
 
             loop = asyncio.get_running_loop()
             deadline = loop.call_later((job["deadline_at"] - began) / 1000, cancel, "timeout")
             voluntary = job["cancel_after_ms"]
-            stop = None if voluntary is None else loop.call_later(max(0, job["submitted_at"] + voluntary - began) / 1000, cancel, "cancelled")
+            stop = None if voluntary is None else loop.call_later(max(0, job["scheduled_at"] + voluntary - began) / 1000, cancel, "cancelled")
             try:
                 checked = await functional_check(job, token)
+                if not token.cancelled and time.monotonic() * 1000 >= job["deadline_at"]:
+                    cancel("timeout")
                 status = "cancelled" if token.cancelled else "completed" if checked else "failed"
             except (DsiError, TypeError, ValueError, RuntimeError):
-                checked, status = False, "failed"
+                checked, status = False, "cancelled" if token.cancelled else "failed"
             finally:
                 deadline.cancel()
                 if stop is not None:
@@ -401,20 +438,29 @@ async def run_mixed(work):
             terminal(job, status, began=began, checked=checked and status == "completed", cancelled_at=requested[0] if requested else None)
 
         try:
+            warmup_ms = None
             if work["warm"]:
-                await work_one(
-                    {**jobs[0], "id": 999, "kind": "generation", "submitted_at": time.monotonic() * 1000, "deadline_at": time.monotonic() * 1000 + 3000, "cancel_after_ms": None}
-                )
-                rows.clear()
+                began = time.monotonic() * 1000
+                await work_one({
+                    **jobs[0], "id": 999, "kind": "generation", "scheduled_at": began, "admitted_at": began, "deadline_at": began + 3000,
+                    "cancel_after_ms": None,
+                })
                 await gateway.idle()
+                row = rows.pop(999)
+                if not row["checked"]:
+                    raise ValueError("mixed_warmup_failed")
+                warmup_ms = time.monotonic() * 1000 - began
             baseline = len(ledger.events())
             started = time.monotonic() * 1000
+            cpu_started = time.process_time_ns()
             workers = [asyncio.create_task(serve()) for _ in range(parallel)]
             try:
                 for job in jobs:
-                    await asyncio.sleep(max(0, started + job["arrival_ms"] - time.monotonic() * 1000) / 1000)
+                    scheduled = started + job["arrival_ms"]
+                    while time.monotonic() * 1000 < scheduled:
+                        await asyncio.sleep(max(0, scheduled - time.monotonic() * 1000) / 1000)
                     arrived = time.monotonic() * 1000
-                    job = {**job, "submitted_at": arrived, "deadline_at": started + job["arrival_ms"] + job["deadline_ms"]}
+                    job = {**job, "scheduled_at": scheduled, "admitted_at": arrived, "deadline_at": scheduled + job["deadline_ms"]}
                     memory = peak()
                     if queue.full() or (memory is not None and memory > memory_limit):
                         terminal(job, "rejected")
@@ -428,13 +474,22 @@ async def run_mixed(work):
                 await asyncio.gather(*workers, return_exceptions=True)
             events = ledger.events()[baseline:]
             settlements = [e for e in events if e["kind"] == "settle"]
+            for event in settlements:
+                row = rows[int(event["task_id"].split(".")[2])]
+                row["attempts"] += 1
+                row["tokens_charged"] += event["tokens_charged"]
             samples = [rows[i] for i in range(len(jobs))]
             return {
                 "model_digest": MODEL_DIGEST,
                 "host_fingerprint": host_identity(),
                 "parallel": parallel,
+                "context_tokens": work["context_tokens"],
+                "warm": work["warm"],
+                "repeat": work["repeat"],
                 "schedule_digest": digest(jobs),
                 "work_ms": time.monotonic() * 1000 - started,
+                "work_cpu_ms": (time.process_time_ns() - cpu_started) / 1_000_000,
+                "warmup_ms": warmup_ms,
                 "measurements": samples,
                 "quantitative_source": "exact_synthetic_control",
                 "outcomes": dict(Counter(r["status"] for r in samples)),
@@ -450,6 +505,12 @@ async def run_mixed(work):
 
 def inspect_trial(receipt):
     r = check_receipt(receipt)
+    if (memory := r["memory"]) is not None:
+        peak_bytes, after_load = memory["peak_bytes"], memory["after_load_bytes"]
+        if peak_bytes is not None and after_load is not None and after_load > peak_bytes:
+            raise ValueError("trial_memory_order")
+        if r["result"] == "completed" and peak_bytes is not None and peak_bytes > min(memory["reserved_bytes"], r["plan"]["budget_bytes"]):
+            raise ValueError("trial_memory_budget")
     arm = r["arms"]["candidate"]
     for measured in r["arms"].values():
         if measured is None:
@@ -469,13 +530,18 @@ def inspect_trial(receipt):
             for key in ("total_ms", "queue_ms", "ttft_ms", "decode_ms"):
                 spread = row[key]
                 lo, hi = spread["p50"], spread["p95"]
-                if spread["n"] > n or (lo is None or hi is None) != (spread["n"] == 0) or (lo is not None and hi is not None and lo > hi):
+                if spread["n"] > n or (lo is None) != (spread["n"] == 0) or (hi is None) != (spread["n"] == 0) or (lo is not None and hi is not None and lo > hi):
                     raise ValueError("trial_distribution")
     return {
         "receipt_digest": digest(r),
         "receipt_result": r["result"],
         "identity": r["identity"],
         "profile": r["profile"],
+        "parts": r["parts"],
+        "runtime": r["runtime"],
+        "registry_digest": r["registry_digest"],
+        "prompts_digest": r["prompts_digest"],
+        "plan": r["plan"],
         "synthetic": r["synthetic"],
         "cold_load_ms": r["cold_load_ms"],
         "memory": r["memory"],
@@ -486,6 +552,7 @@ def inspect_trial(receipt):
 
 
 def main():
+    process_started = time.monotonic_ns()
     binding = installed()
     if sys.argv[1:] == ["--identify"]:
         print(json.dumps({"schema": PROTOCOL, "executable": sys.executable, "timeout_ms": 60_000, **binding}))
@@ -495,6 +562,7 @@ def main():
         raise ValueError("wrong_runtime")
     action = request["action"]
     started = time.monotonic_ns()
+    cpu_started = time.process_time_ns()
     if action == "trial":
         source, result = "trial_receipt", inspect_trial(request["work"]["receipt"])
     elif action == "mixed":
@@ -503,6 +571,10 @@ def main():
         source, result = "scripted", asyncio.run(run_controls(action, request["work"]))
     else:
         raise ValueError("unsupported_action")
+    wall_ms = (time.monotonic_ns() - started) / 1_000_000
+    cpu_ms = (time.process_time_ns() - cpu_started) / 1_000_000
+    if installed() != binding:
+        raise ValueError("benchmark_runtime_changed")
     body = {
         "schema": PROTOCOL,
         "request_id": request["request_id"],
@@ -511,7 +583,10 @@ def main():
         "worker_sha256": binding["worker_sha256"],
         "source": source,
         "action": action,
-        "wall_ms": (time.monotonic_ns() - started) / 1_000_000,
+        "wall_ms": wall_ms,
+        "cpu_ms": cpu_ms,
+        "identify_ms": (started - process_started) / 1_000_000,
+        "visible_cpus": visible_cpus(),
         "process_peak_bytes": peak(),
         "gpu_peak_bytes": None,
         "result": result,

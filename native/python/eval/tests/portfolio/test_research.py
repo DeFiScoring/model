@@ -220,6 +220,19 @@ class Resources(unittest.TestCase):
         self.assertEqual(self.verdict(trial(1), trial(2, warm={"decode_tokens_per_s_p50": 4}))[0], "stop")
         self.assertEqual(self.verdict(trial(1), trial(2, outcome="run_failed"))[0], "stop")
 
+    def test_cpu_coverage_refuses_impossible_or_incomparable_capacity(self):
+        cpu = {"wall_ms": 1000, "process_ms": 1500, "visible_cpus": 4}
+        report = resource_verdict((trial(1), trial(2, cpu=cpu)), LIMITS, weights=WEIGHTS, host="h")
+        self.assertEqual(report["verdict"], "go")
+        self.assertEqual(report["cpu_coverage"], {"1": False, "2": True})
+        self.assertEqual(report["gpu_peak_coverage"], {"1": False, "2": False})
+        for change in ({"process_ms": 5000}, {"process_ms": -1}, {"visible_cpus": True}, {"wall_ms": 0}):
+            with self.subTest(change=change):
+                self.assertEqual(self.verdict(trial(1), trial(2, cpu={**cpu, **change})), ("defer", ["load_2:invalid:cpu"]))
+        self.assertEqual(
+            self.verdict(trial(1, cpu=cpu), trial(2, cpu={**cpu, "visible_cpus": 2})), ("defer", ["mixed_cpu_capacity"]),
+        )
+
     def test_limits_need_two_loads(self):
         for over in ({"loads": [1]}, {"max_load_ms": None}):
             with self.assertRaises(TypeError):
