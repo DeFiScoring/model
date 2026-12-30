@@ -445,6 +445,20 @@ fn half_up_at_the_finer_scale_can_carry_into_the_last_unit() {
     assert_eq!(health(100_006_000_360_021), Some(n(0)));
 }
 #[test]
+fn disabled_collateral_never_repairs_the_fixed_health_boundary() {
+    let active = Leg { side: Side::Collateral { enabled: true, threshold: n(8_000), ltv: n(5_000) }, scaled: n(100), index: RAY, unit: n(1), price: n(1) };
+    let inactive = Leg { side: Side::Collateral { enabled: false, threshold: n(8_000), ltv: n(5_000) }, scaled: U256::MAX, ..active };
+    let debt = Leg { side: Side::Debt, scaled: n(80), ..active };
+    for profile in &AAVE {
+        let boundary = fixed_account(&[active, debt, inactive], profile).unwrap();
+        assert_eq!((boundary.collateral, boundary.debt, boundary.health), (n(100), n(80), Some(WAD)));
+        let lower = fixed_account(&[Leg { scaled: n(99), ..active }, debt, inactive], profile).unwrap();
+        assert!(lower.health.unwrap() < WAD);
+        assert_eq!(fixed_account(&[active, inactive], profile).unwrap().health, None);
+        assert_eq!(code(fixed_account(&[active, Leg { price: U256::ZERO, ..debt }], profile)), "missing_price");
+    }
+}
+#[test]
 fn only_a_release_whose_source_was_read_has_a_method() {
     for (id, want) in [("aave-v3.7", "reconstruct"), ("morpho-blue@1.0.0", "morpho-market"), ("compound-v3@extended-asset-list", "comet-account")] {
         assert_eq!(method_for(id), Ok(want));

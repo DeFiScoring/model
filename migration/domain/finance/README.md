@@ -172,7 +172,7 @@ The session of #125 repeated its blind check on `a63e2016c7d9ab9a5fae9e6d5dc8c58
 
 | Family | Rust | Limits |
 |---|---|---|
-| `aave.seizure` | `dsi-finance` `seizure` | `aave-v3.3` and `aave-v3.4`. The rounding of later releases was not read, so they are refused (`unsupported_release`). Health factor and whole debt are what the contract reports. No efficiency or isolation mode |
+| `aave.seizure` | `dsi-finance` `seizure` | Engine coverage runs from `aave-v3.3` through `aave-v3.7`. The independent Python seizure oracle covers v3.3 and v3.4. The v3.7 path uses eight-decimal base units and pinned release arithmetic. The caller supplies the health factor and total debt, with mode-specific inputs resolved separately. |
 | `measure.leverage` | `dsi-risk` `measures` | A definition, and no statement about a contract |
 | `measure.liquidation_price` | `dsi-risk` `measures` | The exact price of one asset while all others stay. `dsi-finance` `boundary` is another method: it searches the integers of one market |
 | `stress.cascade` | `dsi-risk` `forced_selling` | One asset. Liquidators also sell at a loss. `stress.break_even_cascade` is another rule, in `cascade`, and neither stands in for the other |
@@ -189,6 +189,35 @@ The rules come from the docstrings of the oracle and from the release notes that
 | 2841887850 | 40,000 | 40,000 | 0 | 0 | `f2f9dc0b3124133545915fef4d854f7eb54fd88347a8bc05a1940232b51a8b6b` | `e02ee7c4b0d31419f69ea5e965947682c1fcc7753039d465edfc0f9ecba584ef` |
 
 **Broken and extreme inputs.** In 36,000 cases of these families one to three fields were changed to zero, the largest number, one more than it, a negative number, null or rubbish. No number differed. In 6 to 7 percent both sides gave no number and called the reason differently. This run found two defects, which are corrected: a seizure did not notice that the value of the collateral overflows when the whole debt may be repaid, where the contract reverts, and a bonus above 100 percent was accepted. Two differences are left on purpose. The cascade refuses a price of zero before the shock, because here zero means that no price was read. It also refuses more than 1,000 rounds.
+
+### Point-in-time lending and bounded stress checks
+
+The base for these checks is `f3f0f17357686b03d8c7d05cbed56c7d9168c20d`. The website reference is read-only at `43438c2c51ea93baa4f95e34c45d653a8e134fe1`. Its recorded compatibility drift includes `worker/lib/loan-health.js`. The calculations use the pinned protocol sources above and synthetic fixtures, including an independently worked health-factor boundary for every supported Aave profile.
+
+| Method | Verified boundary | Evidence and limits |
+|---|---|---|
+| Aave fixed account | Disabled collateral and zero balances are excluded before valuation. A counted leg with a zero price is refused. At 100 collateral, 80% threshold and 80 debt, health is exactly one. A one-unit loss crosses the boundary. | All five Aave release profiles. Each wallet remains a separate netting set. The snapshot can still contain distinct legs with the same asset label. |
+| Deployment-to-method lookup | Implementation and release claims must both cover the requested block. End blocks and review expiries are exclusive. Future, withdrawn, conflicting and cross-network evidence cannot select a method. The answer intersects the windows of agreeing claims. | Claim dates and the implementation entity are required for non-synthetic views. The lookup selects a calculation from dossier evidence. Deployed bytecode verification and admission remain separate. |
+| Exact leverage and liquidation price | Assets over positive equity and the price of one collateral leg with the other prices held constant use exact fractions. The market-specific first-safe-integer search remains available. | Independent oracle compares the definitions. The returned hypothetical price has the caller's quote unit. |
+| Aave seizure | The release rules determine close factor, debt and collateral caps, fees, dust and smallest-unit rounding. | The pinned v3.7 liquidation source was checked at `cff15de6d1271b0c800fc001f4aea4c263e8a597`. It supports a quote about the specified input. Reserve flags, grace periods, share settlement and deployed status require additional verified state. |
+| Loss-taking and break-even cascades | Both accept 1 through 1,000 rounds. A stop inside that range preserves the explicit nonconvergence outcome and its bounds. A larger requested limit is refused. | The two-asset break-even fixture repays 80 and 96 across two rounds while consuming all 5/2 units of shared bid depth. It leaves 14 out of 190 debt. At a two-round limit, the result reports a shortfall range of 0 through 14. |
+
+Use the crate tests and the independent finance judge to repeat the checks. The Rust adapter reads the case inputs. The judge recomputes the expected values from those cases and compares them with the Rust results. Its Python expected-output generator and rules belong to the independent evaluation workstream.
+
+```bash
+# From native/rust
+cargo test --locked --offline -p dsi-finance -p dsi-risk -p dsi-domain-tools --no-fail-fast
+cargo test --release --locked --offline -p dsi-finance -p dsi-risk -p dsi-domain-tools --no-fail-fast
+cargo clippy --locked --offline -p dsi-finance -p dsi-risk --all-targets -- -D warnings
+cargo build --release --locked --offline -p dsi-finance -p dsi-risk --example oracle_answers --example lending_load --example risk_load
+
+# From native/python/eval
+python3 -m dsi_eval.finance vectors --seed 240025 --count 14000 --out FINANCE_CASES
+../../rust/target/release/examples/oracle_answers < FINANCE_CASES/cases.jsonl > results.jsonl
+python3 -m dsi_eval.finance judge --cases FINANCE_CASES/cases.jsonl --results results.jsonl
+```
+
+Independent review can rerun the documented seed and use fresh evaluator-controlled inputs. Seizure v3.5 through v3.7 still needs independent release-specific cases. This change uses no persisted runtime state or schema migration. To roll back, restore the previous build and keep any result that depends on a superseded method or uncertain deployment out of subsequent analysis.
 
 ## Where numbers are not exact
 

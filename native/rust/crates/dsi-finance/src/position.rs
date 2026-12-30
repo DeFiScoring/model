@@ -75,6 +75,10 @@ pub enum Side {
     Debt,
 }
 
+fn active(side: Side, scaled: U256) -> bool {
+    !scaled.is_zero() && !matches!(side, Side::Collateral { enabled: false, .. })
+}
+
 /// One balance of an account, with a usable price.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Leg {
@@ -107,19 +111,20 @@ pub struct Fixed {
     pub available: U256,
 }
 
-/// One account in the integers of one release.
+/// One account in the integers of one release. Only enabled collateral and nonzero balances count.
 ///
 /// # Errors
-/// When a step does not fit in 256 bits, where the contract would revert.
+/// When a counted leg has a zero price or a step does not fit in 256 bits.
 pub fn fixed_account<'a>(legs: impl IntoIterator<Item = &'a Leg>, p: &Aave) -> Result<Fixed> {
     let (mut collateral, mut debt, mut by_threshold, mut by_ltv) = (U256::ZERO, U256::ZERO, U256::ZERO, U256::ZERO);
-    for l in legs {
+    for l in legs.into_iter().filter(|l| active(l.side, l.scaled)) {
         match l.side {
+            Side::Collateral { threshold, .. } if threshold.is_zero() && !p.zero_threshold_counts => {}
+            _ if l.price.is_zero() => return Err(Error::usage("missing_price")),
             Side::Debt => {
                 let units = mul_div(l.scaled, l.index, RAY, p.debt_index)?;
                 debt = debt.plus(mul_div(units, l.price, l.unit, p.debt_value)?)?;
             }
-            Side::Collateral { threshold, .. } if threshold.is_zero() && !p.zero_threshold_counts => {}
             Side::Collateral { threshold, ltv, .. } => {
                 let units = mul_div(l.scaled, l.index, RAY, p.collateral_index)?;
                 let value = down(units, l.price, l.unit)?;
@@ -214,7 +219,7 @@ fn leg(l: &Value, at: &str, c: &Context) -> Result<RawLeg> {
         }
         Side::Collateral { enabled, threshold, ltv }
     };
-    let active = !scaled.is_zero() && !matches!(side, Side::Collateral { enabled: false, .. });
+    let active = active(side, scaled);
     let unpriced = if active { price_problem(&l["price"], &c.as_of, c.max_age)? } else { None };
     let price = if active && unpriced.is_none() { uint(&l["price"]["value"], at, "price")? } else { U256::ZERO };
     let id = l["leg_id"].as_str().unwrap_or_default().to_string();
@@ -248,7 +253,7 @@ fn text(r: Option<&Rat>) -> Value {
 }
 
 fn account(id: &str, legs: &[RawLeg], c: &Context) -> Result<Account> {
-    let active: Vec<&RawLeg> = legs.iter().filter(|l| !l.leg.scaled.is_zero() && !matches!(l.leg.side, Side::Collateral { enabled: false, .. })).collect();
+    let active: Vec<&RawLeg> = legs.iter().filter(|l| active(l.leg.side, l.leg.scaled)).collect();
     let priced: Vec<&Leg> = active.iter().filter(|l| l.unpriced.is_none()).map(|l| &l.leg).collect();
     let x = exact_account(&priced, c.base_unit)?;
     if priced.len() < active.len() { bounds(id, &active, &priced, &x, c) } else { settled(id, &priced, &x, c) }
