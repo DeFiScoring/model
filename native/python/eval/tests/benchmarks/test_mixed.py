@@ -9,12 +9,31 @@ from dsi_eval.core.errors import DsiError
 
 
 def observation(work):
-    rows = [{**job, "status": "cancelled" if job["cancel_after_ms"] is not None else "completed",
-             "checked": job["cancel_after_ms"] is None, "wall_ms": 4, "queue_ms": 1, "service_ms": 3,
-             "first_token_ms": None, "cancel_to_return_ms": None} for job in work["jobs"]]
-    result = {"schedule_digest": digest(work["jobs"]), "measurements": rows, "open_reservations": 0, "tokens_charged": 45,
-              "work_ms": 6500, "ledger_reservations": 4, "ledger_settlements": 4, "outcomes": {"completed": 31, "cancelled": 1},
-              "host_fingerprint": digest("host"), "model_digest": digest("standin")}
+    rows = [
+        {
+            **job,
+            "status": "cancelled" if job["cancel_after_ms"] is not None else "completed",
+            "checked": job["cancel_after_ms"] is None,
+            "wall_ms": 4,
+            "queue_ms": 1,
+            "service_ms": 3,
+            "first_token_ms": None,
+            "cancel_to_return_ms": None,
+        }
+        for job in work["jobs"]
+    ]
+    result = {
+        "schedule_digest": digest(work["jobs"]),
+        "measurements": rows,
+        "open_reservations": 0,
+        "tokens_charged": 45,
+        "work_ms": 6500,
+        "ledger_reservations": 4,
+        "ledger_settlements": 4,
+        "outcomes": {"completed": 31, "cancelled": 1},
+        "host_fingerprint": digest("host"),
+        "model_digest": digest("standin"),
+    }
     return {"result": result, "digest": digest(result), "process_peak_bytes": 4_000_000}
 
 

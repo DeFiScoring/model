@@ -83,8 +83,7 @@ class NativeBench:
             if result.get("receipt_digest") != digest(spec["receipt"]) or result.get("receipt_result") != spec["receipt"].get("result"):
                 fail("drift", "trial_receipt_binding")
         elif action == "mixed":
-            if (not is_digest(result.get("model_digest")) or not is_digest(result.get("host_fingerprint"))
-                    or result.get("parallel") != spec.get("parallel")):
+            if not is_digest(result.get("model_digest")) or not is_digest(result.get("host_fingerprint")) or result.get("parallel") != spec.get("parallel"):
                 fail("drift", "mixed_result_identity")
         else:
             _scripted_result(result, spec)

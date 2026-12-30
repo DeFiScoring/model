@@ -141,13 +141,11 @@ async def assistant_check(infer, source=None, question="What review does the syn
     }
     source = source or computed_source([{"evidence": evidence, "text": STATEMENT, "proposal": None}])
     query = {"repo": repo, "revision": revision, "release": "none", "question": question}
-    ctx = {"started_at": NOW, "clock": lambda: NOW,
-           "environment": {"platform": sys.platform, "runtime": sys.version.split()[0], "isolation": "process", "network": "denied"}}
+    ctx = {"started_at": NOW, "clock": lambda: NOW, "environment": {"platform": sys.platform, "runtime": sys.version.split()[0], "isolation": "process", "network": "denied"}}
     answer = await ask(query, source=source, infer=infer, ctx=ctx, literal_needs_reader=True)
     if review is None or answer["status"] != "answered":
         return answer
-    challenged = await challenge(answer, {"evidence.bench": STATEMENT}, infer=review, at=NOW, expires_at="2026-01-02T00:00:00Z",
-                                 query=query, ctx=ctx, classification="public")
+    challenged = await challenge(answer, {"evidence.bench": STATEMENT}, infer=review, at=NOW, expires_at="2026-01-02T00:00:00Z", query=query, ctx=ctx, classification="public")
     return {**challenged["answer"], "review_status": challenged["status"]}
 
 
@@ -265,8 +263,7 @@ async def run_controls(action, spec):
 
 
 def host_identity():
-    return digest({"system": platform.system(), "kernel": platform.release(), "machine": platform.machine(),
-                   "host": platform.node(), "cpus": os.cpu_count()})
+    return digest({"system": platform.system(), "kernel": platform.release(), "machine": platform.machine(), "host": platform.node(), "cpus": os.cpu_count()})
 
 
 def _mixed_spec(work):
@@ -275,8 +272,12 @@ def _mixed_spec(work):
         raise ValueError("invalid_mixed_workload")
     prior = 0
     for i, job in enumerate(jobs):
-        if (job["id"] != i or job["kind"] not in ("lookup", "quantitative", "generation", "review")
-                or job["phase"] not in ("plateau", "burst", "recovery") or job["submitter"] not in ("ordinary", "noisy")):
+        if (
+            job["id"] != i
+            or job["kind"] not in ("lookup", "quantitative", "generation", "review")
+            or job["phase"] not in ("plateau", "burst", "recovery")
+            or job["submitter"] not in ("ordinary", "noisy")
+        ):
             raise ValueError("invalid_mixed_case")
         arrival = _integer(job, "arrival_ms", -1, prior, 40_000)
         _integer(job, "deadline_ms", 0, 20, 5000)
@@ -291,8 +292,12 @@ async def run_mixed(work):
     jobs = _mixed_spec(work)
     parallel = _integer(work, "parallel", 0, 1, 8)
     memory_limit = _integer(work, "memory_budget_bytes", 0, 64 * 1024**2, 64 * 1024**3)
-    indexed = build_index([{"id": "fixture-vault", "citation": {"path": "vault.txt"}, "text": STATEMENT},
-                           {"id": "fixture-other", "citation": {"path": "cache.txt"}, "text": "The synthetic cache clears nightly."}])
+    indexed = build_index(
+        [
+            {"id": "fixture-vault", "citation": {"path": "vault.txt"}, "text": STATEMENT},
+            {"id": "fixture-other", "citation": {"path": "cache.txt"}, "text": "The synthetic cache clears nightly."},
+        ]
+    )
 
     def respond(call):
         if "You check claims against cited text" in call["messages"][0]["content"]:
@@ -310,8 +315,14 @@ async def run_mixed(work):
             if stage == "author" and job["context_bytes"]:
                 messages = [*messages[:-1], {**messages[-1], "content": messages[-1]["content"] + "\n" + " " * job["context_bytes"]}]
             ms = max(1, int(job["deadline_at"] - time.monotonic() * 1000))
-            task = {"task_id": f"task.mixed.{job['id']}.{stage}", "attempt": 0, "kind": "triage", "risk": "low", "classification": classification,
-                    "actor": {"id": f"model.bench-{stage}", "role": role, "kind": "model"}}
+            task = {
+                "task_id": f"task.mixed.{job['id']}.{stage}",
+                "attempt": 0,
+                "kind": "triage",
+                "risk": "low",
+                "classification": classification,
+                "actor": {"id": f"model.bench-{stage}", "role": role, "kind": "model"},
+            }
             return await gateway.submit(task, {"messages": messages, "schema": schema, "timeout_ms": ms, "max_output_tokens": 128}, signal=token)
 
         async def functional_check(job, token):
@@ -330,17 +341,27 @@ async def run_mixed(work):
 
             reviewed = job["kind"] == "review"
             answer = await assistant_check(author, review=reviewer if reviewed else None)
-            return (retrieved and answer["status"] == "answered" and len(answer["claims"]) == 1
-                    and answer["claims"][0]["text"] == STATEMENT and (not reviewed or answer.get("review_status") == "agreed"))
+            return (
+                retrieved
+                and answer["status"] == "answered"
+                and len(answer["claims"]) == 1
+                and answer["claims"][0]["text"] == STATEMENT
+                and (not reviewed or answer.get("review_status") == "agreed")
+            )
 
         def terminal(job, status, *, began=None, checked=False, cancelled_at=None):
             end = time.monotonic() * 1000
             elapsed = end - job["submitted_at"]
-            rows[job["id"]] = {**{k: job[k] for k in ("id", "kind", "phase", "arrival_ms", "submitter")},
-                                "status": status, "checked": checked, "wall_ms": elapsed,
-                                "queue_ms": None if began is None else began - job["submitted_at"],
-                                "service_ms": None if began is None else end - began, "first_token_ms": None,
-                                "cancel_to_return_ms": None if cancelled_at is None else max(0, end - cancelled_at)}
+            rows[job["id"]] = {
+                **{k: job[k] for k in ("id", "kind", "phase", "arrival_ms", "submitter")},
+                "status": status,
+                "checked": checked,
+                "wall_ms": elapsed,
+                "queue_ms": None if began is None else began - job["submitted_at"],
+                "service_ms": None if began is None else end - began,
+                "first_token_ms": None,
+                "cancel_to_return_ms": None if cancelled_at is None else max(0, end - cancelled_at),
+            }
 
         async def serve():
             while True:
@@ -381,8 +402,9 @@ async def run_mixed(work):
 
         try:
             if work["warm"]:
-                await work_one({**jobs[0], "id": 999, "kind": "generation", "submitted_at": time.monotonic() * 1000,
-                                "deadline_at": time.monotonic() * 1000 + 3000, "cancel_after_ms": None})
+                await work_one(
+                    {**jobs[0], "id": 999, "kind": "generation", "submitted_at": time.monotonic() * 1000, "deadline_at": time.monotonic() * 1000 + 3000, "cancel_after_ms": None}
+                )
                 rows.clear()
                 await gateway.idle()
             baseline = len(ledger.events())
@@ -407,11 +429,20 @@ async def run_mixed(work):
             events = ledger.events()[baseline:]
             settlements = [e for e in events if e["kind"] == "settle"]
             samples = [rows[i] for i in range(len(jobs))]
-            return {"model_digest": MODEL_DIGEST, "host_fingerprint": host_identity(), "parallel": parallel,
-                    "schedule_digest": digest(jobs), "work_ms": time.monotonic() * 1000 - started, "measurements": samples,
-                    "quantitative_source": "exact_synthetic_control", "outcomes": dict(Counter(r["status"] for r in samples)),
-                    "ledger_reservations": sum(e["kind"] == "reserve" for e in events), "ledger_settlements": len(settlements),
-                    "tokens_charged": sum(e["tokens_charged"] for e in settlements), "open_reservations": gateway.snapshot()["meter"]["open"]}
+            return {
+                "model_digest": MODEL_DIGEST,
+                "host_fingerprint": host_identity(),
+                "parallel": parallel,
+                "schedule_digest": digest(jobs),
+                "work_ms": time.monotonic() * 1000 - started,
+                "measurements": samples,
+                "quantitative_source": "exact_synthetic_control",
+                "outcomes": dict(Counter(r["status"] for r in samples)),
+                "ledger_reservations": sum(e["kind"] == "reserve" for e in events),
+                "ledger_settlements": len(settlements),
+                "tokens_charged": sum(e["tokens_charged"] for e in settlements),
+                "open_reservations": gateway.snapshot()["meter"]["open"],
+            }
         finally:
             gateway.close()
             ledger.close()
