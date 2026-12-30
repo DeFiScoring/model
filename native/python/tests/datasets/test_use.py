@@ -106,7 +106,8 @@ def test_a_use_needs_a_decision_of_another_person_for_exactly_this_manifest() ->
     assert code(lambda: _use(ms, m, simulated=False)) == "authentication_required"
     assert code(lambda: _use(ms, m, recheck=None)) == "recheck_missing"
     assert code(lambda: _use(ms, m, recheck=recheck_dataset(other, ms, at=AT, exclusion=NONE, withdrawn=[]))) == "recheck_missing"
-    old = recheck_dataset(m, ms, at="2026-05-31T00:00:00Z", exclusion=NONE, withdrawn=[])
+    assert code(lambda: recheck_dataset(m, ms, at="2026-05-31T00:00:00Z", exclusion=NONE, withdrawn=[])) == "dataset_input"
+    old = recheck_dataset(m, ms, at="2026-06-02T00:00:00Z", exclusion=NONE, withdrawn=[])
     assert old["usable"] and code(lambda: _use(ms, m, recheck=old)) == "recheck_missing"
     assert code(lambda: _use(ms, m, withdrawn=["doc.a"])) == "dataset_not_usable"
     assert code(lambda: _use([], build([])["manifest"])) == "dataset_not_usable"
@@ -144,6 +145,27 @@ def test_a_manifest_that_was_right_is_checked_against_the_stores_of_today() -> N
     assert r["usable"] is False
     late = recheck_dataset(m, ms, at=AT, exclusion=exclusion_list(version="v2", digests=[ms[0]["digest"]]), withdrawn=[])
     assert late["problems"] == [{"id": "doc.a", "reason": "evaluation_material"}]
+
+
+def test_exclusion_of_a_source_alias_invalidates_existing_copies_and_descendants() -> None:
+    original = passage("original")
+    alias = passage("alias", source_digest=original["source_digest"])
+    child = passage("child", depends_on=["doc.alias"])
+    current = [original, alias, child]
+    manifest = build(current)["manifest"]
+    exclusion = exclusion_list(version="v2", ids=[original["source_id"]])
+    assert build(current, exclusion=exclusion)["report"]["reasons"] == {"evaluation_material": 3}
+    assert recheck_dataset(manifest, current, at=AT, exclusion=exclusion, withdrawn=[])["problems"] == [
+        {"id": x["id"], "reason": "evaluation_material"} for x in manifest["items"]
+    ]
+
+
+def test_recheck_refuses_a_passage_now_effective_after_the_frozen_cutoff() -> None:
+    original = passage("source")
+    manifest = build([original], as_of="2026-03-01T00:00:00Z")["manifest"]
+    moved = {**original, "valid_from": "2026-04-01T00:00:00Z"}
+    check = recheck_dataset(manifest, [moved], at=AT, exclusion=NONE, withdrawn=[])
+    assert check["problems"] == [{"id": "doc.source", "reason": "not_yet_known"}]
 
 
 # Snapshot
@@ -196,8 +218,9 @@ def test_a_withdrawal_ends_every_dataset_and_everything_made_from_it() -> None:
 
 
 def test_a_record_that_only_depends_on_a_withdrawn_one_counts_when_the_materials_are_given() -> None:
-    ms = [passage("a"), passage("b", depends_on=["doc.a"])]
-    m = build(ms[1:])["manifest"]
+    child = passage("b")
+    m = build([child])["manifest"]
+    ms = [passage("a"), {**child, "depends_on": ["doc.a"]}]
     assert dataset_impact([m], [], ["doc.a"])["datasets"] == [] and dataset_impact([m], [], ["doc.a"], ms)["datasets"][0]["items"] == ["doc.b"]
 
 
@@ -212,7 +235,7 @@ def test_overlap_names_what_two_datasets_share() -> None:
     a = build([passage("a"), passage("b", family="f"), passage("c")])["manifest"]
     b = build([passage("d", family="f"), passage("e", source="c"), passage("g")])["manifest"]
     r = overlap(a, b)
-    assert r["separate"] is False and r["shared"] == {"family": 1, "source": 1} and r["items"] == [["doc.b", "doc.c"], ["doc.d", "doc.e"]]
+    assert r["separate"] is False and r["shared"] == {"family": 1, "source": 1, "source_digest": 1} and r["items"] == [["doc.b", "doc.c"], ["doc.d", "doc.e"]]
     assert overlap(a, build([passage("x")])["manifest"])["separate"] is True and r["near_duplicates"] == "not_compared"
 
 

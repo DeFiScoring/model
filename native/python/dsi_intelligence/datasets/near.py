@@ -75,6 +75,7 @@ def _candidates(texts: Mapping[str, str], limit: int, cap: ScanLimits, stats: Sc
     if len(texts) > cap.max_rows:
         refuse("near_scan_incomplete", "rows")
     of: dict[frozenset[str], list[str]] = {}
+    by_text: dict[str, list[str] | None] = {}
     chars = 0
     for key in sorted(texts, key=u16):
         check()
@@ -82,6 +83,10 @@ def _candidates(texts: Mapping[str, str], limit: int, cap: ScanLimits, stats: Sc
         chars += len(text)
         if len(text) > cap.max_text_chars or chars > cap.max_chars:
             refuse("near_scan_incomplete", "text")
+        if text in by_text:
+            if (previous_ids := by_text[text]) is not None:
+                previous_ids.append(key)
+            continue
         if runs := runs_of(text):
             ids = of.get(runs)
             if ids is None:
@@ -91,6 +96,10 @@ def _candidates(texts: Mapping[str, str], limit: int, cap: ScanLimits, stats: Sc
                     refuse("near_scan_incomplete", "index")
                 of[runs] = ids = []
             ids.append(key)
+            by_text[text] = ids
+        else:
+            by_text[text] = None
+    by_text.clear()
     for ids in of.values():
         for a, b in pairwise(ids):
             yield a, b, 100

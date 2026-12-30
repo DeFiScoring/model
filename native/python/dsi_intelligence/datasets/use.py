@@ -15,8 +15,7 @@ from ..core.errors import refuse
 from ..core.jsre import js
 from ..core.kit import Authenticate, decision_from, has_exactly, is_digest, same_identity
 from ..core.times import utc_ms
-from .build import Record, check_dataset, descendants, marks_of, right_problem
-from .materials import material_excluded
+from .build import Record, check_dataset, descendants, excluded_materials, marks_of, right_problem
 
 DERIVED_SCHEMA = "dsi.derived-artifact.v1"
 #: What happens to a thing that was made from a dataset when one of its items is withdrawn. A model or an index cannot forget one
@@ -44,12 +43,16 @@ def recheck_dataset(manifest: Any, materials: Iterable[Record], *, at: str, excl
     m, now = check_dataset(manifest), utc_ms(at)
     if now is None or isinstance(withdrawn, str | bytes):
         refuse("dataset_input", "at or withdrawn")
+    if now < utc_ms(m["rights_checked_at"]):
+        refuse("dataset_input", "recheck precedes the manifest")
+    cutoff = utc_ms(m["as_of"])
     materials = list(materials)
     have = {x["id"]: x for x in materials}
     if len(have) != len(materials):
         refuse("duplicate_id")
     gone = descendants(materials, set(withdrawn))
-    tainted = descendants(materials, {x["id"] for x in materials if material_excluded(exclusion, x)})
+    tainted = excluded_materials(materials, exclusion)
+    included = {item["id"] for item in m["items"]}
     problems = []
     for item in m["items"]:
         x = have.get(item["id"])
@@ -61,6 +64,10 @@ def recheck_dataset(manifest: Any, materials: Iterable[Record], *, at: str, excl
             why = "withdrawn"
         elif any(digest(x[k]) != digest(item[k]) for k in _RELIED_ON):
             why = "changed"
+        elif x["valid_from"] is not None and ((valid := utc_ms(x["valid_from"])) is None or valid > cutoff):
+            why = "not_yet_known"
+        elif any(parent not in included for parent in x["depends_on"]):
+            why = "dependency_unavailable"
         elif x["review_expires_at"] is not None and (utc_ms(x["review_expires_at"]) or 0) <= now:
             why = "review_expired"
         else:
