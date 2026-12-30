@@ -20,6 +20,7 @@ import math
 import re
 import time
 import uuid
+from array import array
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from copy import deepcopy
 from functools import partial
@@ -145,7 +146,9 @@ class _Job:
         self.plan: PromptPlan | None = None
         self.charged: int | None = None
         self.count_mismatch = False
+        self.interrupted_counts: tuple[int | None, int | None] | None = None
         self.before_dispatch: Callable[[], str | None] | None = None
+        self.deadline_ms: float = 0
         self.finished = self.settled = False
 
     def stop(self, code: str, detail: str | None = None) -> NoReturn:
@@ -169,11 +172,21 @@ class _Job:
     def evidence(self) -> dict[str, Any]:
         return self.scope.evidence if self.scope else {}
 
+    def counts(self) -> tuple[int | None, int | None]:
+        if self.interrupted_counts is not None:
+            return self.interrupted_counts
+        if self.result:
+            return self.result["usage"]["prompt_tokens"], self.result["usage"]["output_tokens"]
+        ev = self.evidence()
+        return _count(ev.get("tokens_in")), _count(ev.get("tokens_out"))
+
+    def freeze_usage(self) -> None:
+        """The ledger may close before the provider exits. Its usage and the grant's must agree."""
+        self.interrupted_counts = self.counts()
+
     def tokens_used(self) -> int:
         """Unknown use counts as everything that was asked for."""
-        if self.result:
-            return self.result["usage"]["prompt_tokens"] + self.result["usage"]["output_tokens"]
-        used_in, used_out = _count(self.evidence().get("tokens_in")), _count(self.evidence().get("tokens_out"))
+        used_in, used_out = self.counts()
         actual = self.need.max_tokens if used_in is None or used_out is None else used_in + used_out
         return max(self.need.max_tokens, actual) if self.count_mismatch else actual
 
@@ -412,18 +425,35 @@ class Gateway:
             lost.cancel("policy_denied")
 
         unwatch, either = grant.watch(on_lost), AnyOf(signal, lost)
+        stop_usage = either.on_cancel(job.freeze_usage)
         try:
             job.structured_mode = None if "schema" not in job.request else "backend-constrained" if native else "checked-after"
-            def recheck() -> str | None:
-                if either.cancelled:
+            async def recheck(runtime_signal: CancelToken | None) -> str | None:
+                boundary = runtime_signal if runtime_signal is not None else either
+                if boundary.cancelled:
                     return "dispatch_cancelled"
-                if self._switch_file is not None and read_switch(self._switch_file) != "enabled":
-                    return "kill_switch"
+                if not await self._model_allowed(job.binding, boundary):
+                    raise InferenceError("model_not_approved")
+                if denied := await self._while_live(grant.check(), boundary):
+                    return denied.get("detail", "broker_denied")
+                if boundary.cancelled:
+                    return "dispatch_cancelled"
                 if job.plan is not None:
                     current = measure(self._counters.get(job.model_id), job.binding, self._providers[provider], call, job.request.get("schema"))
                     if current != job.plan:
                         raise InferenceError("context_exceeded", "prompt_plan_changed")
-                return job.before_dispatch() if job.before_dispatch is not None else None
+                if self._now() >= job.deadline_ms:
+                    raise InferenceError("timeout")
+                reason = job.before_dispatch() if job.before_dispatch is not None else None
+                if boundary.cancelled:
+                    return "dispatch_cancelled"
+                if self._why_stopped():
+                    return "kill_switch"
+                if grant.expired():
+                    return "decision_expired"
+                if self._now() >= job.deadline_ms:
+                    raise InferenceError("timeout")
+                return reason
 
             job.scope = scope = new_scope(
                 schema=job.request["schema"] if native else None, on_text=job.preview(signal, lost), before_dispatch=recheck,
@@ -435,9 +465,12 @@ class Gateway:
                 call["max_output_tokens"] = max_tokens
             job.began = self._now()
             out = await run_in_scope(scope, lambda: self._runtime.generate(call, signal=either))
+            if not out["ok"] and out["error"]["code"] in _STOPS:
+                job.freeze_usage()
             if scope.work is not None:
                 await asyncio.wait({scope.work})
         finally:
+            stop_usage()
             unwatch()
             either.close()
         if lost.cancelled:
@@ -555,7 +588,8 @@ class Gateway:
             return done(failure("halted", stopped))
         if signal.cancelled:
             return done(failure("cancelled"))
-        # Copies, so that nobody can change a request after it was checked.
+        # Pin the permission subject and the request before any asynchronous check.
+        task = deepcopy(task)
         messages = [{"role": m["role"], "content": m["content"]} for m in request["messages"]]
         req = {**deepcopy(request), "messages": messages}
         try:
@@ -581,7 +615,7 @@ class Gateway:
             context_tokens = plan.prompt_tokens
         bytes_in, input_digest = (plan.payload_bytes, plan.payload_digest) if plan else (_content_bytes(messages), digest(messages))
         need = _Need(bytes_in, input_digest, context_tokens + req["max_output_tokens"], timeout_ms)
-        remaining = timeout_ms - (self._now() - t0) if plan is not None else timeout_ms
+        remaining = timeout_ms - (self._now() - t0)
         if remaining <= 0:
             return done(failure("timeout"))
         limit = _Limit(self._stop_all, remaining, signal)
@@ -597,6 +631,7 @@ class Gateway:
             job = _Job(task, req, need, context_tokens, on_text)
             job.plan = plan
             job.before_dispatch = before_dispatch
+            job.deadline_ms = t0 + timeout_ms
             s = await self._schedule(job, limit)
             error, parsed = self._judge(job, s)
             if not self._settle(job, s, error):
@@ -678,12 +713,12 @@ class Gateway:
         if job.reservation is None:
             return True  # refused before anything was reserved
         ev, completed = job.evidence(), s["outcome"] == "completed"
+        used_in, used_out = (s["tokens_in"], s["tokens_out"]) if completed else job.counts()
         code = error["code"] if error else None
         try:
             settled = self._meter.settle(
                 job.reservation, outcome="completed" if error is None else code if code in _STOPS else "failed", error_code=code,
-                tokens_in=s["tokens_in"] if completed else _count(ev.get("tokens_in")),
-                tokens_out=s["tokens_out"] if completed else _count(ev.get("tokens_out")),
+                tokens_in=used_in, tokens_out=used_out,
                 dispatched=job.scope is not None and job.scope.dispatched, wall_ms=_measure(s["run_ms"]) or 0, queue_ms=_measure(s["queued_ms"]),
                 ttft_ms=_measure(ev.get("ttft_ms")), decode_ms=_measure(ev.get("decode_ms")), memory_held=not job.finished,
                 synthetic=job.binding is not None and job.binding.get("synthetic") is True,
@@ -714,6 +749,7 @@ class Gateway:
         return await self._own(lambda own: self._read(_Reading("rerank", "reranking", "reranking"), task, model_id, query, texts, timeout_ms, own), signal)
 
     async def _read(self, what: _Reading, task: Any, model_id: str, query: Any, texts: Any, timeout_ms: Any, signal: CancelToken) -> dict[str, Any]:
+        t0 = self._now()
         b = self._bindings.get(model_id)
         p = self._providers.get(b["provider"]) if b else None
         send = getattr(p, what.port, None)
@@ -721,7 +757,7 @@ class Gateway:
             return _refused(failure("capability_unsupported", what.feature))
         if not _task_ok(task):
             return _refused(failure("invalid_request", "task"))
-        if "model_digest" in task and b is not None and b.get("digest") != task["model_digest"]:
+        if ("model_id" in task and task["model_id"] != model_id) or ("model_digest" in task and b.get("digest") != task["model_digest"]):
             return _refused(failure("backend_identity_mismatch"))
         if not isinstance(texts, list | tuple) or not texts or not all(isinstance(t, str) and t for t in texts):
             return _refused(failure("invalid_request", "texts"))
@@ -739,10 +775,13 @@ class Gateway:
         size = sum(len(utf8(t)) for t in texts) + (0 if query is None else len(utf8(query)) * len(texts))
         need = _Need(size, digest(texts if query is None else {"query": query, "texts": texts}), -(-size // 3) + 8 * len(texts), timeout_ms)
         call = partial(send, texts=texts) if query is None else partial(send, query=query, texts=texts)
-        limit = _Limit(self._stop_all, timeout_ms, signal)
+        remaining = timeout_ms - (self._now() - t0)
+        if remaining <= 0:
+            return _refused(failure("timeout"))
+        limit = _Limit(self._stop_all, remaining, signal)
         self._embedding += 1
         try:
-            return await self._read_now({**task, "kind": what.kind}, b, call, need, limit)
+            return await self._read_now(what, {**deepcopy(task), "kind": what.kind}, b, call, need, limit, len(texts), t0 + timeout_ms)
         finally:
             limit.clear()
             self._embedding -= 1
@@ -750,46 +789,102 @@ class Gateway:
                 if not done.done():
                     done.set_result(None)
 
-    async def _read_now(self, task: dict[str, Any], b: dict[str, Any], call: Callable[..., Any], need: _Need, limit: _Limit) -> dict[str, Any]:
+    async def _read_now(
+        self, what: _Reading, task: dict[str, Any], b: dict[str, Any], call: Callable[..., Any], need: _Need, limit: _Limit, rows: int, deadline: float,
+    ) -> dict[str, Any]:
         asked = await self._authorize_in(limit.signal, task, need, b["model_id"])
         if asked is None:
             return _refused(failure(limit.why()))
         denied, grant = asked
         if denied is not None:
             return _refused(denied)
-        used: dict[str, Any] | None = None
+        used = None
+        out = error = None
         try:
-            if not await self._model_allowed(b):
-                return _refused(failure("model_not_approved"))
-            if limit.signal.cancelled:
-                return _refused(failure(limit.why()))
+            allowed = await self._model_allowed(b, limit.signal)
+            if limit.signal.cancelled or not allowed:
+                return _refused(failure(limit.why() if limit.signal.cancelled else "model_not_approved"))
             r = self._meter.reserve(
                 task_id=task["task_id"], attempt=task["attempt"], model_id=b["model_id"], backend=b["provider"], context_tokens=need.max_tokens,
                 tokens=need.max_tokens, wall_ms=need.timeout_ms, shared_bytes=b.get("shared_bytes", 0), own_bytes=0,
             )
             if not r["ok"]:
                 return _refused(failure(r["code"], r["reason"]))
-            refused = await grant.start()
-            t0 = self._now()
-            out, error = (None, refused) if refused is not None else await self._read_call(call, grant, limit)
-            tokens_in, wall_ms = _count(out["tokens_in"]) if out else None, self._now() - t0
-            if refused is None:
+            error = await self._while_live(grant.start(), limit.signal)
+            if error is None and not limit.signal.cancelled:
+                if not await self._model_allowed(b, limit.signal):
+                    error = failure("model_not_approved")
+                else:
+                    error = await self._while_live(grant.check(), limit.signal)
+            if limit.signal.cancelled:
+                error = failure(limit.why())
+            elif self._why_stopped():
+                error = failure("halted")
+            elif self._now() >= deadline:
+                error = failure("timeout")
+            dispatched = error is None
+            tokens_in = None
+            wall_ms = 0
+            if dispatched:
+                t0 = self._now()
+                reply, error = await self._read_call(call, grant, limit)
+                if isinstance(reply, dict):
+                    tokens_in = _count(reply.get("tokens_in"))
+                if error is None:
+                    out, error = self._read_result(what, reply, tokens_in, need.max_tokens, rows)
+                wall_ms = self._now() - t0
                 used = {"calls": 1, "bytes": need.bytes, "tokens": need.max_tokens if tokens_in is None else tokens_in, "wall_ms": math.ceil(wall_ms)}
             code = error["code"] if error else None
             try:
-                self._meter.settle(
+                settled = self._meter.settle(
                     r["reservation_id"], outcome="completed" if error is None else code if code in _STOPS else "failed", error_code=code,
-                    tokens_in=tokens_in, tokens_out=0 if out else None, dispatched=refused is None, wall_ms=wall_ms,
+                    tokens_in=tokens_in, tokens_out=0 if tokens_in is not None else None, dispatched=dispatched, wall_ms=wall_ms,
                 )
+                if not settled["ok"]:
+                    error = failure("meter_unavailable")
             except Exception:
                 error = failure("meter_unavailable")
-            return _refused(error) if error is not None else {"ok": True, "model_id": b["model_id"], **out}
         finally:
-            await grant.settle(used)
+            confirmed = await grant.settle(used)
+        if not confirmed and error is None:
+            error = failure("policy_denied", "grant_settlement_failed")
+        return _refused(error) if error is not None else {"ok": True, "model_id": b["model_id"], **out}
 
-    async def _model_allowed(self, b: dict[str, Any]) -> bool:
+    @staticmethod
+    def _read_result(what: _Reading, reply: Any, tokens: int | None, budget: int, rows: int) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        if not isinstance(reply, dict):
+            return None, failure("malformed_output")
+        if tokens is None:
+            return None, failure("usage_missing")
+        if tokens > budget:
+            return None, failure("budget_exceeded")
+        field = "vectors" if what.port == "embed" else "scores"
+        values = reply.get(field)
+        if not isinstance(values, list) or len(values) != rows:
+            return None, failure("malformed_output")
+        if field == "scores":
+            if not all(finite(value) for value in values):
+                return None, failure("malformed_output")
+            return {"scores": values, "tokens_in": tokens}, None
+        dim = reply.get("dim")
+        if not is_int(dim, 1) or not all(isinstance(v, array | list | tuple) and len(v) == dim and all(map(finite, v)) for v in values):
+            return None, failure("malformed_output")
+        return {"vectors": values, "dim": dim, "tokens_in": tokens}, None
+
+    @staticmethod
+    async def _while_live(work: Awaitable[Any], signal: CancelToken) -> Any:
+        pending = start(work)
         try:
-            return await value_of(self._authorize_model(b["provider"], b["model_id"])) is True
+            if await ended(pending, signal) and not signal.cancelled:
+                return pending.result()
+            return None
+        finally:
+            if not pending.done():
+                pending.cancel()
+
+    async def _model_allowed(self, b: dict[str, Any], signal: CancelToken) -> bool:
+        try:
+            return await self._while_live(value_of(self._authorize_model(b["provider"], b["model_id"])), signal) is True
         except Exception:
             return False
 
@@ -810,9 +905,9 @@ class Gateway:
             unwatch()
             either.close()
         if gone:
-            return None, gone[0]
+            return out, gone[0]
         if limit.signal.cancelled:
-            return None, failure(limit.why())
+            return out, failure(limit.why())
         return out, error
 
 

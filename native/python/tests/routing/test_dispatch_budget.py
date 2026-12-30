@@ -71,6 +71,30 @@ async def test_reviewer_expiry_and_revocation_during_authorship_do_not_trigger_s
 
 
 @in_loop
+async def test_author_dispatch_rechecks_the_pinned_reviewer_after_prompt_preparation():
+    from types import SimpleNamespace
+
+    reviewer = dict(OTHER)
+    f = setup([SMALL, reviewer])
+    dispatched = []
+
+    async def author(_decision, _task, allowed):
+        reviewer["revoked"] = True
+        if reason := allowed["authorize"]():
+            return {"status": "abstained", "reason": reason, "tokens": 0}
+        dispatched.append("author")
+        return {"status": "answered", "output": "draft", "tokens": 100}
+
+    async def review(*_):
+        pytest.fail("the pinned reviewer was revoked")
+
+    r = await f.go(run=SimpleNamespace(model=author, review=review), needs_review=True, review_tokens=100)
+    assert dispatched == []
+    assert r["outcome"] == "abstained" and r["output"] is None
+    assert (r["steps"][0]["reason"], r["used"]["tokens"]) == ("reviewer_no_longer_eligible", 0)
+
+
+@in_loop
 async def test_cancellation_stops_an_active_callback_and_charges_unknown_usage_once():
     import asyncio
     from types import SimpleNamespace

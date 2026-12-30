@@ -133,6 +133,14 @@ async def _climb(
         return {"tokens": tokens, "wall_ms": c.wall_left(), "remaining_ms": c.wall_left, "signal": c.signal,
                 "authorize": lambda: authorized(decision, asked, tokens)}
 
+    def authorize_author(author: Json, asked: Json, reviewer: Json | None, other: Json, reserve: int) -> str | None:
+        if why := authorized(author, asked, reserve):
+            return why
+        if reviewer is not None:
+            why = authorized(reviewer, other, reserve)
+            return "reviewer_no_longer_eligible" if why == "dispatch_no_longer_eligible" else why
+        return None
+
     if why := c.check():
         return c.end("abstained", why)
     decision = choose(task)
@@ -165,10 +173,11 @@ async def _climb(
             if reviewer["decision"] != "route" or reviewer["executor"] != "model" or reviewer["model_digest"] == author["model_digest"]:
                 return c.end("abstained", "no_independent_reviewer")
         asked = {**task, "exclude": list(tried)}
-        if why := authorized(author, asked, reserve):
+        recheck = partial(authorize_author, author, asked, reviewer, other, reserve)
+        if why := recheck():
             return c.end("abstained", why)
         allowed = allowance(author, asked, step_tokens)
-        allowed["authorize"] = partial(authorized, author, asked, reserve)
+        allowed["authorize"] = recheck
         r = await c.step("model", author, step_tokens, lambda a=author, limits=allowed: run.model(a, task, limits))
         if why := c.check():
             return c.end("abstained", why)

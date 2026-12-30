@@ -74,6 +74,7 @@ async def load(where: str, requests: int, base: Path) -> Row:
         meter = meter_with(run_budget=ROOMY)
         f = rig(provider=provider, meter=meter, gateway={"limits": {"max_concurrent": AT_ONCE, "max_queued": AT_ONCE}})
         took: dict[str, list[float]] = {"answers": [], "fails": [], "cancelled": []}
+        first: list[float] = []
         codes: Counter[str] = Counter()
         numbers = iter(range(requests))
 
@@ -83,9 +84,17 @@ async def load(where: str, requests: int, base: Path) -> Row:
                 if kind == "cancelled":
                     asyncio.get_running_loop().call_later(0.005, stop.cancel)
                 started = time.perf_counter()
-                r = await f.gateway.submit(task(task_id=f"task.n{i}"), ask(kind), signal=stop)
+                preview: list[float] = []
+
+                def on_text(_text: str) -> None:
+                    if not preview:
+                        preview.append((time.perf_counter() - started) * 1000)
+
+                r = await f.gateway.submit(task(task_id=f"task.n{i}"), ask(kind), signal=stop, on_text=on_text)
                 took[kind].append((time.perf_counter() - started) * 1000)
                 codes["ok" if r["ok"] else r["error"]["code"]] += 1
+                if r["ok"]:
+                    first.extend(preview)
 
         started = time.perf_counter()
         await asyncio.gather(*(client() for _ in range(AT_ONCE)))
@@ -99,6 +108,7 @@ async def load(where: str, requests: int, base: Path) -> Row:
 
     return {
         "backend": where, "requests": requests, "at_once": AT_ONCE, "results": dict(sorted(codes.items())), "per_second": round(requests / seconds),
+        "first_text_ms": {"samples": len(first), "p50": at(0.5, first), "p95": at(0.95, first)} if first else None,
         **{f"{k}_ms": {"p50": at(0.5, v), "p95": at(0.95, v)} for k, v in took.items()},
     }
 
