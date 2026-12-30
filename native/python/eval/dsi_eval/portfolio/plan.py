@@ -16,7 +16,8 @@ from ..protocol.values import among, exactly, in_order, is_count, is_list, is_nu
 from .capabilities import METRICS, capability_of, register_digest, register_problems
 
 Json = dict[str, Any]
-SCHEMA = "dsi.portfolio-plan/1"
+SCHEMA = "dsi.portfolio-plan/2"
+LEGACY_SCHEMA = "dsi.portfolio-plan/1"
 #: Everything that changes an answer. A part that does not exist is {"none": "why"} and never left out.
 IDENTITY = ("weights", "adapter", "tokenizer", "template", "quantization", "runtime", "profile", "prompt", "tools", "corpus", "policy")
 #: From simple to complex. A more complex arm has to beat every simpler one.
@@ -29,6 +30,8 @@ FIELDS = (
 )  # fmt: skip
 _ARM = ("id", "kind", "identity", "frozen_at", "rights")
 _CASE = ("id", "family", "capability", "content_digest", "answerable", "conditions")
+_TASK_FIELDS = ("task_kind", "specialist_role")
+_TASK_KIND = re.compile(r"[a-z][a-z0-9_]{0,63}")
 _VAGUE = re.compile("latest|main|head|default|unknown", re.IGNORECASE)
 
 
@@ -121,16 +124,18 @@ def _party_problems(parties: Any) -> list[str]:
 
 
 def register_plan(body: Mapping[str, Any]) -> Json:
-    return seal({"schema": SCHEMA, **body})
+    schema = SCHEMA if any(k in body for k in _TASK_FIELDS) else LEGACY_SCHEMA
+    return seal({**body, "schema": schema})
 
 
 def plan_problems(p: Any, register: Json) -> list[str]:
     """Empty when this plan can give a fair answer to one question about one capability."""
     if register_problems(register):
         return ["register"]
-    if not sealed(p) or p.get("schema") != SCHEMA:
+    if not sealed(p) or p.get("schema") not in (SCHEMA, LEGACY_SCHEMA):
         return ["plan_not_sealed"]
-    if not exactly(p, FIELDS):
+    task_bound = p["schema"] == SCHEMA
+    if not exactly(p, (*FIELDS, *_TASK_FIELDS) if task_bound else FIELDS):
         return ["plan_fields"]
     capability, registered = capability_of(register, p["capability"]), utc_ms(p["registered_at"])
     if capability is None or capability["judged_by"] != "observations":
@@ -138,6 +143,8 @@ def plan_problems(p: Any, register: Json) -> list[str]:
     if registered is None:
         return ["time_invalid"]
     found = [] if p["register_digest"] == register_digest(register) else ["criteria_changed"]
+    if task_bound and (not isinstance(p["task_kind"], str) or not _TASK_KIND.fullmatch(p["task_kind"]) or p["specialist_role"] not in capability["roles"]):
+        found.append("specialist_task")
     found += _budget_problems(p["budget"]) + _party_problems(p["parties"]) + _arm_problems(p["arms"], registered)
     found += _case_problems(p["cases"], capability)
     if p["split"] not in ("development", "heldout"):

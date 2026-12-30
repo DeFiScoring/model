@@ -170,3 +170,10 @@ Milliseconds, 40 runs, 4 processors with much other work (load 12 to 43). Twice 
 | Map | 51 / 76 | 75 / 104 | 234 / 375 | 440 / 553 |
 | History of the repository | 91 / 122 | 140 / 187 | 365 / 443 | 525 / 693 |
 | Report on one file | 119 / 150 | 158 / 218 | 298 / 379 | 414 / 553 |
+### Go source
+
+Extractor v5 reads `.go` and `go.mod` from eligible Git blobs. The standard library AST gives declarations, receiver methods, imports and physical UTF-8 byte ranges. `//line` directives never change citation coordinates. Test files and external test packages have separate scopes. A test that calls a known declaration records the test symbol and the call site's span.
+
+The linker resolves literal imports within one pinned module and package-level functions or methods with a known named receiver type. The package clause supplies the default import name. Build-tag and platform variants, cgo, interfaces, type aliases, promoted or computed receivers, malformed packages, and imports outside the module remain gaps when the graph cannot establish a unique edge. It does not evaluate a build configuration, load modules, execute the repository or invoke a compiler during indexing.
+
+An update relinks every edge against the destination tree. A renamed Go blob can reuse extraction when its role and filename build constraints agree. A rename or deletion still changes the graph and its invalidation set. Rebuild indexes from earlier extractor versions. The common evaluation and secret rules run before blob reads and are shared with the previous release.

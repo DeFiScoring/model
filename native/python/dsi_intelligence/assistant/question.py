@@ -55,10 +55,11 @@ _SHAPES = (
     ("definition", rx(r"\bwhere (?:is|are)\b|\b(?:find|locate)\b|\bwhich (?:file|module)\b|\bdefin(?:ed|ition)\b", "i")),
 )
 _PATH = rx(r"(?<![\w/.-])(?:[\w@.-]+\/)+[\w@.-]+\.[a-z]{1,6}\b")
+_GO_FILE = rx(r"(?<![\w/.-])[\w@.-]+\.go\b")
 _ROUTE = rx(r"(?<![\w.])\/(?:api|v\d+)\/[\w{}:/.-]*[\w}]")
 _NAME = rx(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 _QUOTED, _ANY_QUOTED, _CALL = rx(r"`([^`]{1,120})`"), rx(r"`[^`]*`"), rx(r"\(\)$")
-_CODE_LIKE = rx(r"[a-z][A-Z]|_|\$|\.[a-z]|^[A-Z][A-Z0-9]{2,}$")
+_CODE_LIKE = rx(r"[a-z][A-Z]|_|\$|\.[a-z]|^[A-Z][A-Z0-9]{2,}$|^[A-Z][\w$]*\.[A-Z]")
 _ABOUT_TABLE, _LOWER_NAME = rx(r"\b(?:tables?|columns?|schema|migrations?)\b", "i"), rx(r"\b[a-z][a-z0-9_]*\b")
 
 
@@ -96,8 +97,11 @@ def interpret(question: str, index: Mapping[str, Any]) -> dict[str, Any] | None:
     """
     text = units(question)
     found, tables, about_table = _Targets(), {t["name"]: t for t in index["tables"]}, _ABOUT_TABLE.search(text) is not None
+    go_paths = set()
 
     def path(p: str) -> None:
+        if p.endswith(".go"):
+            go_paths.add(p)
         if p in index["files"]:
             found.add("path", p, [{"path": p, "symbol": None}])
         else:
@@ -110,15 +114,21 @@ def interpret(question: str, index: Mapping[str, Any]) -> dict[str, Any] | None:
             found.unknown.append(p)
 
     had_route = _ROUTE.search(text) is not None
-    rest = _take(_ROUTE, _take(_PATH, text, path), route)
+    rest = _take(_ROUTE, _take(_GO_FILE, _take(_PATH, text, path), path), route)
+    go_qualified = False
     for w in _names_in(rest):
         symbols = [s for s in index["symbols"] if s["kind"] != "heading" and (s["name"] == w or s["name"].endswith(f".{w}"))]
+        if go_paths and any(s["path"].endswith(".go") for s in symbols):
+            symbols = [s for s in symbols if s["path"] in go_paths]
+            go_qualified = True
         if w in tables and (about_table or not symbols):
             found.add("table", w, [tables[w]])
         elif symbols:
             found.add("symbol", w, symbols)
         else:
             found.unknown.append(w)
+    if go_qualified:
+        found.known = [t for t in found.known if t["kind"] != "path" or t["name"] not in go_paths]
     if about_table:
         for m in _LOWER_NAME.finditer(rest):
             if m[0] in tables:

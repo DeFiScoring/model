@@ -7,6 +7,7 @@ import pytest
 from inference.inference_support import in_loop
 from routing.routing_support import AT, DEV, POLICY, Q27, Q35, job, model
 
+from dsi_intelligence.core.canonical import sha256
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.routing.ladder import climb
 from dsi_intelligence.routing.router import create_router
@@ -15,7 +16,7 @@ GB = 10**9
 
 
 def sized(id: str, cost: int, *kinds: str, **o: Any) -> dict[str, Any]:
-    return model(id, list(kinds), required_bytes=5 * GB, cost_per_accepted_micros=cost, **o)
+    return model(id, list(kinds), required_bytes=5 * GB, cost_per_accepted_micros=cost, **{"digest": sha256(id), **o})
 
 
 SMALL, LARGE, OTHER = sized(Q27, 1, "code", "reasoning"), sized(Q35, 2, "code", "reasoning"), sized(DEV, 3, "independent_review", "code")
