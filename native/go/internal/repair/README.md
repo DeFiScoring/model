@@ -33,7 +33,7 @@ From `native/go`, use the pinned toolchains and existing dependency cache.
 
 ```bash
 go test ./internal/orchestration/... ./internal/engineering/... ./internal/repair ./internal/worktree
-go test -race ./internal/repair -run '^TestNative(RehearsalBoundaries|ResultClassification|RustBuildDeniedBeforeDispatch)$'
+go test -race ./internal/repair -run '^TestNative'
 ```
 
 Run the authored Python and Rust fixtures with installed Python 3.12.14, pytest 9.0.3, and Cargo and rustc 1.97.0. Each dispatch starts with an empty fixture replica and build cache. This test substitutes the isolation service with an in-process adapter and measures child-process resource usage. It leaves the source Git checkout unchanged and checks that every replica was removed.
@@ -42,7 +42,7 @@ Run the authored Python and Rust fixtures with installed Python 3.12.14, pytest 
 export DSI_REPAIR_TEST_PYTHON=/absolute/path/to/venv/bin/python
 export DSI_REPAIR_TEST_CARGO="$(rustup which cargo)"
 export DSI_REPAIR_TEST_RUSTC="$(rustup which rustc)"
-GOPROXY=off GOSUMDB=off go test -v ./internal/repair -run '^TestNativeInstalledRehearsal$' -count=2
+GOPROXY=off GOSUMDB=off go test -tags native_repair_tools -v ./internal/repair -run '^TestNativeInstalledRehearsal$' -count=2
 ```
 
 Session 05 owns the disposable Linux host and native image. PRs [#404](https://github.com/DeFiScoring/model/pull/404) and [#405](https://github.com/DeFiScoring/model/pull/405) cover the underlying isolation and lease work. Use the same registered runner digest when probing and serving the image. The tagged integration test uses `DSI_AUTHORITY_BIN`, `DSI_ISOLATION_BIN`, `DSI_ISOLATION_DIGEST`, and the root-owned program paths `DSI_REPAIR_JAIL_PYTHON`, `DSI_REPAIR_JAIL_CARGO`, `DSI_REPAIR_JAIL_RUSTC`, and `DSI_REPAIR_JAIL_CC`. The current stock image carries executables and their loader libraries. The Python standard library and pytest, Rust sysroot, and linker support files still need an operator-reviewed image packaging path unless the installed programs are self-contained. Run the following on the disposable host after provisioning those components.
