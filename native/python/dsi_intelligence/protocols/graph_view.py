@@ -61,7 +61,16 @@ def as_of_graph(
     sources = {s["id"]: s for s in captured if s["id"] not in gone and s["record_id"] not in unseen}
     origins = visible_origins(captured, sources)
     known = [r for r in graph["relations"] if ms(r["known_at"]) <= now]
-    replaced = {r["replaces"] for r in known if r["replaces"] is not None}
+    by_id = {r["id"]: r for r in known}
+    replaced = set()
+    for r in known:
+        if r["replaces"] is None:
+            continue
+        old = by_id[r["replaces"]]
+        start = ms(r["effective"]["from"])
+        upcoming = start > time and start > ms(old["effective"]["from"]) and not r["withdraws"] and r["object"] != old["object"]
+        if not upcoming:
+            replaced.add(old["id"])
     current: list[Relation] = []
     hypotheses: list[Relation] = []
     scheduled: list[dict[str, Any]] = []

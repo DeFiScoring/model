@@ -119,6 +119,8 @@ def check_graph(g: Any) -> dict[str, Any]:
         old = r["replaces"]
         if old is not None and not (known(relations, old) and old != r["id"] and ms(relations[old]["known_at"]) < ms(r["known_at"])):
             _bad(f"relation {r['id']}: replaces a missing or later relation")
+        if old is not None and (r["subject"], r["predicate"]) != (relations[old]["subject"], relations[old]["predicate"]):
+            _bad(f"relation {r['id']}: replaces another relation slot")
     return g
 
 

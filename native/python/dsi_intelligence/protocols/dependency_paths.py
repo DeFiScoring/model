@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from collections import Counter, deque
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from ..core.canonical import digest, u16
 from ..core.errors import DsiError, refuse
 from ..core.kit import is_int
+from ._values import ms
 from .evidence import EvidenceResolver
 from .graph_view import Relation, State, View, as_of_graph, dependency_steps, find_entities
 
@@ -27,7 +28,8 @@ def explain_shared(
     caller-supplied group, private address or private graph ID is serialized. Missing paths never imply independence.
     """
     limits = ((max_depth, 16), (max_steps, 4096), (max_sources, 4096), (max_paths, 128))
-    if (classification not in _CLASSES or isinstance(subjects, str) or not 2 <= len(subjects) <= 8
+    if (classification not in _CLASSES or not isinstance(subjects, Sequence) or isinstance(subjects, str | bytes) or not 2 <= len(subjects) <= 8
+            or (max_age_seconds is not None and not is_int(max_age_seconds, 0))
             or not all(isinstance(s, str) for s in subjects) or any(not is_int(n, 1) or n > top for n, top in limits)):
         refuse("invalid_dependency_query")
 
@@ -50,10 +52,12 @@ def explain_shared(
         shared = set.intersection(*(set(p) for p in paths.values())) - set(entities)
         ranked = sorted(shared, key=lambda x: (sum(len(p[x]) for p in paths.values()), u16(x)))[:max_paths]
         shown = [{"dependency": walk.entity(dep), "paths": [{"subject": walk.entity(i), "hops": paths[i][dep]} for i in entities]} for dep in ranked]
+        conflicts = [walk.conflicts[key] for key in sorted(walk.conflicts, key=u16)[:max_paths]]
         # An authorized release or replay can change while a long query is running.
-        walk.recheck(shown)
+        walk.recheck([*(hop for row in shown for path in row["paths"] for hop in path["hops"]), *conflicts])
     except DsiError as error:
         return {**result, "status": "abstained", "reason": error.code, "gaps": dict(sorted(walk.gaps.items()))}
+    result.update(counterevidence=conflicts, counterevidence_omitted=max(0, len(walk.conflicts) - len(conflicts)))
     if not shown:
         return {**result, "status": "abstained", "reason": "depth_limit" if walk.truncated else "no_supported_shared_path",
                 "gaps": dict(sorted(walk.gaps.items()))}
@@ -71,6 +75,7 @@ class _VerifiedGraph:
         self.gaps: Counter[str] = Counter()
         self.checked: dict[str, list[Json]] = {}
         self.by_digest: dict[str, Relation] = {}
+        self.conflicts: dict[str, Json] = {}
         self.truncated = False
 
     def entity(self, id: str) -> Json:
@@ -78,10 +83,44 @@ class _VerifiedGraph:
         name = id if self.view["synthetic"] else digest([self.view["graph_id"], id])
         return {"id": name, "kind": node["kind"], "network": node["network"]}
 
+    def _object_of(self, subject: str, predicate: str) -> str | None:
+        objects = {r["object"] for r in self.view["from"].get(subject, ()) if r["predicate"] == predicate}
+        if len(objects) > 1:
+            refuse("ambiguous_deployment_scope")
+        return next(iter(objects), None)
+
+    def _scope(self, edge: Relation) -> dict[str, str]:
+        """Use dated structural slots as constraints on each independently admitted observation."""
+        subject, object_, predicate = edge["subject"], edge["object"], edge["predicate"]
+        kind = self.view["entities"][subject]["kind"]
+        if kind == "deployment":
+            deployment = subject
+        elif predicate == "part_of":
+            deployment = object_
+        else:
+            deployment = self._object_of(subject, "part_of")
+        version = subject if kind == "protocol_version" else None
+        if predicate == "deployment_of":
+            version = object_
+        elif deployment is not None:
+            version = self._object_of(deployment, "deployment_of")
+        protocol = subject if kind == "protocol" else None
+        if predicate == "version_of":
+            protocol = object_
+        elif version is not None:
+            protocol = self._object_of(version, "version_of")
+        version_label = self.view["entities"][version]["version"] if version is not None else None
+        return {k: v for k, v in (("deployment", deployment), ("version", version_label), ("protocol", protocol)) if v is not None}
+
     def sources(self, edge: Relation, *, refresh: bool = False) -> list[Json]:
         out = []
-        if edge.get("disputed") or edge["evidence_status"] not in ("observed", "documented"):
-            self.gaps["disputed_edge" if edge.get("disputed") else "unverified_edge"] += 1
+        if edge["evidence_status"] not in ("observed", "documented"):
+            self.gaps["unverified_edge"] += 1
+            return out
+        try:
+            scope = self._scope(edge)
+        except DsiError as error:
+            self.gaps[error.code] += 1
             return out
         statement = digest(self.raw[edge["id"]])
         self.by_digest[statement] = edge
@@ -99,6 +138,8 @@ class _VerifiedGraph:
                 )
                 if network is not None and proven.identity.chain_id != network:
                     refuse("other_chain")
+                if any(getattr(proven.identity, field) != value for field, value in scope.items()):
+                    refuse("deployment_identity_mismatch")
                 if _CLASSES.index(proven.classification) > _CLASSES.index(self.classification):
                     refuse("rights_exceeded")
             except DsiError as error:
@@ -116,9 +157,10 @@ class _VerifiedGraph:
         evidence = self.checked[id]
         if not evidence:
             return None
+        known_at = max(edge["known_at"], min((p["known_at"] for p in evidence), key=ms), key=ms)
         return {"statement": digest(self.raw[id]), "from": self.entity(start[0]), "to": self.entity(end[0]),
                 "direction": "forward" if start[0] == edge["subject"] else "reverse", "relationship": edge["predicate"],
-                "effective": edge["effective"], "known_at": edge["known_at"],
+                "effective": edge["effective"], "known_at": known_at,
                 "independent_origins": len({p["origin"] for p in evidence}), "evidence": evidence}
 
     def paths(self, source: str, max_depth: int) -> dict[str, list[Json]]:
@@ -132,6 +174,13 @@ class _VerifiedGraph:
                 self.steps_left -= 1
                 if self.steps_left < 0:
                     refuse("dependency_step_budget")
+                if edge.get("disputed"):
+                    if len(path) < max_depth and edge["id"] not in self.checked:
+                        self.gaps["disputed_edge"] += 1
+                        disputed = self.hop(edge, (edge["subject"], False), (edge["object"], False))
+                        if disputed is not None:
+                            self.conflicts[edge["id"]] = disputed
+                    continue
                 if end in seen:
                     continue
                 if len(path) == max_depth:
@@ -146,16 +195,13 @@ class _VerifiedGraph:
                 queue.append((end, next_path))
         return reached
 
-    def recheck(self, shown: list[Json]) -> None:
+    def recheck(self, hops: Iterable[Json]) -> None:
         self.resolver.assert_current()
         checked = set()
-        for row in shown:
-            for path in row["paths"]:
-                for hop in path["hops"]:
-                    statement = hop["statement"]
-                    if statement in checked:
-                        continue
-                    checked.add(statement)
-                    if self.sources(self.by_digest[statement], refresh=True) != hop["evidence"]:
-                        refuse("provenance_changed")
+        for hop in hops:
+            statement = hop["statement"]
+            if statement not in checked:
+                checked.add(statement)
+                if self.sources(self.by_digest[statement], refresh=True) != hop["evidence"]:
+                    refuse("provenance_changed")
         self.resolver.assert_current()

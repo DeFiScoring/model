@@ -125,6 +125,7 @@ BROKEN: dict[str, Callable[[GraphEdit], Any]] = {
     "unknown source": lambda x: x.r("gov")["sources"][0].update(source_id="nobody"), "known too early": lambda x: x.r("gov").update(known_at=day(1)),
     "wrong kind": lambda x: x.r("gov").update(object="usd"), "inherited name": lambda x: x.r("gov").update(predicate="constructor"),
     "other network": lambda x: x.r("impl-l2").update(object="impl-one-1"), "replaces itself": lambda x: x.r("fix").update(replaces="r-fix"),
+    "replaces another slot": lambda x: x.r("impl-one-end").update(replaces="r-gov"),
     "withdraws nothing": lambda x: x.r("gov").update(withdraws=True), "supersedes another kind": lambda x: x.r("v3-new").update(object="method-1"),
     "invented status": lambda x: x.r("gov").update(evidence_status="verified"),
     "real address": lambda x: x.e("usd").update(address={"value": f"0x{'1' * 40}", "source_id": "s-docs"}),

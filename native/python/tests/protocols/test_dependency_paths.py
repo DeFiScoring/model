@@ -130,6 +130,52 @@ def test_later_supplier_change_does_not_change_a_past_result(network):
     assert [x["dependency"]["id"] for x in network.explain(at=UPGRADE)["shared"]] == ["bridge"]
 
 
+def test_distinct_service_providers_share_an_upstream_only_with_a_dated_link(network):
+    assertions = [r for r in network.all_relations if r["id"] == "back-link-b"]
+    upstream = must_build_graph(graph_id="dated-test", previous=network.graph, passages=list(network.passages.values()),
+                                entities=[], assertions=assertions, synthetic=True)
+    report = network.explain(graph=upstream, at=UPGRADE)
+    shared = {r["dependency"]["id"]: r["paths"] for r in report["shared"]}
+    assert set(shared) == {"bridge", "provider-a"}
+    hop = shared["provider-a"][1]["hops"][-1]
+    assert (hop["from"]["id"], hop["to"]["id"], hop["relationship"]) == ("provider-b", "provider-a", "relies_on_service")
+    assert hop["evidence"][0]["proof"]
+
+
+def test_an_announced_upgrade_keeps_the_existing_dependency_until_effective(network):
+    update = next(r for r in network.graph["relations"] if r["id"] == "new-service-b")
+    update["known_at"] = THEN
+    record = network.passages[_quote(update["id"])]["id"]
+    network.readings[record] = replace(network.readings[record], known_at=THEN, relation_digest=digest(update))
+    assert {x["dependency"]["id"] for x in network.explain()["shared"]} == {"bridge", "provider-a"}
+    assert [x["dependency"]["id"] for x in network.explain(at=UPGRADE)["shared"]] == ["bridge"]
+
+
+def test_same_chain_sources_must_match_dated_deployment_and_version_scope(network):
+    deployment = _entity("dep-b", "deployment", "Deployment", L2)
+    version = {**_entity("fixture-version", "protocol_version", "Fixture version", None), "version": "1.1"}
+    protocol = _entity("fictional", "protocol", "Fictional protocol", None)
+    assertions = [r for r in network.all_relations if r["id"] == "price-b"]
+    source = assertions[0]
+    for i, subject, predicate, target in (
+        ("membership", "pool-b", "part_of", "dep-b"),
+        ("deployment-version", "dep-b", "deployment_of", "fixture-version"),
+        ("version-protocol", "fixture-version", "version_of", "fictional"),
+    ):
+        assertions.append({**source, "id": i, "subject": subject, "predicate": predicate, "object": target})
+    scoped = must_build_graph(graph_id="dated-test", schema=GRAPH_V2, passages=list(network.passages.values()),
+                              entities=[*network.entities, deployment, version, protocol], assertions=assertions, synthetic=True)
+    graph = {**network.graph, "entities": scoped["entities"], "relations": [*network.graph["relations"], *[r for r in scoped["relations"] if r["id"] != "price-b"]]}
+    assert {x["dependency"]["id"] for x in network.explain(graph=graph)["shared"]} == {"bridge", "provider-a"}
+    record = network.passages[_quote("collateral-b")]["id"]
+    original = network.readings[record]
+    for mismatch in ({"deployment": "other-deployment"}, {"version": "9.0"}, {"protocol": "other-protocol"}):
+        network.readings[record] = replace(original, identity=replace(original.identity, **mismatch))
+        result = network.explain(graph=graph)
+        assert result["status"] == "abstained"
+        assert result["gaps"]["deployment_identity_mismatch"] == 1
+
+
 def test_a_source_withdrawn_or_reorged_cannot_hold_up_a_path(network):
     record = network.passages[_quote("feed-link-b")]["id"]
     network.channel.revoke(network.store, {"records": [{"record_id": record, "reason_code": "incorrect"}]})
@@ -183,17 +229,51 @@ def test_service_cycles_terminate_and_unverified_backup_cannot_restore_a_path(ne
     assert report["gaps"]["unverified_edge"] == 1
 
 
-def test_conflicting_active_wrappers_cannot_support_a_path(network):
+def test_conflicting_active_wrappers_cannot_support_a_path(network, monkeypatch):
     statements = [r for r in network.all_relations if not r["id"].startswith("back-link-") and r["id"] != "feed-link-a"]
     graph = must_build_graph(graph_id="dated-test", schema=GRAPH_V2, passages=list(network.passages.values()), entities=network.entities,
                              assertions=statements, synthetic=True)
     conflict = network.explain(graph=graph)
     assert [row["dependency"]["id"] for row in conflict["shared"]] == ["bridge"]
     assert conflict["gaps"]["disputed_edge"] == 2
+    assert {row["to"]["id"] for row in conflict["counterevidence"]} == {"wrapped-first", "wrapped-other"}
+    assert all(row["evidence"][0]["locator"] for row in conflict["counterevidence"])
+
+    record = network.passages[_quote("wrap-other")]["id"]
+    resolve = network.resolver.resolve
+    reads = 0
+
+    def changing_proof(record_id, *args, **kwargs):
+        nonlocal reads
+        proof = resolve(record_id, *args, **kwargs)
+        if record_id == record:
+            reads += 1
+            if reads == 2:
+                return replace(proof, provenance_digest=digest("changed counterevidence"))
+        return proof
+
+    with monkeypatch.context() as patch:
+        patch.setattr(network.resolver, "resolve", changing_proof)
+        changed = network.explain(graph=graph)
+    assert changed["reason"] == "provenance_changed" and "counterevidence" not in changed
+
+    network.readings.pop(record)
+    partial = network.explain(graph=graph)
+    assert [row["to"]["id"] for row in partial["counterevidence"]] == ["wrapped-first"]
+    assert [row["dependency"]["id"] for row in partial["shared"]] == ["bridge"]
 
     only_supported = {**graph, "relations": [r for r in graph["relations"] if r["id"] != "wrap-other"]}
     shared = {row["dependency"]["id"] for row in network.explain(graph=only_supported)["shared"]}
     assert shared == {"bridge", "provider-a"}
+
+
+def test_edge_reports_when_admitted_evidence_first_supported_it(network):
+    record = network.passages[_quote("collateral-a")]["id"]
+    later = "2026-02-20T00:00:00Z"
+    network.readings[record] = replace(network.readings[record], known_at=later)
+    assert network.explain(at="2026-02-19T00:00:00Z")["status"] == "abstained"
+    report = network.explain()
+    assert all(r["paths"][0]["hops"][0]["known_at"] == later for r in report["shared"])
 
 
 def test_service_relationships_require_version_two(network):

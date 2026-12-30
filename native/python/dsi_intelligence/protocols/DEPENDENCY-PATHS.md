@@ -14,12 +14,23 @@ same dependency traversal rules and dated evidence checks.
 The output includes each subject's shortest fully supported path within
 the hop, step and source limits. Each hop carries an exact statement digest,
 direction, effective interval, known time, permitted locator, provenance
-digest and an independent-origin count. It rejects disputed relationships,
-unverified statements, stale observations and evidence from another chain.
+digest and an independent-origin count. The hop's known time includes the
+earliest admissible proof, even if the graph statement was dated earlier.
+The verified observation must agree with the subject's chain and any dated
+deployment, version or protocol constraints in the graph. Use the same
+deployment and protocol IDs in the graph and in admitted observations.
+Conflicting active deployment constraints produce an explicit gap.
+Disputed relationships, unverified statements and stale observations cannot
+support a path. Independently verified statements for disputed hops are
+available as redacted `counterevidence`, within the same source budget and
+the result limit. A known future upgrade leaves the existing dependency in
+force until the upgrade becomes effective.
 It revalidates the release and the reported hops before returning. Raw
 source identifiers, addresses and citation text stay in the release.
 An empty result leaves independence unverified. The packet supports research
 explanations of shared dependencies, without a causal or loss estimate.
+Publication origins measure independence of the evidence. A shared service
+provider still requires a verified dependency path between the graph entities.
 
 The profile consumer can render the deterministic path packet alongside
 its specialist answer. The packet requires admitted observations bound to
@@ -61,5 +72,11 @@ hit only when every required hop has a verified proof.
 
 The two-worker run doubles requests for each case against the same
 released records and query limits. Targets and abstentions are counted
-once per case. The timing samples include every request. Release
-rechecks contribute to latency. Cloud load varied between the runs.
+once per case. The timing samples include every request. Release rechecks
+contribute to latency. Cloud load varied between the runs.
+
+A reconciliation with model `main` at `f3f0f17357686b03d8c7d05cbed56c7d9168c20d`
+reproduced the same fixture digest, all target counts, and zero unsupported
+targets. In that run, graph p95 was 306 ms with one worker and 854 ms with two.
+BM25 shortlist p95 was 152 ms and 596 ms. These measurements describe the
+synthetic evidence pipeline on the reconciliation runner.

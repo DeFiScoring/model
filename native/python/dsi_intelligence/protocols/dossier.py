@@ -95,6 +95,8 @@ def check_dossier(d: Any) -> dict[str, Any]:
         old = c["replaces"]
         if old is not None and not (known(claims, old) and old != c["id"] and ms(claims[old]["known_at"]) < ms(c["known_at"])):
             _bad(f"claim {c['id']}: replaces a missing or later claim")
+        if old is not None and (c["subject"], c["predicate"]) != (claims[old]["subject"], claims[old]["predicate"]):
+            _bad(f"claim {c['id']}: replaces another claim slot")
     return d
 
 
