@@ -166,6 +166,10 @@ func (m *Manager) Open(ctx context.Context, job *orchestration.Job, repo gitread
 			return nil, wire.Fail(wire.Refused, "workspace_busy")
 		}
 	}
+	// Reading the pinned revision may have taken long enough for the current lease to expire.
+	if err := job.Covered(ctx); err != nil {
+		return nil, err
+	}
 	if err := remove(place); err != nil {
 		return nil, err
 	}
