@@ -9,13 +9,13 @@ import sys
 from pathlib import Path
 
 import pytest
-from approvals.approval_support import CONTEXT
-from model_registry.registry_support import AT, AUTHORS, END, START, Shelf
+from model_registry.registry_support import AT, AUTHORS, END, START, TASK_KIND, Shelf, context_for
 from model_registry.test_models_command import run
 
+from dsi_intelligence.approvals.adapters import request_of
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
-from dsi_intelligence.model_registry.decisions import ModelDecisions, subject_problem
+from dsi_intelligence.model_registry.decisions import subject_problem
 from dsi_intelligence.model_registry.documents import Catalogue, check, load_catalogue
 
 
@@ -23,7 +23,7 @@ def test_adaptation_statement_crosses_the_process_boundary_without_qualification
     shelf = Shelf(tmp_path / "synthetic", synthetic=True)
     evaluator = Path(__file__).resolve().parents[2] / "eval"
     given = {
-        "profile": shelf.profile, "task_kind": "triage", "scope": shelf.profile["scope"],
+        "profile": shelf.profile, "task_kind": TASK_KIND, "scope": shelf.profile["scope"],
         "max_context_tokens": shelf.profile["serving"]["context_tokens"], "issued_at": START, "expires_at": END,
     }
     made = subprocess.run(
@@ -37,11 +37,12 @@ def test_adaptation_statement_crosses_the_process_boundary_without_qualification
     assert proposal["profile"] == shelf.id and proposal["evidence"] == [digest(receipt)]
 
     f = tmp_path / "review.json"
-    f.write_text(json.dumps({**packet, "authors": AUTHORS, "context": CONTEXT}))
-    assert run("request", "qualification", f)[::2] == (3, "refused: evidence_is_synthetic\n")
+    context = context_for("qualification")
+    f.write_text(json.dumps({**packet, "authors": AUTHORS, "context": context}))
+    assert run("request", "qualification", f)[::2] == (3, "refused: qualification_binding_required\n")
 
-    # Building a request for catalogue inspection supplies no signature or standing.
-    request = ModelDecisions.request_for("qualification", proposal, CONTEXT, AUTHORS)
+    # Old metadata can still be inspected as history. It provides no signature or standing.
+    request = request_of("model_qualify", "models", context, proposal, AUTHORS)
     record = {"statement": proposal, "request": request}
     for changed, reason in (
         ({"scope": {"max_classification": "restricted", "risk_ceiling": "low"}}, "qualification_over_profile"),
@@ -60,16 +61,16 @@ def test_adaptation_statement_crosses_the_process_boundary_without_qualification
     before = old_catalogue.read_bytes()
     code, out, _ = run("status", "--catalogue", old_catalogue, "--places", places, "--verify", "--at", AT)
     [model] = out["models"]
-    assert (code, model["qualified"]) == (0, {"triage": False})
-    assert {"synthetic", "authority_unavailable"} <= set(model["qualification_refusals"]["triage"])
-    assert "qualification_expired" in run("status", "--catalogue", old_catalogue, "--places", places, "--at", END)[1]["models"][0]["qualification_refusals"]["triage"]
+    assert (code, model["qualified"]) == (0, {TASK_KIND: False})
+    assert {"synthetic", "authority_unavailable"} <= set(model["qualification_refusals"][TASK_KIND])
+    assert "qualification_expired" in run("status", "--catalogue", old_catalogue, "--places", places, "--at", END)[1]["models"][0]["qualification_refusals"][TASK_KIND]
     assert old_catalogue.read_bytes() == before
 
     shelf.version += 1
     shelf.withdrawn.append(digest(proposal))
     changed_catalogue, places = shelf.write()
     [model] = run("status", "--catalogue", changed_catalogue, "--places", places, "--verify", "--at", AT)[1]["models"]
-    assert model["qualified"] == {"triage": False}
-    assert "withdrawn" in model["qualification_refusals"]["triage"]
+    assert model["qualified"] == {TASK_KIND: False}
+    assert "withdrawn" in model["qualification_refusals"][TASK_KIND]
     with pytest.raises(DsiError, match="catalogue_downgrade"):
         load_catalogue(before, min_version=shelf.version)
