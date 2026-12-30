@@ -24,12 +24,12 @@ All data is synthetic. A frozen answer of the old code shows that the port agree
 
 ## The published contracts
 
-`contract/aave.py` compiles the Aave packages of the npm registry with the published compiler and asks them in a local virtual machine. The answers are those of the code that Aave released, and nothing of this repository takes part in them. The program checks the digest of each package and of the compiler. The contracts are under the Business Source License, so they are read from the package and are not in this repository. How to call it is at the top of the file.
+`contract/aave.py` compiles the pinned Aave npm packages and the tagged v3.7 source archive, then asks those contracts in a local virtual machine. It uses the published compiler and checks the digests of the source archives and the compiler. Contract sources are external inputs. The commands are at the top of the file.
 
 - The harness stands in for tokens, prices and the storage of a pool. It has one collateral, one debt and two other balances, indexes of one, and no efficiency or isolation mode.
 - On 2026-12-27, seed 1 with 60 cases for each family and release became the vectors above. Seed 27122026 with 1,000 cases each, 12,000 in all, agrees to the last unit and is not stored. `DSI_AAVE_CASES=FILE cargo test -p dsi-domain-tools --test contracts` compares such a file.
 - v3.5 rounds the value of a debt up, and the debt that all collateral pays for. When the seizures of v3.4 and v3.5 are asked under the name of the other release, 5 of the 120 stored ones differ, so the vectors notice the wrong rule.
-- The published npm contract vectors end at v3.6. v3.7 coverage uses pinned source comparisons and hand-worked vectors.
+- The frozen npm contract vectors end at v3.6. Regenerating the 180 v3.6 vectors with the updated harness reproduced the frozen records. The v3.7 release comparison uses the tagged source archive as described below.
 - The same session wrote the harness and the engine. A second person has to repeat it and read the harness.
 
 ## Aave v3.7 seizure quote and reserve rates
@@ -58,11 +58,27 @@ also uses method version 2. Its inputs describe one reserve using the
 published curve and virtual balances.
 [DefaultReserveInterestRateStrategyV2.sol](https://github.com/aave-dao/aave-v3-origin/blob/cff15de6d1271b0c800fc001f4aea4c263e8a597/src/contracts/misc/DefaultReserveInterestRateStrategyV2.sol)
 
-The independently generated Python oracle covers v3.3 and v3.4 seizure.
-The additional v3.7 rounding, cap and base-precision cases were worked by
-hand from the pinned contract. The source and test results are available
-for Session 12 to generate independent v3.7 vectors. Rolling back restores
-receipt method version 1 for both tools and its v3.7 refusals.
+The independent Python oracle covers v3.3 and v3.4 seizure. The local EVM
+comparison for v3.7 used compiler 0.8.27, the release's Shanghai target and
+seed 240026. Both Rust profiles agreed with the 600 contract-generated
+cases. They include 117 liquidations, 73 dust refusals, 10 healthy
+positions, 108 valid rate curves, 92 rate refusals and 200 interest
+factors. The vector file SHA-256 was
+`5637ae4be47c335d937882fe03f64f2df1c1b7a7ed0d0e9227e00020f120cf89`.
+The pinned source archive SHA-256 was
+`4d926df5f6fe12100aaa8f26032cfc37026f623f4711ad938e1cedd3466bddf3`.
+
+With the downloads and pinned dependencies listed in `contract/aave.py`
+available, run the harness from the model root and pass its vectors to the
+existing domain-tool test.
+
+```bash
+python3 migration/domain/finance/contract/aave.py --packages PACKAGES --compiler SOLC_JS --release aave-v3.7 --count 200 --seed 240026 > v37-cases.jsonl
+# From native/rust, use the absolute path from the previous command.
+DSI_AAVE_CASES=/path/to/v37-cases.jsonl cargo test --release --locked --offline -p dsi-domain-tools --test contracts
+```
+
+Independent review can repeat the contract comparison using evaluator-controlled cases. Rolling back the earlier v3.7 engine change restores receipt method version 1 for both tools and its v3.7 refusals.
 
 ## Source files
 
@@ -217,7 +233,20 @@ python3 -m dsi_eval.finance vectors --seed 240025 --count 14000 --out FINANCE_CA
 python3 -m dsi_eval.finance judge --cases FINANCE_CASES/cases.jsonl --results results.jsonl
 ```
 
-Independent review can rerun the documented seed and use fresh evaluator-controlled inputs. Seizure v3.5 through v3.7 still needs independent release-specific cases. This change uses no persisted runtime state or schema migration. To roll back, restore the previous build and keep any result that depends on a superseded method or uncertain deployment out of subsequent analysis.
+Independent review can rerun the documented seed and use fresh evaluator-controlled inputs. The Python seizure oracle still covers v3.3 and v3.4. The local EVM supplies release-specific evidence for the later versions. This change uses no persisted runtime state or schema migration. To roll back, restore the previous build and keep any result that depends on a superseded method or uncertain deployment out of subsequent analysis.
+
+The independent judge agreed on 14,000 cases across all 14 families, with zero missing results, unsupported cases or discrepancies. The base and candidate output files were byte-identical. The four families from #228 accounted for 934 seizure cases and 933 cases each for leverage, liquidation price and forced selling. The judge treated 1,267 different refusal reason strings as equivalent. For the break-even shortfall it checked 861 exact ranges and 54 conservative upper bounds. The judge left 18 bounds unjudged under its convergence rules. The case SHA-256 was `5e32a134e57180fe80d348ef2b01f50232b5f34c6a13dbac9a60905fdff26783`. The engine output SHA-256 was `a04229428371553d50c79b6a43fbd66fa70869646c535dc4a51bf2c5ffff7203`.
+
+The matched load replay used Rust 1.97.0 release builds on Linux x86-64, seed `240024`, and the same input files on both revisions. The lending runs used `lending_load generate 200 240024` and 400 snapshots at the second size. The risk runs used `risk_load generate 1000 240024 20` and 2,000 jobs per family at the second size. Replay each file through the matching example's `run` command.
+
+| Workload | Base units/s | Candidate units/s | Base p50/p95 µs | Candidate p50/p95 µs | Base/candidate peak RSS KiB |
+|---|---:|---:|---:|---:|---:|
+| 20,000 accounts | 2,096 | 3,393 | 40,390 / 108,866 | 22,920 / 67,866 | 4,960 / 4,948 |
+| 40,000 accounts | 3,954 | 3,434 | 18,703 / 61,808 | 17,377 / 80,026 | 4,936 / 4,952 |
+| 1,000 cascade jobs | 178 | 162 | 1,778 / 24,594 | 1,791 / 25,625 | 4,196 / 4,196 |
+| 2,000 cascade jobs | 178 | 205 | 1,836 / 24,720 | 1,612 / 23,618 | 4,300 / 4,304 |
+
+Lending latency is for one 100-account snapshot. Risk latency is for one 20-account cascade. The observations describe single runs on a shared runner under concurrent verification load. Throughput changes need an isolated repeat. Both builds returned the same output digests at each size: lending `08439dfa7621c88c2b753402f85c2889c8d7f2f441faaf3bee8621e9809f05ee` and `48ffeb97cb31a22ade4073d789b578f58ad731ee606e790342d06e7d75cf4962`, risk `cbb4748a918c0c2ae9a956a74c83f31da21045ff6e950af21036a866afa7925d` and `21ad2f424e27ea6e1a2354cfa2b654dfaf4a88001bf238bdca61dda0f48ad78f`.
 
 ## Where numbers are not exact
 
