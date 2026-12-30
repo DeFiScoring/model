@@ -11,8 +11,22 @@ from typing import Literal
 from ..core.canonical import digest
 from ..core.kit import is_digest, is_int
 
-PURPOSES = frozenset({"display", "storage", "personal_export", "client_delivery", "api_resale", "hosted_ai", "training"})
-REVOCATIONS = frozenset({"source", "grant", "consent", "wallet", "member", "account"})
+PURPOSES = frozenset(
+    {
+        "display",
+        "storage",
+        "personal_export",
+        "client_delivery",
+        "api_resale",
+        "hosted_ai",
+        "training",
+        "research",
+        "inference",
+        "commercial_inference",
+        "publication",
+    }
+)
+REVOCATIONS = frozenset({"source", "grant", "consent", "wallet", "member", "account", "artifact"})
 CATEGORIES = frozenset({"wallet", "report", "logs", "export", "share", "billing", "backup"})
 
 
@@ -24,10 +38,7 @@ class Context:
     role: str
     purpose: str
     recipient: str | None
-    checkpoint: int
     now_ms: int
-    journal_digest: str = ""
-    verified_grants: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -61,6 +72,27 @@ class Field:
 
 
 @dataclass(frozen=True)
+class Projection:
+    """Reviewed lineage and content identity for one report, cache entry or export."""
+
+    content_digest: str
+    fields: tuple[Field, ...]
+    replaces: str | None = None
+
+
+@dataclass(frozen=True)
+class Standing:
+    """A current independent reading supplied separately from restored artifacts and journals."""
+
+    checkpoint: int
+    journal_digest: str
+    checked_at_ms: int
+    expires_ms: int
+    projection_digest: str
+    verified_grants: frozenset[str]
+
+
+@dataclass(frozen=True)
 class Withdrawal:
     sequence: int
     tenant: str
@@ -86,12 +118,12 @@ class Result:
     reasons: tuple[str, ...] = ()
 
 
-def _withdrawals(context: Context, journal: Journal) -> set[tuple[str, str]] | None:
+def _withdrawals(context: Context, standing: Standing, journal: Journal) -> set[tuple[str, str]] | None:
     if (
-        not is_int(context.checkpoint, 0)
+        not is_int(standing.checkpoint, 0)
         or not is_int(journal.checkpoint, 0)
-        or context.checkpoint != journal.checkpoint
-        or not is_digest(context.journal_digest)
+        or standing.checkpoint != journal.checkpoint
+        or not is_digest(standing.journal_digest)
     ):
         return None
     last = 0
@@ -109,11 +141,16 @@ def _withdrawals(context: Context, journal: Journal) -> set[tuple[str, str]] | N
         last = w.sequence
         if w.tenant == context.tenant and w.effective_ms <= context.now_ms:
             active.add((w.kind, w.subject))
-    return active if journal_digest(journal) == context.journal_digest else None
+    return active if journal_digest(journal) == standing.journal_digest else None
 
 
 def _grant_scope(x: Context | Grant) -> tuple[str, str, str, str, str, str | None]:
     return x.tenant, x.subject, x.actor, x.role, x.purpose, x.recipient
+
+
+def projection_digest(context: Context, projection: Projection) -> str:
+    """Bind the full reviewed lineage and bytes to this exact actor, purpose and recipient."""
+    return digest(["dsi.commercial-projection.v1", _grant_scope(context), list(astuple(projection))])
 
 
 def _coverage(field: Field, grants: Iterable[Grant], withdrawn: set[tuple[str, str]], now_ms: int) -> str | None:
@@ -138,24 +175,52 @@ def _coverage(field: Field, grants: Iterable[Grant], withdrawn: set[tuple[str, s
     return next((r for r in ("authority_withdrawn", "source_attribution_missing", "grant_not_current") if r in reasons), "source_grant_unverified")
 
 
-def assess(context: Context, journal: Journal, grants: Iterable[Grant], fields: Iterable[Field]) -> Result:
-    """Require rights for every ancestor of the proposed projection. Result details contain only reason codes."""
+def assess(
+    context: Context,
+    journal: Journal,
+    grants: Iterable[Grant],
+    artifact: Projection,
+    *,
+    observed_content_digest: str,
+    standing: Standing | None,
+) -> Result:
+    """Check current standing, observed content and all ancestors before each use or delivery."""
     if (
-        not all(_grant_scope(context)[:-1])
+        not all(isinstance(part, str) and part for part in _grant_scope(context)[:-1])
         or context.purpose not in PURPOSES
-        or (context.purpose == "client_delivery" and not context.recipient)
+        or (context.recipient is not None and (not isinstance(context.recipient, str) or not context.recipient))
+        or (context.purpose == "client_delivery" and context.recipient is None)
+        or (context.purpose == "personal_export" and context.recipient not in (None, context.subject))
         or not is_int(context.now_ms, 0)
     ):
         return Result("unverified", ("purpose_scope_unverified",))
-    withdrawn = _withdrawals(context, journal)
+    if (
+        standing is None
+        or not is_int(standing.checked_at_ms, 0)
+        or not is_int(standing.expires_ms, 1)
+        or standing.checked_at_ms != context.now_ms
+        or context.now_ms >= standing.expires_ms
+    ):
+        return Result("unverified", ("standing_not_current",))
+    withdrawn = _withdrawals(context, standing, journal)
     if withdrawn is None:
         return Result("unverified", ("withdrawal_checkpoint_unverified",))
     if ("account", context.subject) in withdrawn or ("member", context.actor) in withdrawn:
         return Result("withheld", ("authority_withdrawn",))
+    if not is_digest(artifact.content_digest) or artifact.content_digest != observed_content_digest:
+        return Result("withheld", ("artifact_content_mismatch",))
+    if artifact.replaces is not None and not is_digest(artifact.replaces):
+        return Result("unverified", ("lineage_unverified",))
 
     projection: dict[str, Field] = {}
-    for field in fields:
-        if not field.key or field.key in projection or (field.source is None and not field.inputs):
+    for field in artifact.fields:
+        if (
+            not field.key
+            or field.key in projection
+            or (field.source is None and not field.inputs)
+            or type(field.attributed) is not bool
+            or len(set(field.inputs)) != len(field.inputs)
+        ):
             return Result("unverified", ("lineage_unverified",))
         if field.source is not None and (len(field.source) != 2 or not field.source[0] or not is_digest(field.source[1])):
             return Result("unverified", ("lineage_unverified",))
@@ -167,6 +232,12 @@ def assess(context: Context, journal: Journal, grants: Iterable[Grant], fields: 
     except CycleError:
         return Result("unverified", ("lineage_unverified",))
 
+    manifest = projection_digest(context, artifact)
+    if ("artifact", manifest) in withdrawn:
+        return Result("withheld", ("authority_withdrawn",))
+    if manifest != standing.projection_digest:
+        return Result("unverified", ("projection_not_current",))
+
     by_origin: dict[tuple[str, str], list[Grant]] = defaultdict(list)
     seen: dict[str, Grant] = {}
     for g in grants:
@@ -176,16 +247,20 @@ def assess(context: Context, journal: Journal, grants: Iterable[Grant], fields: 
             return Result("unverified", ("conflicting_grant",))
         if g.key not in seen:
             seen[g.key] = g
-            if is_int(g.starts_ms, 0) and is_int(g.expires_ms, 1) and grant_digest(g) in context.verified_grants:
+            if is_int(g.starts_ms, 0) and is_int(g.expires_ms, 1) and grant_digest(g) in standing.verified_grants:
                 by_origin[g.source, g.version].append(g)
-    reasons = set()
+    checked: dict[tuple[tuple[str, str], bool], str | None] = {}
     for f in projection.values():
         if f.source is not None:
-            reason = _coverage(f, by_origin.get(f.source, ()), withdrawn, context.now_ms)
-            if reason:
-                reasons.add(reason)
-    status = "withheld" if "authority_withdrawn" in reasons else "unverified" if reasons else "supported"
-    return Result(status, tuple(sorted(reasons)))
+            key = f.source, f.attributed
+            if key not in checked:
+                checked[key] = _coverage(f, by_origin.get(f.source, ()), withdrawn, context.now_ms)
+    reasons = {reason for reason in checked.values() if reason}
+    if not reasons:
+        return Result("supported")
+    if reasons & {"authority_withdrawn", "source_attribution_missing", "grant_not_current"}:
+        return Result("withheld", tuple(sorted(reasons)))
+    return Result("unverified", tuple(sorted(reasons)))
 
 
 @dataclass(frozen=True)
@@ -208,6 +283,10 @@ class RetentionRule:
     continued_basis: str | None
 
 
+def retention_rule_digest(rule: RetentionRule) -> str:
+    return digest(["dsi.commercial-retention-rule.v1", list(astuple(rule))])
+
+
 def assess_retention(
     inventory: Iterable[Artifact],
     rules: Iterable[RetentionRule],
@@ -217,6 +296,7 @@ def assess_retention(
     notice: str,
     deleted: bool,
     now_ms: int,
+    verified_rules: frozenset[str],
 ) -> Result:
     """A retained record needs a reviewed basis, a current notice and access restriction after deletion."""
     if not tenant or not subject or not is_digest(notice) or not is_int(now_ms, 0) or type(deleted) is not bool:
@@ -227,6 +307,7 @@ def assess_retention(
     by_category = {r.category: r for r in rules}
     if set(by_category) != CATEGORIES or {a.category for a in inventory} != CATEGORIES:
         return Result("unverified", ("inventory_incomplete",))
+    reasons = set()
     for a in inventory:
         r = by_category[a.category]
         if (
@@ -235,13 +316,16 @@ def assess_retention(
             or (a.processor, a.notice) != (r.processor, notice)
             or r.notice != notice
             or not is_int(r.retention_ms, 1)
+            or retention_rule_digest(r) not in verified_rules
             or not is_int(a.collected_ms, 0)
             or a.collected_ms > now_ms
             or a.state not in ("visible", "restricted", "erased")
         ):
-            return Result("unverified", ("retention_policy_unverified",))
-        if a.state == "erased":
-            continue
-        if now_ms - a.collected_ms >= r.retention_ms or (deleted and (a.state != "restricted" or not r.continued_basis)):
-            return Result("withheld", ("deletion_or_retention_required",))
-    return Result("supported")
+            reasons.add("retention_policy_unverified")
+        elif a.state != "erased" and (now_ms - a.collected_ms >= r.retention_ms or (deleted and (a.state != "restricted" or not r.continued_basis))):
+            reasons.add("deletion_or_retention_required")
+    if not reasons:
+        return Result("supported")
+    if "deletion_or_retention_required" in reasons:
+        return Result("withheld", tuple(sorted(reasons)))
+    return Result("unverified", tuple(sorted(reasons)))
