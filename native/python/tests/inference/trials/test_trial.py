@@ -240,6 +240,20 @@ def test_admission_revoked_during_the_control_prevents_the_candidate_from_loadin
     assert r["arms"]["control"] is not None
 
 
+def test_artifact_changed_after_backend_preflight_gets_no_candidate_prompt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    b, check = Bench(tmp_path), trial._Server.check
+
+    async def meanwhile(server: trial._Server) -> Any:
+        found = await check(server)
+        (b.shelf.models / "tiny/tiny.gguf").write_bytes(gguf(tail=b"substituted"))
+        return found
+
+    monkeypatch.setattr(trial._Server, "check", meanwhile)
+    r = b.run()
+    assert (r["result"], r["reasons"], b.lines("asked")) == ("failed", ["weights:changed_since_verified"], [])
+    assert len(b.lines("pids")) == 1 and r["cleanup"]["server_gone"]
+
+
 def test_a_server_that_stays_is_never_called_erased(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     b, real = Bench(tmp_path), machine.group_memory
     monkeypatch.setattr(trial.machine, "group_memory", lambda g: real(g) or 1)
