@@ -200,6 +200,14 @@ def test_files_that_change_between_the_check_and_the_start_are_refused(tmp_path:
     assert (r["result"], r["reasons"], b.lines("pids")) == ("failed", ["backend_identity_mismatch"], [])
 
 
+def test_the_reservation_must_cover_the_declared_weight_files(tmp_path: Path) -> None:
+    b = Bench(tmp_path)
+    b.shelf.profile["serving"]["memory_bytes"] = b.shelf.weights["files"][0]["size_bytes"] - 1
+    b.admit()
+    r = b.run()
+    assert (r["result"], r["reasons"], b.lines("pids")) == ("blocked", ["reservation_below_weight_size"], [])
+
+
 def test_unknown_host_memory_blocks_a_trial_even_with_an_operator_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     b = Bench(tmp_path)
     with monkeypatch.context() as mp:

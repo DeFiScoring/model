@@ -123,6 +123,8 @@ def refusals(registry: Registry, m: Model, settings: Settings, sessions: Session
         out.append("format_not_for_runtime")
     if m.weights["format"] == "gguf" and len(m.weights["files"]) > 1:
         out.append("split_gguf_trial_unverified")
+    if s["memory_bytes"] < sum(f["size_bytes"] for f in m.weights["files"]):
+        out.append("reservation_below_weight_size")
     if s["memory_bytes"] > settings.budget_bytes:
         out.append("memory_over_budget")
     if free is None:
@@ -324,7 +326,7 @@ class _Trial:
             async def allowed(provider: str, model_id: str) -> bool:
                 if model_id != self.m.id or provider != binding["provider"]:
                     return False
-                _, reasons = await asyncio.to_thread(self.registry.admission, self.m, iso(self.clock()), statement_digest=admitted)
+                reasons = await asyncio.to_thread(self.registry.run_refusals, self.m, iso(self.clock()), statement_digest=admitted)
                 if reasons and not stop.cancelled:
                     self.reasons.extend(reasons[:-1])
                     abort(reasons[-1])

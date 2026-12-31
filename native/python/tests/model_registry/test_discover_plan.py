@@ -116,8 +116,8 @@ def test_an_unknown_fact_gives_no_plan(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 def test_sizing_a_sharded_model_requires_every_weight_file(tmp_path: Path) -> None:
-    first = file_of(tmp_path, "split-00001-of-00002.gguf", gguf(more={**SHAPE, "split.count": 2}))
-    second = file_of(tmp_path, "split-00002-of-00002.gguf", gguf(tail=b"invented body"))
+    first = file_of(tmp_path, "split-00001-of-00002.gguf", gguf(more={**SHAPE, "split.count": 2, "split.no": 0}))
+    second = file_of(tmp_path, "split-00002-of-00002.gguf", gguf(tail=b"invented body", more={"split.count": 2, "split.no": 1}))
     budget = first["size_bytes"] + second["size_bytes"] + 256 * 256
     names = [first["path"], second["path"]]
     wanted = {"parallel": 1, "context_tokens": 256, "memory_bytes": budget, "memory_basis": "estimated"}
@@ -126,6 +126,10 @@ def test_sizing_a_sharded_model_requires_every_weight_file(tmp_path: Path) -> No
     assert plan(str(tmp_path), names, budget_bytes=budget - 1, max_context=256, allowance_bytes=0)["result"] == "does_not_fit"
     assert plan(str(tmp_path), names[:1], budget_bytes=budget)["missing"] == ["weight_shards"]
     assert plan(str(tmp_path), names[:1] * 2, budget_bytes=budget)["missing"] == ["weight_shards"]
+    for header in (b"not GGUF", gguf(more={"split.count": 2, "split.no": 0}), gguf(more={"split.count": 3, "split.no": 1})):
+        (tmp_path / second["path"]).write_bytes(header)
+        p = plan(str(tmp_path), names, budget_bytes=budget)
+        assert (p["result"], p["missing"], p["options"]) == ("unknown", ["weight_shards"], [])
 
 
 def test_a_context_cap_does_not_replace_missing_architecture_metadata(tmp_path: Path) -> None:

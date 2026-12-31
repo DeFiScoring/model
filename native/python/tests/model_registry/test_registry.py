@@ -282,7 +282,11 @@ def test_the_folder_of_an_adapter_may_hold_nothing_else(shelf: Shelf, world: Wor
     shelf.places = lambda: {**old(), digest(adapter): str(away)}  # type: ignore[method-assign]
     shelf.sign(world, "admission", shelf.admission())
     assert run_refusals(shelf, world) == []
+    registry = shelf.open(world)
+    model = registry.find(shelf.id)
+    assert registry.verify(model) == []
     file_of(away, "more.py", b"x")
+    assert registry.file_problems(model) == ["adapter:changed_since_verified"]
     assert run_refusals(shelf, world) == ["adapter:unlisted_file"]
 
 

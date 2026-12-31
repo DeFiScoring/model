@@ -133,7 +133,7 @@ class Registry:
         except (OSError, ValueError, OverflowError):
             return ("model_header_malformed",)
         out = []
-        if not gguf_files_complete(names, facts["split_count"]):
+        if not gguf_files_complete(checked.root, names, facts):
             out.append("gguf_shard_count_differs")
         for k in ("template_sha256", "max_context_tokens"):
             if None not in (facts[k], weights[k]) and facts[k] != weights[k]:
@@ -217,11 +217,11 @@ class Registry:
             return deepcopy(max(allowed, key=lambda s: (utc_ms(s["expires_at"]) or 0, digest(s)))), []
         return None, sorted(refused) or ["not_admitted"]
 
-    def run_refusals(self, m: Model, at: str) -> list[str]:
+    def run_refusals(self, m: Model, at: str, *, statement_digest: str | None = None) -> list[str]:
         """Every reason why this model may not start in a local trial. [] means that a person allowed exactly this one."""
         if self._identity_changed(m):
             return ["model_identity_changed"]
-        _, admitted = self.admission(m, at)
+        _, admitted = self.admission(m, at, statement_digest=statement_digest)
         return [*self._document_problems(m), *self.file_problems(m), *admitted]
 
     def qualification(self, m: Model, kind: str, at: str) -> tuple[Json | None, list[str]]:

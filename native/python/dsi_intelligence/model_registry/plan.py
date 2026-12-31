@@ -46,7 +46,7 @@ def plan(
     if max_context is not None and longest is not None:
         longest = min(longest, max_context)
     missing = [n for n, v in (("cache_size", cache), ("context", longest), ("free_memory", budget)) if v is None]
-    if not gguf_files_complete(files, facts["split_count"]):
+    if not gguf_files_complete(folder, files, facts):
         missing.append("weight_shards")
     rows = [] if missing else [
         _row(p, weights=weights, cache=cache or 0, allowance=allowance_bytes, budget=budget or 0, longest=longest or 0) for p in sorted({*_SLOTS, parallel})
