@@ -59,7 +59,7 @@ Version 1 decisions and receipts and older rehearsals remain readable as history
 - Every read checks the original decision, current signer independence and expiry. Revoking a rollback decision ends that activation. A separate approval is needed to restore a version.
 - A signature works once. A rollback request names the state that it is about, so it cannot be used later.
 - A rollback reaches only a version whose own statement is still valid. If there is none, nothing is qualified.
-- Withdrawing data, a file or a profile needs no signature. It ends every candidate made from it, also after a restart.
+- Withdrawing data, a file, an evaluation receipt or a profile needs no signature. It ends every candidate made from it, also after a restart.
 - Keep the last witnessed event count and head digest outside the copied state. `load(at_least=N, known_head=HEAD)` refuses shorter histories and rewritten histories at that offset.
 
 ## Known gaps

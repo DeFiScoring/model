@@ -209,7 +209,7 @@ class State:
         return "version_not_newer" if same and statement["version"] <= max(same) else None
 
     def withdraw(self, what: str, *, reason: str, now: str) -> None:
-        """A source, profile or statement. It needs no signature, because it can only take something away."""
+        """A source, artifact, receipt, profile or statement can be withdrawn."""
         if not is_digest(what) or not text(reason) or utc_ms(now) is None:
             raise TypeError("withdraw")
         self._append({"event": "withdrawn", "at": now, "what": what, "reason": reason})
@@ -239,7 +239,7 @@ class State:
         return max(mine, key=lambda e: e["statement"]["version"]) if mine else None
 
     def _gone(self, profile: Json, statement: Json) -> bool:
-        return bool(self.withdrawn() & {digest(profile), digest(statement), *profile["sources"], *profile["files"].values()})
+        return bool(self.withdrawn() & {digest(profile), digest(statement), *statement["evidence"], *profile["sources"], *profile["files"].values()})
 
     def _standing_problem(self, event: Json, trust: Trust, now: str) -> str | None:
         """An old statement counts only while it is valid, nothing under it was withdrawn and its signature still stands."""

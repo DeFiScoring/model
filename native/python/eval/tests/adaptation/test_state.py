@@ -166,6 +166,16 @@ class Rollback(unittest.TestCase):
         self.assertEqual(self.state.roll_back(request, self.signer.sign(request, "6"), trust=self.trust, now=NOW), "rollback_target_never_qualified")
         self.assertEqual(self.ask(self.new), "active")
 
+    def test_withdrawn_evaluation_blocks_rollback_and_stays_withdrawn_after_restart(self):
+        receipt = digest("withdrawn evaluation")
+        self.assertIsNone(self.qualify(self.old, "1", evidence=[receipt]))
+        self.assertIsNone(self.qualify(self.new, "2", evidence=[digest("separate evaluation")]))
+        self.state.withdraw(receipt, reason="evaluation invalidated", now=NOW)
+        self.state = State.load(self.path, at_least=len(self.state.events), known_head=self.state.head)
+        self.assertEqual(self.back(), "withdrawn")
+        self.assertEqual(self.ask(self.old), "withdrawn")
+        self.assertEqual(self.ask(self.new), "active")
+
     def test_a_rollback_needs_a_signature_too(self):
         self.both()
         request = self.state.rollback_request(TASK, digest(self.old))
