@@ -13,6 +13,7 @@ from model_registry.registry_support import Shelf, file_of, gguf
 from model_registry.test_models_command import run
 
 from dsi_intelligence.inference.trials import machine
+from dsi_intelligence.model_registry import files
 from dsi_intelligence.model_registry import plan as planning
 from dsi_intelligence.model_registry.files import cache_bytes_per_token
 from dsi_intelligence.model_registry.plan import plan
@@ -76,6 +77,13 @@ def test_an_odd_config_gives_unknown_facts(tmp_path: Path, config: bytes) -> Non
     file_of(tmp_path, "config.json", config)
     [r] = found(tmp_path)
     assert (r["architecture"], r["max_context_tokens"], r["problem"]) == (None, None, None)
+
+
+def test_gguf_header_parsing_obeys_a_total_read_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    data = gguf(more=SHAPE)
+    monkeypatch.setattr(files, "_MAX_HEADER_BYTES", 32, raising=False)
+    with pytest.raises(files.FileProblem, match="model_header_malformed"):
+        files.gguf_facts(io.BytesIO(data))
 
 
 def test_the_cache_of_a_token_comes_from_the_header_or_is_unknown() -> None:

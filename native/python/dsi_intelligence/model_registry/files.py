@@ -146,6 +146,7 @@ def check_files(root: str, files: Sequence[Mapping[str, Any]], *, exact: bool = 
 _FIXED = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
 _STRING, _ARRAY = 8, 9
 _MAX_TEXT, _MAX_ITEMS, _MAX_KEYS = 16 * 1024 * 1024, 10_000_000, 100_000
+_MAX_HEADER_BYTES = 64 * 1024 * 1024
 #: Names of llama.cpp for general.file_type. Any other number stays unknown.
 _FILE_TYPES = {
     0: ("F32", 32), 1: ("F16", 16), 2: ("Q4_0", 4), 7: ("Q8_0", 8), 10: ("Q2_K", 2), 11: ("Q3_K_S", 3), 12: ("Q3_K_M", 3), 13: ("Q3_K_L", 3), 14: ("Q4_K_S", 4),
@@ -158,8 +159,16 @@ class _Header:
 
     def __init__(self, f: BinaryIO) -> None:
         self._f = f
+        start = f.tell()
+        self._end = min(f.seek(0, os.SEEK_END), start + _MAX_HEADER_BYTES)
+        f.seek(start)
+
+    def _check_size(self, n: int) -> None:
+        if self._f.tell() + n > self._end:
+            raise FileProblem("model_header_malformed")
 
     def _take(self, n: int) -> bytes:
+        self._check_size(n)
         data = self._f.read(n)
         if len(data) != n:
             raise FileProblem("model_header_malformed")
@@ -186,7 +195,9 @@ class _Header:
             raise FileProblem("model_header_malformed")
         # Lists, such as the words of the tokenizer, are passed over.
         if of in _FIXED:
-            self._f.seek(n * struct.calcsize(f"<{_FIXED[of]}"), os.SEEK_CUR)
+            size = n * struct.calcsize(f"<{_FIXED[of]}")
+            self._check_size(size)
+            self._f.seek(size, os.SEEK_CUR)
         else:
             for _ in range(n):
                 self._value(of, depth + 1)
