@@ -78,7 +78,7 @@ cargo test --locked --release -p dsi-isolation -p dsi-review -p dsi-recovery \
 
 The installed-process test provisions Python's startup codecs in a temporary Git repository, then runs synthetic assertions and a subprocess under the jail limits. It uses a dummy host file and a dummy credential-named workspace file. The same test also executes the Rust probe and checks teardown. User-only containers, hosts with restricted namespaces or read-only cgroups, macOS and arm64 cannot run the real jail. Running the portable rejection tests in those environments provides separate evidence.
 
-A writer must supply the live lease for the requested commit. The runner checks the immutable base before building the workspace and fences completed changes again after teardown. Cancelled or otherwise incomplete runs return an empty change list. Verification rechecks the author's registered identity, authority standing and recorded writers before signing.
+A writer must supply the live lease for the requested commit. The runner checks the immutable base before building the workspace. After teardown, the broker checks the holder, fence and base together before accepting any changes. Cancelled, signalled or otherwise incomplete runs return an empty change list. A subsequent command in the same disposable worktree cannot make an earlier partial edit exportable. A regular nonzero exit still carries the screened edits needed to diagnose failed tests. Verification rechecks the author's registered identity, authority standing and recorded writers before signing.
 
 ## Differences
 

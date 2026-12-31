@@ -187,6 +187,16 @@ fn a_message_cannot_reach_beyond_its_session_its_tree_or_its_limits() {
 }
 
 #[test]
+fn a_signalled_command_does_not_export_its_changes() {
+    let w = World::new(10 * MINUTE);
+    let v = w.ask(&[w.job("echo draft > a.txt; kill -TERM $$")]).remove(0).unwrap();
+    assert_eq!((&v["exit_code"], &v["exit_signal"]), (&Value::Null, &json!(15)));
+    assert_eq!(v["changes"], json!([]));
+    assert_eq!(v["changes_digest"], digest(&json!([])).unwrap());
+    assert_eq!(w.left(), Leftovers::default());
+}
+
+#[test]
 fn a_job_ends_with_its_lease_and_with_the_program_that_asked() {
     let w = World::new(8000);
     let at = Instant::now();

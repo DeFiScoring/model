@@ -275,6 +275,10 @@ impl Outcome {
     pub fn ok(&self) -> bool {
         self.status == Status::Completed && self.exit_code == Some(0)
     }
+    /// A regular command exit can return screened edits, even when a test exits nonzero.
+    pub(crate) fn can_harvest(&self) -> bool {
+        self.status == Status::Completed && self.exit_code.is_some() && self.exit_signal.is_none()
+    }
     /// The part that may be stored: digests in place of the output.
     #[must_use]
     pub fn receipt(&self) -> Value {

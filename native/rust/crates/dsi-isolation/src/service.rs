@@ -3,7 +3,7 @@
 //! this program is root.
 use crate::leased::{Desk, Place, Who, must, with_reason};
 use crate::limits::Limits;
-use crate::runner::{RunOptions, Runner, Status};
+use crate::runner::{RunOptions, Runner};
 use crate::tree::{Change, ChangeLimits, Files};
 use crate::{no, refusal};
 use dsi_authority::broker::{Approvals, Broker, Held, Tools};
@@ -167,26 +167,28 @@ impl<'a> Service<'a> {
         let (mut ws, hidden) = self.runner.create_workspace_without(&self.repo, &sha, &changes, &|files| left_out(files, &|p| self.is_left_out(p)))?;
         let tree = ws.tree_digest().to_owned();
         if expected.is_some_and(|d| d != tree) {
+            self.runner.destroy(ws)?;
             return no("tree_mismatch");
         }
         let at = Place { path: if lease.is_some() { "worktree/" } else { "verification-root/" }, lease };
         let alone = || (self.alone)().then(|| "caller_gone".to_owned());
         let out = desk.run(&who, &mut ws, at, &argv, RunOptions { limits, cwd, check: Some(&alone), ..RunOptions::default() })?;
         let credentials = ws.masked.len();
-        let accept = held.filter(|_| wants && out.status == Status::Completed);
+        let accept = held.filter(|_| wants && out.can_harvest());
         let made = match accept {
-            Some(_) => Some(self.runner.harvest(&ws, &[], ChangeLimits::default())?),
-            None => wants.then(Vec::new),
+            Some(_) => self.runner.harvest(&ws, &[], ChangeLimits::default()).map(Some),
+            None => Ok(wants.then(Vec::new)),
         };
         // Nothing is handed over before the job is gone.
         self.runner.destroy(ws)?;
+        let made = made?;
         if made.iter().flatten().any(|c| self.is_left_out(&c.path) || hidden.contains(&c.path)) {
             return Err(DsiError::new(Kind::Refused, "output_path_left_out"));
         }
         let made = made.map(|l| Value::Array(l.iter().map(Change::to_value).collect()));
         let changes_digest = made.as_ref().map(digest).transpose()?;
         if let Some(l) = accept {
-            must(self.broker.accept_output(l, || Ok(())))?;
+            must(self.broker.accept_output_at_base(l, &sha, || Ok(())))?;
         }
         Ok(json!({
             "status": out.status.name(), "code": out.code, "exit_code": out.exit_code, "exit_signal": out.exit_signal, "stdout": out.stdout, "stderr": out.stderr,
