@@ -40,7 +40,7 @@ CREATE TABLE anchor.operations (op_key TEXT NOT NULL, attempt INTEGER NOT NULL, 
     keyid TEXT NOT NULL, assurance TEXT NOT NULL, epoch INTEGER NOT NULL, ends INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('started','done','not_done','unknown')), token_hash TEXT NOT NULL, started_at INTEGER NOT NULL,
     deadline INTEGER NOT NULL, finished_at INTEGER, result_digest TEXT, code TEXT, conflict INTEGER NOT NULL DEFAULT 0, begin_audit TEXT NOT NULL, end_audit TEXT, PRIMARY KEY (op_key, attempt));
 ";
-const SUBJECTS: &str = "CREATE TABLE anchor.operation_subjects (op_key TEXT NOT NULL, attempt INTEGER NOT NULL,
+pub(crate) const SUBJECTS: &str = "CREATE TABLE anchor.operation_subjects (op_key TEXT NOT NULL, attempt INTEGER NOT NULL,
     subject_digest TEXT NOT NULL, PRIMARY KEY (op_key, attempt));";
 /// The code of a record whose service has not asked who decided.
 const UNASKED: &str = "authentication_missing";

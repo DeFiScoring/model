@@ -204,13 +204,17 @@ fn an_old_anchor_keeps_completed_standing_without_resuming_an_unbound_ticket() {
     ask(&w, "host", "operation.confirm", json!({"ticket": ticket})).unwrap();
     ask(&w, "host", "operation.finish", json!({"ticket": ticket, "state": "done", "result_digest": d("old result"), "code": null})).unwrap();
     let pending = begin(&request("pending"));
+    let rows = || dsi_authority::copy::tables(&w.dirs).unwrap().0.remove("anchor.operation_subjects").map(|rows| rows.len());
+    assert_eq!(rows(), Some(2));
 
     // The old layout kept outcomes and tickets, but had no subject table.
     w.edit_anchor("DROP TABLE operation_subjects");
+    assert_eq!(rows(), None);
     let check = |ticket: &Value| ask(&w, "host", "operation.check", json!({"ticket": ticket}));
     assert_eq!(check(&pending["ticket"]), no("authentication_missing"));
     assert_eq!(ask(&w, "host", "operation.standing", json!({"request": completed.to_value()})).unwrap()["standing"], true);
     let fresh = begin(&request("fresh"));
+    assert_eq!(rows(), Some(1));
     assert!(check(&fresh["ticket"]).is_ok());
     assert_eq!(check(&pending["ticket"]), no("authentication_missing"));
 }
