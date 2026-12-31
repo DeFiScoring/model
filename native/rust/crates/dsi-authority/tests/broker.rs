@@ -225,7 +225,17 @@ fn one_writer_a_rising_fencing_token_and_no_late_writer() {
     assert_eq!(b.check_lease_base(good, &"f".repeat(40)).code, "revision_changed");
     assert_eq!(b.check_lease_base(late, &sha()).code, "lease_not_current");
     assert_eq!(b.check_lease_base(Held { fencing_token: second.fencing_token, ..late }, &sha()).code, "lease_not_current");
-    assert_eq!((take(good), accepted.get()), ("allowed", 1));
+    let take_at = |l, base: &str| {
+        b.accept_output_at_base(l, base, || {
+            accepted.set(accepted.get() + 1);
+            Ok(())
+        })
+        .code
+    };
+    assert_eq!(take_at(good, &"f".repeat(40)), "revision_changed");
+    assert_eq!(take_at(late, &sha()), "lease_not_current");
+    assert_eq!(accepted.get(), 0);
+    assert_eq!((take_at(good, &sha()), accepted.get()), ("allowed", 1));
     assert_eq!(b.renew_lease(good, 2000).value, Some(h.clock.t() + 2000));
     assert_eq!([b.release_lease(good).code, take(good)], ["allowed", "lease_not_current"]);
     let reviewer = h.session_of("agent-a", REVIEWER, "t9");
