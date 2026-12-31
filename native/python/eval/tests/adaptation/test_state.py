@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from dsi_eval.adaptation.decision import decide, freeze_comparison, measurement
 from dsi_eval.adaptation.example import SCOPE, TASK, statement
-from dsi_eval.adaptation.promotion import package, rehearse
+from dsi_eval.adaptation.promotion import package, registry_check, rehearse
 from dsi_eval.adaptation.state import State, Trust, profile_of
 from dsi_eval.core.canonical import canonical, digest, seal
 from dsi_eval.core.errors import DsiError
@@ -421,16 +421,25 @@ class Rollback(unittest.TestCase):
         decision = decide([selected], control=frozen["control"], corpus=frozen["corpus"], now=NOW)
         return r, frozen, selected, decision
 
+    def binding(self, receipt):
+        return {"candidate": receipt["candidate"], "parts": dict(receipt["parts"]), "mapping": digest("registry map"), "model_kind": "chat", "specialist": None}
+
     def package(self, receipt=None, comparison=None, **over):
         r, frozen, selected, go = self.documents(receipt, comparison)
         profile = self.for_corpus(frozen["corpus"])
-        s = {**statement(profile, evidence=[digest(r)], issued_at=NOW), "profile": REGISTRY_PROFILE, **over.pop("statement", {})}
+        s = {
+            **statement(profile, evidence=[digest(r)], issued_at=NOW),
+            "schema": "dsi.model-qualification.v2",
+            "profile": REGISTRY_PROFILE,
+            "binding": self.binding(r),
+            **over.pop("statement", {}),
+        }
         rehearsed = rehearse(self.path.parent, "state.json", s, profile, task_kind=TASK, scope=SCOPE, trust=self.trust, now=NOW, comparison=frozen)
         stored_rehearsal = seal({**rehearsed, **over.pop("rehearsal_change", {})})
 
         def verified(facts):
             # Test-only proof pinned to the original documents.
-            return facts == {"receipt": r, "measurements": [selected], "decision": go}
+            return facts == {"receipts": [r], "measurements": [selected], "decision": go}
 
         given = {
             "receipts": [r],
@@ -439,6 +448,7 @@ class Rollback(unittest.TestCase):
             "decision": go,
             "rehearsal": stored_rehearsal,
             "verify_rehearsal": lambda found: found == rehearsed,
+            "verify_registry": lambda found: found == {"statement": s, "receipts": [r], "authors": ["builder"], "as_of": NOW},
             "authors": ["builder"],
             "rollback_owner": "operator",
             "allowed_scope": SCOPE,
@@ -453,6 +463,44 @@ class Rollback(unittest.TestCase):
         self.assertEqual((p["problems"], p["status"], p["signed"], p["qualified"]), ([], "ready_for_signature", False, False))
         self.assertEqual(p["statement"]["profile"], REGISTRY_PROFILE)
         self.assertEqual(self.ask(self.new), "not_qualified_for_task")
+
+    def test_historical_statement_cannot_be_submitted_for_signature(self):
+        self.assertIsNone(self.qualify(self.old, "1"))
+        packet = self.package(statement={"schema": "dsi.model-qualification.v1"})
+        self.assertIn("registry_binding_required", packet["problems"])
+
+    def test_registry_rechecks_the_exact_statement_and_its_receipts(self):
+        self.assertIsNone(self.qualify(self.old, "1"))
+        for verify in (None, lambda _: False):
+            with self.subTest(verify=verify):
+                packet = self.package(verify_registry=verify)
+                self.assertIn("registry_validation_required", packet["problems"])
+        for field in ("weights", "tokenizer", "template", "adapter", "quantization", "runtime", "profile"):
+            with self.subTest(field=field):
+                receipt, _, _, _ = self.documents()
+                binding = self.binding(receipt)
+                binding["parts"][field] = digest("substituted " + field)
+                packet = self.package(statement={"binding": binding})
+                self.assertIn("statement_for_other_comparison", packet["problems"])
+
+    def test_registry_check_sends_an_unsigned_request_for_the_exact_review(self):
+        statement = {"schema": "dsi.model-qualification.v2"}
+        context = {"purpose": "model-qualification"}
+        request = {"operation": "model_qualify", "audience": "models", "subject": {"digest": digest(statement)}, "authors": ["builder"]}
+        review = {"statement": statement, "receipts": [{"synthetic": True}], "authors": ["builder"], "as_of": NOW}
+        executable, catalogue = self.path.parent / "dsi-intelligence", self.path.parent / "catalogue.json"
+
+        def run(argv, **kwargs):
+            self.assertEqual(argv[:4], [str(executable), "models", "request", "qualification"])
+            self.assertEqual(argv[5:], ["--catalogue", str(catalogue), "--min-version", "3", "--at", NOW])
+            self.assertEqual(json.loads(Path(argv[4]).read_bytes()), {**{k: review[k] for k in ("statement", "receipts", "authors")}, "context": context})
+            self.assertEqual((kwargs["stdin"], kwargs["timeout"]), (subprocess.DEVNULL, 30))
+            return subprocess.CompletedProcess(argv, 0, canonical(request))
+
+        with patch("dsi_eval.adaptation.promotion.subprocess.run", side_effect=run):
+            self.assertTrue(registry_check(review, executable=executable, catalogue=catalogue, context=context, min_version=3))
+            request["subject"]["digest"] = digest("another statement")
+            self.assertFalse(registry_check(review, executable=executable, catalogue=catalogue, context=context, min_version=3))
 
     def test_a_decision_from_another_corpus_cannot_authorize_the_same_packet(self):
         self.assertIsNone(self.qualify(self.old, "1"))

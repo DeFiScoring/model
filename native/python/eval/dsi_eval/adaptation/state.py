@@ -1,6 +1,6 @@
 """A copied registry state on files, to rehearse qualification, withdrawal and rollback. It is no registry (#210 owns that).
 
-The statement has the form that the registry signs, `dsi.model-qualification.v1`. A person signs, and a verifier that the
+The copy uses the historical `dsi.model-qualification.v1` statement form. A person signs, and a verifier that the
 caller gives says whether the signature stands. It is asked again at every question, so a withdrawn decision ends at once.
 Without a valid statement for exactly this profile, task, scope and size the answer is `unqualified`.
 """

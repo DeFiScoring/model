@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -12,12 +13,13 @@ from ..core.canonical import canonical, digest, is_digest, loads, seal, sealed
 from ..core.times import utc_ms
 from ..learning.options import WEIGHT_CHANGING
 from ..protocol.holdout import is_identity
-from ..protocol.values import exactly, get, is_list
+from ..protocol.values import exactly, get, is_count, is_list
 from .decision import BOUND_DECISION, DECISION, decide
 from .lineage import RECEIPT, comparison_problems, evidence_links
-from .state import State, Trust, scope_within, statement_problems
+from .state import STATEMENT, State, Trust, scope_within, statement_problems
 
 Json = dict[str, Any]
+REGISTRY_STATEMENT = "dsi.model-qualification.v2"
 LEGACY_RECEIPT = "dsi.portfolio-receipt/1"
 VerifyEvidence = Callable[[Json], bool]
 REHEARSAL = "dsi.adaptation-rehearsal/3"
@@ -43,6 +45,11 @@ def receipt_problems(r: Any, statement: Json, now: str) -> list[str]:
         (at is not None and end is not None and at < end, "receipt_expired"),
     )
     return [code for ok, code in checks if not ok]
+
+
+def _simulation_statement(statement: Json) -> Json:
+    """The copy uses its own profile digest and historical statement format."""
+    return {**{k: v for k, v in statement.items() if k != "binding"}, "schema": STATEMENT}
 
 
 def _copy_digest(folder: Path) -> str:
@@ -119,7 +126,7 @@ def rehearse(
         ):
             steps["put_in_place"] = "rehearsal_comparison_mismatch"
         else:
-            simulated = {**statement, "profile": simulated_profile} if comparison is not None else statement
+            simulated = {**_simulation_statement(statement), "profile": simulated_profile} if comparison is not None else statement
             if comparison is not None:
                 withdrawn = comparison["corpus"]
             steps["put_in_place"] = state.qualify(simulated, profile, signed(simulated, "rehearsal-1"), trust=stand_in, now=now)
@@ -194,11 +201,48 @@ def _verified(verifier: VerifyEvidence | None, subject: Json) -> bool:
         return False
 
 
+def registry_check(
+    review: Json,
+    *,
+    executable: Path,
+    catalogue: Path,
+    context: Mapping[str, Any],
+    min_version: int = 1,
+) -> bool:
+    """Ask the installed registry to construct the unsigned request from the exact review inputs."""
+    if not executable.is_absolute() or not catalogue.is_absolute() or not is_count(min_version, 1):
+        return False
+    statement = review["statement"]
+    inputs = {k: review[k] for k in ("statement", "receipts", "authors")}
+    with tempfile.TemporaryDirectory(prefix="dsi-adaptation-request-") as folder:
+        path = Path(folder) / "request.json"
+        path.write_text(canonical({**inputs, "context": context}), encoding="utf-8")
+        result = subprocess.run(
+            [str(executable), "models", "request", "qualification", str(path), "--catalogue", str(catalogue), "--min-version", str(min_version), "--at", review["as_of"]],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+        if result.returncode != 0:
+            return False
+        request = loads(result.stdout)
+    return (
+        get(request, "operation") == "model_qualify"
+        and get(request, "audience") == "models"
+        and get(request, "subject", "digest") == digest(statement)
+        and get(request, "authors") == review["authors"]
+    )
+
+
 def _bound_problems(statement: Json, selected: Json, decision: Json, receipts: Sequence[Any], rehearsal: Any, now: str) -> list[str]:
     comparison = selected["comparison"]
+    binding = get(statement, "binding")
     found = []
     if (
         statement["profile"] != comparison["profile"]
+        or get(binding, "candidate") != comparison["candidate"]
+        or digest(get(binding, "parts")) != comparison["configuration"]
         or statement["task_kind"] != comparison["task_kind"]
         or not scope_within(statement["scope"], comparison["scope"])
         or statement["max_context_tokens"] > comparison["context_tokens"]
@@ -216,10 +260,11 @@ def _bound_problems(statement: Json, selected: Json, decision: Json, receipts: S
     ]
     if issued is None or decided is None or prepared is None or valid is None or ends is None or not decided <= issued <= prepared < ends <= valid:
         found.append("comparison_no_longer_valid")
-    if len(receipts) != 1 or not sealed(receipts[0]) or digest(receipts[0]) != selected["evidence"]:
+    matches = [r for r in receipts if sealed(r) and digest(r) == selected["evidence"]]
+    if len(matches) != 1:
         found.append("receipt_of_other_experiment")
     else:
-        receipt = receipts[0]
+        [receipt] = matches
         found.extend(evidence_links(receipt, comparison, selected["result"], decided_at=decision["decided_at"]))
         if receipt.get("measured_at") != selected["measured_at"] or receipt.get("expires_at") != selected["valid_until"]:
             found.append("receipt_measurement_changed")
@@ -258,9 +303,13 @@ def package(
     measurements: Sequence[Json] = (),
     verify_evidence: VerifyEvidence | None = None,
     verify_rehearsal: VerifyEvidence | None = None,
+    verify_registry: VerifyEvidence | None = None,
 ) -> Json:
     """Everything that a person needs to decide. `ready_for_signature` is the strongest status, and it qualifies nothing."""
-    found = statement_problems(statement)
+    if statement.get("schema") == REGISTRY_STATEMENT:
+        found = statement_problems(_simulation_statement(statement))
+    else:
+        found = [*statement_problems(statement), "registry_binding_required"]
     valid_statement = not found
     if valid_statement:
         if {digest(r) for r in receipts} != set(statement["evidence"]):  # the registry names a receipt by all of its bytes, seal included
@@ -281,10 +330,13 @@ def package(
         found.append(problem)
     elif selected is not None and valid_statement:
         found.extend(_bound_problems(statement, selected, decision, receipts, rehearsal, now))
-        if not found and not _verified(verify_evidence, {"measurements": list(measurements), "receipt": receipts[0], "decision": decision}):
+        evidence = {"measurements": list(measurements), "receipts": list(receipts), "decision": decision}
+        if not found and not _verified(verify_evidence, evidence):
             found.append("evaluation_unverified")
         if not found and not _verified(verify_rehearsal, rehearsal):
             found.append("rollback_unverified")
+        if not found and not _verified(verify_registry, {"statement": statement, "receipts": list(receipts), "authors": list(authors), "as_of": now}):
+            found.append("registry_validation_required")
     if not authors or not all(map(is_identity, authors)) or not is_identity(rollback_owner):
         found.append("responsible_people_unknown")
     found = list(dict.fromkeys(found))
