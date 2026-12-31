@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -13,7 +12,7 @@ from ..core.canonical import canonical, digest, is_digest, loads, seal, sealed
 from ..core.times import utc_ms
 from ..learning.options import WEIGHT_CHANGING
 from ..protocol.holdout import is_identity
-from ..protocol.values import exactly, get, is_count, is_list
+from ..protocol.values import exactly, get, is_list
 from .decision import BOUND_DECISION, DECISION, decide
 from .lineage import RECEIPT, comparison_problems, evidence_links
 from .state import STATEMENT, State, Trust, scope_within, statement_problems
@@ -201,38 +200,22 @@ def _verified(verifier: VerifyEvidence | None, subject: Json) -> bool:
         return False
 
 
-def registry_check(
-    review: Json,
-    *,
-    executable: Path,
-    catalogue: Path,
-    context: Mapping[str, Any],
-    min_version: int = 1,
-) -> bool:
-    """Ask the installed registry to construct the unsigned request from the exact review inputs."""
-    if not executable.is_absolute() or not catalogue.is_absolute() or not is_count(min_version, 1):
-        return False
-    statement = review["statement"]
-    inputs = {k: review[k] for k in ("statement", "receipts", "authors")}
-    with tempfile.TemporaryDirectory(prefix="dsi-adaptation-request-") as folder:
-        path = Path(folder) / "request.json"
-        path.write_text(canonical({**inputs, "context": context}), encoding="utf-8")
-        result = subprocess.run(
-            [str(executable), "models", "request", "qualification", str(path), "--catalogue", str(catalogue), "--min-version", str(min_version), "--at", review["as_of"]],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=30,
-            check=False,
-        )
-        if result.returncode != 0:
-            return False
-        request = loads(result.stdout)
-    return (
-        get(request, "operation") == "model_qualify"
-        and get(request, "audience") == "models"
-        and get(request, "subject", "digest") == digest(statement)
-        and get(request, "authors") == review["authors"]
-    )
+def _registry_request(verify: Callable[[Json], Json] | None, review: Json) -> str | None:
+    """Verify the unsigned request returned by the independent registry port."""
+    try:
+        request = verify(loads(canonical(review))) if verify is not None else None
+        subject = digest(review["statement"])
+        if (
+            get(request, "operation") == "model_qualify"
+            and get(request, "audience") == "models"
+            and get(request, "subject") == {"kind": "evidence", "digest": subject}
+            and get(request, "input_digest") == subject
+            and get(request, "authors") == review["authors"]
+        ):
+            return digest(request)
+    except Exception:
+        return None
+    return None
 
 
 def _bound_problems(statement: Json, selected: Json, decision: Json, receipts: Sequence[Any], rehearsal: Any, now: str) -> list[str]:
@@ -303,7 +286,7 @@ def package(
     measurements: Sequence[Json] = (),
     verify_evidence: VerifyEvidence | None = None,
     verify_rehearsal: VerifyEvidence | None = None,
-    verify_registry: VerifyEvidence | None = None,
+    verify_registry: Callable[[Json], Json] | None = None,
 ) -> Json:
     """Everything that a person needs to decide. `ready_for_signature` is the strongest status, and it qualifies nothing."""
     if statement.get("schema") == REGISTRY_STATEMENT:
@@ -325,6 +308,7 @@ def package(
             found.append("statement_outlives_its_evidence")
         if not sealed(rehearsal) or rehearsal.get("statement") != digest(statement) or rehearsal.get("passed") is not True:
             found.append("rollback_not_rehearsed")
+    registry_request = None
     selected, problem = _selection(decision, measurements)
     if problem:
         found.append(problem)
@@ -335,8 +319,10 @@ def package(
             found.append("evaluation_unverified")
         if not found and not _verified(verify_rehearsal, rehearsal):
             found.append("rollback_unverified")
-        if not found and not _verified(verify_registry, {"statement": statement, "receipts": list(receipts), "authors": list(authors), "as_of": now}):
-            found.append("registry_validation_required")
+        if not found:
+            registry_request = _registry_request(verify_registry, {"statement": statement, "receipts": list(receipts), "authors": list(authors), "as_of": now})
+            if registry_request is None:
+                found.append("registry_validation_required")
     if not authors or not all(map(is_identity, authors)) or not is_identity(rollback_owner):
         found.append("responsible_people_unknown")
     found = list(dict.fromkeys(found))
@@ -353,6 +339,7 @@ def package(
                 "measurement": get(selected, "digest"),
                 "comparison": get(selected, "comparison", "digest"),
                 "receipt": get(selected, "evidence"),
+                "registry_request": registry_request,
             },
             "rolls_back_to": get(rehearsal, "rolls_back_to"),
             "authors": list(authors),

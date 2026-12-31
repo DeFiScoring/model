@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from dsi_eval.adaptation.decision import decide, freeze_comparison, measurement
 from dsi_eval.adaptation.example import SCOPE, TASK, statement
-from dsi_eval.adaptation.promotion import package, registry_check, rehearse
+from dsi_eval.adaptation.promotion import package, rehearse
 from dsi_eval.adaptation.state import State, Trust, profile_of
 from dsi_eval.core.canonical import canonical, digest, seal
 from dsi_eval.core.errors import DsiError
@@ -441,6 +441,11 @@ class Rollback(unittest.TestCase):
             # Test-only proof pinned to the original documents.
             return facts == {"receipts": [r], "measurements": [selected], "decision": go}
 
+        def registry_request(facts):
+            if facts != {"statement": s, "receipts": [r], "authors": ["builder"], "as_of": NOW}:
+                return {}
+            return {"operation": "model_qualify", "audience": "models", "subject": {"kind": "evidence", "digest": digest(s)}, "input_digest": digest(s), "authors": ["builder"]}
+
         given = {
             "receipts": [r],
             "measurements": [selected],
@@ -448,7 +453,7 @@ class Rollback(unittest.TestCase):
             "decision": go,
             "rehearsal": stored_rehearsal,
             "verify_rehearsal": lambda found: found == rehearsed,
-            "verify_registry": lambda found: found == {"statement": s, "receipts": [r], "authors": ["builder"], "as_of": NOW},
+            "verify_registry": registry_request,
             "authors": ["builder"],
             "rollback_owner": "operator",
             "allowed_scope": SCOPE,
@@ -483,24 +488,26 @@ class Rollback(unittest.TestCase):
                 packet = self.package(statement={"binding": binding})
                 self.assertIn("statement_for_other_comparison", packet["problems"])
 
-    def test_registry_check_sends_an_unsigned_request_for_the_exact_review(self):
-        statement = {"schema": "dsi.model-qualification.v2"}
-        context = {"purpose": "model-qualification"}
-        request = {"operation": "model_qualify", "audience": "models", "subject": {"digest": digest(statement)}, "authors": ["builder"]}
-        review = {"statement": statement, "receipts": [{"synthetic": True}], "authors": ["builder"], "as_of": NOW}
-        executable, catalogue = self.path.parent / "dsi-intelligence", self.path.parent / "catalogue.json"
+    def test_registry_request_must_name_the_exact_statement_and_its_authors(self):
+        self.assertIsNone(self.qualify(self.old, "1"))
 
-        def run(argv, **kwargs):
-            self.assertEqual(argv[:4], [str(executable), "models", "request", "qualification"])
-            self.assertEqual(argv[5:], ["--catalogue", str(catalogue), "--min-version", "3", "--at", NOW])
-            self.assertEqual(json.loads(Path(argv[4]).read_bytes()), {**{k: review[k] for k in ("statement", "receipts", "authors")}, "context": context})
-            self.assertEqual((kwargs["stdin"], kwargs["timeout"]), (subprocess.DEVNULL, 30))
-            return subprocess.CompletedProcess(argv, 0, canonical(request))
+        def check(**replacement):
+            def request(review):
+                subject = digest(review["statement"])
+                return {
+                    "operation": "model_qualify",
+                    "audience": "models",
+                    "subject": {"kind": "evidence", "digest": subject},
+                    "input_digest": subject,
+                    "authors": review["authors"],
+                    **replacement,
+                }
 
-        with patch("dsi_eval.adaptation.promotion.subprocess.run", side_effect=run):
-            self.assertTrue(registry_check(review, executable=executable, catalogue=catalogue, context=context, min_version=3))
-            request["subject"]["digest"] = digest("another statement")
-            self.assertFalse(registry_check(review, executable=executable, catalogue=catalogue, context=context, min_version=3))
+            return self.package(verify_registry=request)
+
+        self.assertEqual(check()["status"], "ready_for_signature")
+        for changed in ({"input_digest": digest("another statement")}, {"authors": ["other"]}, {"operation": "model_admit"}):
+            self.assertIn("registry_validation_required", check(**changed)["problems"])
 
     def test_a_decision_from_another_corpus_cannot_authorize_the_same_packet(self):
         self.assertIsNone(self.qualify(self.old, "1"))
