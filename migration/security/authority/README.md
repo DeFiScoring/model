@@ -96,6 +96,8 @@ The Python adapter is `dsi_intelligence.datasets.authority.DatasetDecisions`. Ca
 
 Sessions 08 and 29 can use that request and standing interface at their dataset adapter boundary. The historical workflow provider in #346 needs its own approved context-use decision in addition to research rights. Training, context use and publication remain outside `dataset_research`. A callback in the version 1 compatibility path can exercise a simulation. The snapshot verifier accepts those receipts only in fixture mode. Return test summaries as synthetic and keep them out of operational readiness.
 
+The authority stores the exact subject digest beside each new dataset or model ticket in the anchor. Verification, ticket checks and confirmation refuse a withdrawn subject. Older anchors gain the table atomically at their first new scoped operation. Resolve any older in-flight dataset or model operation through the existing reconciliation process. Its ticket cannot resume without a recorded subject. Completed records retain their existing standing check against the requested subject. Halt and reconcile in-flight work before rolling back to a binary that predates the ticket check.
+
 Run the locked authority tests and `DSI_AUTHORITY_BIN=ABSOLUTE_PROGRAM uv run --locked pytest tests/datasets/test_authority.py` from `native/python`. The `measure` example accepts `dataset` to measure issuance and repeated standing. Removing the `dataset_use` trust operation disables new uses and standing. Remove the operator adapter configuration to return consumers to the explicit simulation path.
 
 Rust owns the write lease. The Go scheduler keeps the waiting line and the worktree, and asks `lease.accept` immediately before it takes output over.

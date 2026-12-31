@@ -40,6 +40,8 @@ CREATE TABLE anchor.operations (op_key TEXT NOT NULL, attempt INTEGER NOT NULL, 
     keyid TEXT NOT NULL, assurance TEXT NOT NULL, epoch INTEGER NOT NULL, ends INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('started','done','not_done','unknown')), token_hash TEXT NOT NULL, started_at INTEGER NOT NULL,
     deadline INTEGER NOT NULL, finished_at INTEGER, result_digest TEXT, code TEXT, conflict INTEGER NOT NULL DEFAULT 0, begin_audit TEXT NOT NULL, end_audit TEXT, PRIMARY KEY (op_key, attempt));
 ";
+const SUBJECTS: &str = "CREATE TABLE anchor.operation_subjects (op_key TEXT NOT NULL, attempt INTEGER NOT NULL,
+    subject_digest TEXT NOT NULL, PRIMARY KEY (op_key, attempt));";
 /// The code of a record whose service has not asked who decided.
 const UNASKED: &str = "authentication_missing";
 
@@ -326,6 +328,7 @@ impl<'a> Ledger<'a> {
                 return Err(Fault::Authority("trust_policy_exists"));
             }
             a.create_tables(DDL)?;
+            a.create_tables(SUBJECTS)?;
             a.run("INSERT INTO anchor.trust VALUES (1, ?, ?)", &[&trust.epoch, &trust.digest])?;
             let at = now.unwrap_or(0).max(m.last_seen_ms);
             a.audit(json!({ "at": at, "event": "trust.install", "policy": trust.digest, "trust_epoch": trust.epoch, "code": "done" }))
@@ -490,6 +493,13 @@ impl<'a> Ledger<'a> {
                 &m.epoch, &ends, &hash(&token), &now, &deadline, &audit,
             ],
         )?;
+        if scoped_purpose(&request.operation).is_some() {
+            // Older anchors get the table on their next scoped begin. Existing tickets cannot acquire a subject retroactively.
+            if !self.a.has_ledger("operation_subjects")? {
+                self.a.create_tables(SUBJECTS)?;
+            }
+            self.a.run("INSERT INTO anchor.operation_subjects VALUES (?, ?, ?)", &[&op_key, &attempt, &request.subject_digest])?;
+        }
         Ok(Begun::Started { ticket: Ticket { op_key, attempt, token, deadline }, accepted: Box::new(accepted) })
     }
 
@@ -508,7 +518,13 @@ impl<'a> Ledger<'a> {
 
     /// Whether this decision would count now. Uses nothing up and records nothing, so it permits no effect.
     pub fn verify(&self, envelope: &Value, request: Option<&Request>) -> std::result::Result<Accepted, &'static str> {
-        self.look(request, |r, now, epoch| self.check_now(envelope, r, now, epoch))
+        self.look(request, |r, now, epoch| {
+            let checked = self.check_now(envelope, r, now, epoch)?;
+            if checked.is_ok() && scoped_purpose(&r.operation).is_some() && self.a.is_revoked("record-digest", &r.subject_digest)? {
+                return Ok(Err("decision_revoked"));
+            }
+            Ok(checked)
+        })
     }
     /// Whether somebody objected to this. Unlike an approval, a signed `deny` does not end with its lifetime, a stop or a
     /// restart: otherwise a stop would remove the objection, and the next approval would count alone. Everything else is
@@ -598,7 +614,21 @@ impl<'a> Ledger<'a> {
         if let Some(why) = self.withdrawn(r)? {
             return Ok(Some(why));
         }
+        if scoped_purpose(&r.operation).is_some() {
+            let Some(digest) = self.ticket_subject(r)? else {
+                return Ok(Some("authentication_missing"));
+            };
+            if self.a.is_revoked("record-digest", &digest)? {
+                return Ok(Some("decision_revoked"));
+            }
+        }
         Ok(self.any_revoked(&r.actor)?.then_some("actor_withdrawn"))
+    }
+    fn ticket_subject(&self, r: &Row) -> Result<Option<String>> {
+        if !self.a.has_ledger("operation_subjects")? {
+            return Ok(None);
+        }
+        self.a.get("SELECT subject_digest FROM anchor.operation_subjects WHERE op_key = ? AND attempt = ?", &[&r.op_key, &r.attempt], |row| row.get(0))
     }
     fn any_revoked(&self, id: &str) -> Result<bool> {
         for n in self.trust().aliases_of(id) {
@@ -762,9 +792,24 @@ impl<'a> Ledger<'a> {
     /// The service has asked who decided. Once somebody has recorded how it ended, the service is too late and must not
     /// store anything.
     pub fn confirm(&self, t: &Ticket) -> std::result::Result<(), DsiError> {
-        self.a.tx(URGENT, |_, _| match self.of_ticket(t)?.filter(|r| r.state == State::Started) {
-            None => Err(Fault::Authority("operation_not_started")),
-            Some(r) => self.a.run("UPDATE anchor.operations SET code = NULL WHERE op_key = ? AND attempt = ?", &[&r.op_key, &r.attempt]).map(|_| ()),
+        self.a.tx(URGENT, |now, m| {
+            let Some(r) = self.of_ticket(t)?.filter(|r| r.state == State::Started) else {
+                return refuse("operation_not_started");
+            };
+            if scoped_purpose(&r.operation).is_some() {
+                if m.halted || self.a.stopping() {
+                    return refuse("halted");
+                }
+                let Some(now) = now.filter(|n| *n >= m.last_seen_ms - self.max_backward_ms) else {
+                    return refuse("clock_invalid");
+                };
+                if let Some(reason) = self.lost(&r, now.max(m.last_seen_ms), m.epoch)? {
+                    return refuse(reason);
+                }
+                self.a.observe_time(now)?;
+            }
+            self.a.run("UPDATE anchor.operations SET code = NULL WHERE op_key = ? AND attempt = ?", &[&r.op_key, &r.attempt])?;
+            Ok(())
         })?;
         Ok(())
     }
