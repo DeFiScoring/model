@@ -16,14 +16,15 @@ import pytest
 from domain_tools.world import World, needs_programs
 from specialists.scenarios.test_incidents import book, contract
 
-from dsi_intelligence.core.canonical import digest
+from dsi_intelligence.core.canonical import canonical, digest, loads, sha256
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.times import iso, utc_ms
 from dsi_intelligence.domain_tools.calls import Evidence
 from dsi_intelligence.specialists.profiles.demo import CTX, ONE, scripted, task
-from dsi_intelligence.specialists.profiles.handover import FieldLink, bind_inputs, handover
+from dsi_intelligence.specialists.profiles.handover import FieldLink, bind_inputs, corroborate_replay, handover
 from dsi_intelligence.specialists.profiles.run import run_specialist
 from dsi_intelligence.specialists.profiles.rust import rust_tools
+from dsi_intelligence.workflows.flow import Replay, Tape
 
 Json = dict[str, Any]
 Say = tuple[str, str]
@@ -42,8 +43,8 @@ def final(known: int, name: str, position: int) -> Json:
     return {"known": known, "kind": "final", "name": name, "position": position}
 
 
-def price(known: int) -> Json:
-    return {"known": known, "kind": "price"}
+def price(known: int, *, updated: int | None = None) -> Json:
+    return {"known": known, "kind": "price", "updated": known if updated is None else updated}
 
 
 def provider(name: str, upstream: str, head: str, *, known: int = 8) -> Json:
@@ -66,8 +67,15 @@ PROVIDERS = [provider("a", "up.one", "b"), provider("b", "up.two", "b")]
 class Run:
     """What each layer said about the records that were known at one moment."""
 
-    def __init__(self, client: Any, records: Sequence[Json], now: int = 0, *, replay_question: str = "What do the records say?") -> None:
+    layers = ("chain", "price", "review", "providers", "liquidity", "risk")
+
+    def __init__(
+        self, client: Any, records: Sequence[Json], now: int = 0, *, replay_question: str = "What do the records say?",
+        recorded: Json | None = None,
+    ) -> None:
         self.now, self.client = at(now), client
+        self.recorded, self.recordings = recorded, {}
+        self.script_dispatches = 0
         self.records = sorted((r for r in records if r["known"] >= now), key=lambda r: (-r["known"], digest(r)))
         self.refused: dict[str, str] = {}
         tape = Evidence(
@@ -81,6 +89,8 @@ class Run:
         books = self._of("depth")
         self.liquidity = self._ask("liquidity-liquidation", "depth-under-stress", "liquidity.depth", book(books[-1]["size"]), [tape], numeraire="SYNTH-USD") if books else None
         self.risk = self._risk()
+        if recorded is not None:
+            assert self.recordings == recorded
 
     def _of(self, kind: str) -> list[Json]:
         return [r for r in self.records if r["kind"] == kind]
@@ -98,7 +108,7 @@ class Run:
         return {"start": start, "checkpoint": None, "max_rewind": 8, "messages": messages, "through": "head", "return_checkpoint": False}
 
     def _price(self) -> Json:
-        return {"rounds": [{"round": 7, "answer": "250000000", "updated_at": (END - r["known"] * 60_000) // 1000} for r in self._of("price")], "max_age_seconds": 3600}
+        return {"rounds": [{"round": 7, "answer": "250000000", "updated_at": (END - r["updated"] * 60_000) // 1000} for r in self._of("price")], "max_age_seconds": 3600}
 
     def _review(self) -> Json:
         return contract(upgraded=bool(self._of("upgrade")), settings=True)
@@ -140,7 +150,11 @@ class Run:
         ]
         evidence = bind_inputs(inputs, fields)
         if "providers" in used:
-            evidence.append(used["providers"])
+            try:
+                evidence.append(corroborate_replay(layers["providers"]["tool_receipts"][0], chain))
+            except DsiError as e:
+                self.refused["providers"] = e.code
+                return None
         return self._ask("risk-explanation", "account-health", "exposure.loan_to_value", inputs, evidence, numeraire="SYNTH-USD")
 
     def _ask(self, specialist: str, family: str, method: str, inputs: Json, used: list[Evidence], *, chain: str | None = None, numeraire: str | None = None,
@@ -150,6 +164,7 @@ class Run:
         provider = scripted(say)
 
         async def infer(*, messages: Any, schema: Any, **_: Any) -> Json:
+            self.script_dispatches += 1
             r = await provider.generate({"messages": messages, "max_output_tokens": 2048, "schema": schema})
             return {"ok": True, "json": json.loads(r["text"]), "run": {}, "tool_proposals": []}
 
@@ -159,17 +174,38 @@ class Run:
             # The finality profile needs a hash-linked result alongside the provider comparison.
             t["tools"].append({**wish, "method": "chain.replay", "inputs": self._replay()})
         tools = rust_tools(self.client, admitted={e.digest: e for e in used}, max_age_seconds=3600, synthetic=True)
-        return asyncio.run(run_specialist(t, tools=tools, infer=infer, ctx={**CTX, "revision_time": "2025-12-01T00:00:00.000Z"}))
+        tape = Tape(lambda: self.now, infer) if self.recorded is None else Replay(self.recorded[method])
+        assert tape.now() == self.now
+        answer = asyncio.run(run_specialist(t, tools=tools, infer=tape.infer, ctx={**CTX, "revision_time": "2025-12-01T00:00:00.000Z"}))
+        self.recordings[method] = tape.record()
+        return answer
 
     def digests(self) -> Json:
-        return {k: digest(getattr(self, k)) for k in ("chain", "price", "review", "providers", "liquidity", "risk")}
+        return {k: digest(getattr(self, k)) for k in self.layers}
+
+    def semantics(self) -> Json:
+        report: Json = {"refused": self.refused}
+        for layer in self.layers:
+            result = getattr(self, layer)
+            if result is None:
+                report[layer] = None
+                continue
+            report[layer] = {
+                "accepted": [(claim["text"], claim["mark"], claim["evidence"], claim.get("calculation")) for claim in result["claims"]],
+                "withheld": result["answer"]["rejected_claims"],
+                "uncertainty": result["uncertainty"],
+                "gaps": result["answer"]["gaps"],
+                "receipts": [(r["request_digest"], r["output_digest"], r["status"], r["reason"]) for r in result["tool_receipts"]],
+            }
+        return report
 
 
 #: The script says the same in every run. Only what the records support may be shown.
 SAY: dict[str, list[Say]] = {
     "chain.replay": [
         ("The last block is b.", "projection.tip.hash: b"), ("The last block is c.", "projection.tip.hash: c"), ("The replay is incomplete.", "status.state: gap"),
-        ("The last block is a.", "projection.tip.hash: a")],
+        ("The last block is a.", "projection.tip.hash: a"),
+        ("The last block reportedly and probably is b.", "projection.tip.hash: b")],
     "oracle.reading": [("The age is 300.", "age: 300"), ("The price is stale, at an age of 7200 seconds.", "age: 7200"), ("The answer is 250000000.", "answer: 250000000")],
     "assurance.claim": [("The state of the review is applies.", "state: applies"), ("The state of the review is invalidated.", "state: invalidated")],
     "exposure.loan_to_value": [("The ratio is 1/10.", "ratio: 1/10"), ("The ratio is 6/25.", "ratio: 6/25")],
@@ -242,7 +278,7 @@ def test_a_balance_inside_a_missing_range_is_withheld(world: Any) -> None:
 
 @needs_programs
 def test_a_price_that_stopped_stops_the_risk_figure_and_not_the_chain(world: Any) -> None:
-    r = Run(world, [OPEN, LIQUIDATED, final(35, "b", 102), price(120)])
+    r = Run(world, [OPEN, LIQUIDATED, final(35, "b", 102), price(5, updated=120)])
     assert shown(r.price) == ["The price is stale, at an age of 7200 seconds."] and "incomplete_figures" in r.price["escalation"]["reasons"]
     assert (r.risk, r.refused, shown(r.chain)) == (None, {"price": "upstream_result_incomplete"}, ["The last block is b."])
 
@@ -255,7 +291,7 @@ def test_an_upgrade_changes_the_review_and_no_balance(world: Any) -> None:
 
 @needs_programs
 def test_two_incidents_on_one_timeline_are_both_named(world: Any) -> None:
-    r = Run(world, [LIQUIDATED, price(120), UPGRADE])
+    r = Run(world, [LIQUIDATED, price(5, updated=120), UPGRADE])
     assert (r.risk, r.refused) == (None, {"chain": "upstream_result_incomplete", "price": "upstream_result_incomplete"})
     assert [reason(x) for x in (r.chain, r.price)] == ["history_incomplete", "price_stale"]
     assert shown(r.review) == ["The state of the review is invalidated."]
@@ -314,28 +350,92 @@ def test_an_eighty_percent_depth_loss_keeps_the_unsold_quantity_in_the_scenario(
     assert shown(incident.risk) == shown(quiet.risk) == ["The ratio is 1/10."]
 
 
+COMMON = [*QUIET, *PROVIDERS, depth(10)]
+AFTER_FORK = [OPEN, LIQUIDATED, INSTEAD, final(35, "a", 101), price(5)]
+CURRENT_PROVIDERS = [provider("a", "up.one", "c"), provider("b", "up.two", "c")]
+DISPUTED = [provider("mirror", "up.one", "b"), provider("b", "up.two", "other", known=7)]
+FROZEN_PRICE = [OPEN, LIQUIDATED, final(35, "b", 102), price(5, updated=120)]
+
+
+@pytest.mark.parametrize(
+    ("records", "layer", "tool_reason", "claim", "withheld", "refused"),
+    [
+        pytest.param(COMMON, "chain", None, "The last block is b.", "The last block reportedly and probably is b.", {}, id="quiet"),
+        pytest.param([*AFTER_FORK, *CURRENT_PROVIDERS, depth(10)], "chain", None,
+                     "The last block is c.", "The last block is b.", {}, id="reorganization"),
+        pytest.param([LIQUIDATED, price(5), *PROVIDERS, depth(10)], "chain", "history_incomplete",
+                     "The replay is incomplete.", "The last block is b.", {"chain": "upstream_result_incomplete"}, id="missing-blocks"),
+        pytest.param([*COMMON, *DISPUTED], "providers", "providers_contradict",
+                     "The comparison is incomplete: the providers contradict each other, with the verdict fork.",
+                     "The verdict of the comparison is agree.", {"providers": "upstream_result_incomplete"}, id="provider-disagreement"),
+        pytest.param([*QUIET, *PROVIDERS, depth(2)], "liquidity", "book_exhausted",
+                     "In this scenario the sale is incomplete: 8 units stay unsold.", "In this scenario 12 units are sold.", {}, id="liquidity-loss"),
+        pytest.param([*FROZEN_PRICE, *PROVIDERS, depth(10)], "price", "price_stale",
+                     "The price is stale, at an age of 7200 seconds.", "The answer is 250000000.",
+                     {"price": "upstream_result_incomplete"}, id="responding-stale-feed"),
+        pytest.param([*COMMON, UPGRADE], "review", None, "The state of the review is invalidated.",
+                     "The state of the review is applies.", {}, id="upgrade-after-review"),
+        pytest.param([LIQUIDATED, price(5, updated=120), *PROVIDERS, *DISPUTED, depth(2), UPGRADE],
+                     "chain", "history_incomplete", "The replay is incomplete.", "The last block is b.",
+                     {name: "upstream_result_incomplete" for name in ("chain", "price", "providers")}, id="combined-incidents"),
+    ],
+)
 @needs_programs
-def test_every_incident_comes_from_the_same_cutoff_records(world: Any) -> None:
-    conflicts = [provider("mirror", "up.one", "b"), provider("b", "up.two", "other", known=7)]
-    replay_without_b = [OPEN, LIQUIDATED, INSTEAD, final(35, "a", 101), price(5)]
-    missing = [LIQUIDATED, price(5)]
-    stale = [OPEN, LIQUIDATED, final(35, "b", 102), price(120)]
-    cases = (
-        ([*replay_without_b, *PROVIDERS, depth(10)], "risk", "evidence_not_final"),
-        ([*missing, *PROVIDERS, depth(10)], "chain", "history_incomplete"),
-        ([*QUIET, *PROVIDERS, *conflicts, depth(10)], "providers", "providers_contradict"),
-        ([*QUIET, *PROVIDERS, depth(2)], "liquidity", "book_exhausted"),
-        ([*stale, *PROVIDERS, depth(10)], "price", "price_stale"),
-        ([*QUIET, *PROVIDERS, depth(10), UPGRADE], "review", None),
-    )
-    for records, changed, expected in cases:
-        first = Run(world, records)
-        assert reason(getattr(first, changed)) == expected
-        if changed == "review":
-            assert shown(first.review) == ["The state of the review is invalidated."]
-        assert reason(first.chain) == (expected if changed == "chain" else None)
-        for layer in ("chain", "price", "providers", "review", "risk", "liquidity"):
-            answer = getattr(first, layer)
-            if answer is not None:
-                assert {claim["mark"] for claim in answer["claims"]} <= {"simulated" if layer == "liquidity" else "calculated"}
-        assert first.digests() == Run(world, list(reversed(records))).digests()
+def test_incident_matrix_matches_fresh_execution_and_recorded_replay(
+    world: Any, records: list[Json], layer: str, tool_reason: str | None, claim: str, withheld: str, refused: Json,
+) -> None:
+    fresh = Run(world, records)
+    repeated = Run(world, list(reversed(records)), recorded=loads(canonical(fresh.recordings)))
+    assert fresh.script_dispatches > 0 and repeated.script_dispatches == 0
+    assert repeated.semantics() == fresh.semantics()
+    assert repeated.digests() == fresh.digests()
+
+    result = getattr(fresh, layer)
+    assert shown(result) == [claim]
+    assert [c["mark"] for c in result["claims"]] == ["simulated" if layer == "liquidity" else "calculated"]
+    assert {row["claim_digest"] for row in result["answer"]["rejected_claims"]} >= {sha256(withheld)}
+    assert reason(result) == tool_reason and fresh.refused == refused
+    if tool_reason is not None:
+        assert "incomplete_figures" in result["uncertainty"]
+    if records == COMMON:
+        assert {k: bool(getattr(fresh, k)["claims"]) for k in Run.layers} == dict.fromkeys(Run.layers, True)
+        assert {"claim_digest": sha256(withheld), "reason": "wording_contradicts_the_mark"} in result["answer"]["rejected_claims"]
+        binding = fresh.risk["claims"][0]["calculation"]
+        receipt = fresh.risk["tool_receipts"][0]
+        assert (binding["field"], binding["value"], binding["receipt_digest"]) == ("ratio", "1/10", digest(receipt))
+        expected_inputs = fresh.risk["task"]["tools"][0]["evidence_digests"]
+        assert {r["digest"] for r in receipt["origin"]["evidence"]} == set(expected_inputs)
+    elif records == [*AFTER_FORK, *CURRENT_PROVIDERS, depth(10)]:
+        assert shown(fresh.risk) == [] and reason(fresh.risk) == "evidence_not_final"
+    elif refused:
+        assert fresh.risk is None
+    if "price" in refused:
+        assert reason(fresh.price) == "price_stale"
+    if "providers" in refused:
+        assert reason(fresh.providers) == "providers_contradict"
+    if tool_reason == "price_stale":
+        request = fresh.price["task"]["tools"][0]
+        assert request["inputs"]["rounds"][0]["updated_at"] == (END - 120 * 60_000) // 1000
+        assert {r["known_at"] for r in fresh.price["tool_receipts"][0]["origin"]["evidence"]} == {at(0)}
+    if UPGRADE in records:
+        assert shown(fresh.review) == ["The state of the review is invalidated."]
+
+
+@needs_programs
+def test_provider_agreement_on_an_orphan_cannot_support_a_finalized_replacement(world: Any) -> None:
+    records = [OPEN, LIQUIDATED, INSTEAD, final(35, "a", 101), final(10, "c", 102), price(5), *PROVIDERS, depth(10)]
+    incident = Run(world, records)
+    assert shown(incident.chain) == ["The last block is c."]
+    assert shown(incident.providers) == ["The verdict of the comparison is agree."]
+    assert incident.risk is None
+    assert incident.refused == {"providers": "provider_agreement_off_replay"}
+    corrected = Run(world, [*records, provider("a", "up.one", "c", known=6), provider("b", "up.two", "c", known=6)])
+    assert shown(corrected.risk) == ["The ratio is 6/25."]
+
+
+
+@needs_programs
+def test_recorded_specialist_reply_cannot_answer_a_changed_question(world: Any) -> None:
+    fresh = Run(world, COMMON)
+    with pytest.raises(DsiError, match="model_request_changed"):
+        Run(world, COMMON, replay_question="Describe a different block.", recorded=loads(canonical(fresh.recordings)))

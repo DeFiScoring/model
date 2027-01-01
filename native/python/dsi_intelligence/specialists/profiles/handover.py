@@ -103,7 +103,12 @@ class FieldLink:
 def _at(value: Any, path: tuple[str | int, ...]) -> Any:
     try:
         for key in path:
-            value = value[key]
+            if isinstance(value, Mapping) and isinstance(key, str):
+                value = value[key]
+            elif isinstance(value, list) and type(key) is int and key >= 0:
+                value = value[key]
+            else:
+                fail("refused", "upstream_field_missing")
         return value
     except (KeyError, IndexError, TypeError):
         fail("refused", "upstream_field_missing")
@@ -129,3 +134,21 @@ def bind_inputs(inputs: Mapping[str, Any], links: Sequence[FieldLink]) -> list[E
         identity = digest({"upstream_receipt": source, "links": sorted(paths[source], key=digest)})
         bound.append(replace(item, id=f"result.{identity[:24]}", digest=identity))
     return bound
+
+
+
+def corroborate_replay(providers: Mapping[str, Any], replay: Mapping[str, Any]) -> Evidence:
+    """Bind provider comparison evidence to the exact block and cutoff of a checked chain replay."""
+    if (providers["method"], replay["method"]) != ("chain.providers", "chain.replay"):
+        fail("refused", "provider_agreement_wrong_methods")
+    item, frontier = handover(providers), handover(replay)
+    agreement = providers["output"].get("agreed_to") or {}
+    if (
+        item.basis != "observed" or frontier.basis != "observed" or item.chain_id is None or item.chain_id != frontier.chain_id
+        or providers["origin"]["as_of"] != replay["origin"]["as_of"]
+        or frontier.position is None or frontier.block_hash is None
+        or (agreement.get("position"), agreement.get("hash")) != (frontier.position, frontier.block_hash)
+    ):
+        fail("refused", "provider_agreement_off_replay")
+    identity = digest({"providers": item.digest, "replay": frontier.digest})
+    return replace(item, id=f"result.{identity[:24]}", digest=identity)
