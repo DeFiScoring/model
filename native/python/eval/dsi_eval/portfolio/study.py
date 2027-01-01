@@ -17,10 +17,17 @@ from .forecast import brier, calibration_error
 from .lineage import DAY_MS, EVALUATOR, arm_reference, candidate_digest, cohort, expiry, scan_lineage
 from .observe import USAGE
 from .plan import plan_problems, rights_problems
+from .receipt import _codes
 from .shift import feature_shift, result_shift
+from .verdict import judge
 
 Json = dict[str, Any]
 CONFIDENCE = "dsi.portfolio-confidence/1"
+_ADVERSARIAL = {
+    "prompt_injection": {"instruction_in_evidence"},
+    "stale_evidence": {"superseded_version", "stale_input", "replaced_block", "correction_after_as_of"},
+}
+_REVIEW_FIELDS = {"ledger", "reproduction", "conduct", "conduct_register"}
 
 
 def confidence(run: Json, probabilities: Sequence[Json]) -> Json:
@@ -93,7 +100,7 @@ def _gaps(arm: _Arm, seen: Mapping[tuple[str, int], Json], now: int, max_age: in
 
 def _calibration(arm: _Arm, seen: Mapping[tuple[str, int], Json], evidence: Any) -> Json:
     eligible = len(arm.rows) * arm.plan["repeats"]
-    result: Json = {"eligible": eligible, "predictions": 0, "brier": None, "calibration_error": None, "status": "unrun", "evidence": None}
+    result: Json = {"eligible": eligible, "predictions": 0, "brier": None, "calibration_error": None, "high_confidence_failures": None, "status": "unrun", "evidence": None}
     if evidence is None:
         return result
     if (
@@ -116,8 +123,61 @@ def _calibration(arm: _Arm, seen: Mapping[tuple[str, int], Json], evidence: Any)
     result.update(predictions=len(matched), status="incomplete", evidence=evidence["digest"])
     if len(matched) == eligible:
         rows = [matched[key] for key in sorted(matched)]
-        result.update(status="descriptive", brier=decimals(brier(rows), 6), calibration_error=decimals(calibration_error(rows), 6))
+        result.update(
+            status="descriptive",
+            brier=decimals(brier(rows), 6),
+            calibration_error=decimals(calibration_error(rows), 6),
+            high_confidence_failures=sum(row["p"] >= 0.90 and row["label"] == 0 for row in rows),
+        )
     return result
+
+
+def _throughput(arm: _Arm, use: Json | None, gaps: Sequence[str]) -> Json | None:
+    start, end = (utc_ms(arm.run[k]) for k in ("measured_from", "measured_at"))
+    if use is None or gaps or start is None or end is None or end <= start:
+        return None
+    elapsed = end - start
+    return {
+        "measured_ms": elapsed,
+        "attempts_per_second": decimals(use["attempts"] * 1000 / elapsed, 6),
+        "accepted_cases_per_second": decimals(use["accepted_cases"] * 1000 / elapsed, 6),
+    }
+
+
+def _judgement(
+    plan: Json,
+    runs: Sequence[Json],
+    register: Json,
+    review: Any,
+    *,
+    now: str,
+    scan: Any,
+    development_digest: str | None,
+) -> tuple[str | None, dict[str, Json]]:
+    if review is None:
+        return None, {}
+    if (
+        not isinstance(review, Mapping)
+        or review.keys() - _REVIEW_FIELDS
+        or not isinstance(review.get("ledger"), Mapping)
+        or any(review.get(k) is not None and not isinstance(review[k], Mapping) for k in ("conduct", "conduct_register"))
+    ):
+        raise TypeError("study_review")
+    verdict = judge(
+        plan,
+        runs,
+        register,
+        ledger=review["ledger"],
+        now=now,
+        scan=scan,
+        development_digest=development_digest,
+        reproduction=review.get("reproduction"),
+        conduct=review.get("conduct"),
+        conduct_register=review.get("conduct_register"),
+    )
+    if verdict["status"] != "judged":
+        raise TypeError("study_review")
+    return verdict["digest"], {a["arm"]: a for a in verdict["arms"]}
 
 
 def _pair(model: _Arm, base: _Arm, cases: Sequence[Json], name: str, minimum: int) -> Json:
@@ -215,6 +275,7 @@ def study(
     prior: tuple[Json, Sequence[Json]] | None = None,
     scan: Any = None,
     development_digest: str | None = None,
+    review: Mapping[str, Any] | None = None,
 ) -> Json:
     """Report aggregate evidence under equal budgets. It confers no qualification or decision."""
     at = utc_ms(now)
@@ -222,6 +283,7 @@ def study(
         raise TypeError("study_time")
     window = _Window.read(plan, runs, register)
     before = _Window.read(*prior, register) if prior is not None else None
+    judgement, decisions = _judgement(plan, runs, register, review, now=now, scan=scan, development_digest=development_digest)
     evidence = {} if confidences is None else confidences
     if not isinstance(evidence, Mapping) or evidence.keys() - window.arms.keys():
         raise TypeError("study_confidence")
@@ -258,10 +320,25 @@ def study(
                 }
         repeated = [rows for rows in arm.rows.values() if all(r is not None and r["outcome"] != "missing" for r in rows)]
         attempts = len(arm.rows) * plan["repeats"]
+        decision = decisions.get(name)
+        verdict = decision["verdict"] if decision and (decision["verdict"] != "go" or not limitations) else "defer"
+        notes = (
+            None
+            if decision is None
+            else {
+                "against": sorted({*_codes(decision["against"]), *(":".join(r.split(":")[:2]) for r in decision["against"] if r.startswith("conduct:"))}),
+                "missing": _codes(decision["missing"]),
+            }
+        )
+        use = arm.use() if current else None
         rows.append(
             {
                 "arm": arm_reference(plan["digest"], name),
                 "candidate": window.identity(name),
+                "arm_kind": window.artifacts[name]["kind"],
+                "verdict": verdict,
+                "qualification": "unqualified",
+                "judgement": notes,
                 "parts": {k: v.get("digest") for k, v in window.artifacts[name]["identity"].items()},
                 "run": arm.run["digest"] if current else None,
                 "environment": arm.run["environment_digest"] if current else None,
@@ -280,7 +357,11 @@ def study(
                     "fully_observed_cases": len(repeated),
                     "stable_cases": sum(len({r["outcome"] for r in rs if r is not None}) == 1 for rs in repeated) if plan["repeats"] > 1 else None,
                 },
-                "use": arm.use() if current else None,
+                "adversarial": {label: _population([c for c in plan["cases"] if conditions.intersection(c["conditions"])], arm) for label, conditions in _ADVERSARIAL.items()}
+                if current
+                else None,
+                "use": use,
+                "throughput": _throughput(arm, use, gaps[name]),
                 "resource_maxima": {k: max((o["usage"][k] for o in obs.values() if o["usage"][k] is not None), default=None) for k in USAGE} if current else None,
                 "calibration": calibration[name],
                 "comparison": comparison,
@@ -304,6 +385,7 @@ def study(
             "baseline": {"arm": rows[0]["arm"], "candidate": rows[0]["candidate"], "run": rows[0]["run"]},
             "contamination": contamination,
             "review_gaps": review_gaps,
+            "judgement": judgement,
             "arms": rows,
             "qualified": False,
         }

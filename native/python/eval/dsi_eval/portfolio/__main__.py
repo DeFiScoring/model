@@ -65,6 +65,7 @@ def _parser() -> argparse.ArgumentParser:
     compared.add_argument("--confidence", type=Path, help="JSON object of evaluator confidence records keyed by arm")
     compared.add_argument("--scan", type=Path)
     compared.add_argument("--development-digest")
+    compared.add_argument("--review-evidence", type=Path, help="evaluator-kept ledger, reproduction and conduct evidence")
     compared.add_argument("--prior-plan", type=Path)
     compared.add_argument("--prior-run", action="append", default=[], type=Path)
     compared.add_argument("runs", nargs="*", type=Path)
@@ -127,6 +128,7 @@ def _run(args: argparse.Namespace) -> tuple[Json, str]:
             confidences=loads(args.confidence.read_bytes()) if args.confidence else None,
             scan=loads(args.scan.read_bytes()) if args.scan else None,
             development_digest=args.development_digest,
+            review=loads(args.review_evidence.read_bytes()) if args.review_evidence else None,
         )
         return report, "ok"
     extra = loads(args.extra.read_bytes()) if args.extra else {}

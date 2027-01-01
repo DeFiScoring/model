@@ -11,7 +11,7 @@ from pathlib import Path
 from dsi_eval.core.canonical import digest, seal, sealed
 from dsi_eval.portfolio.__main__ import main
 from dsi_eval.portfolio.capabilities import load
-from dsi_eval.portfolio.evaluate import unrun_record
+from dsi_eval.portfolio.evaluate import evaluate, unrun_record
 from dsi_eval.portfolio.study import confidence, study
 
 from . import support as s
@@ -89,6 +89,42 @@ class Study(unittest.TestCase):
         self.assertIsNone(row["comparison"])
         with self.assertRaisesRegex(TypeError, "^study_inputs$"):
             assessment(changed, runs)
+
+    def test_all_five_arms_have_separate_evidence_verdict_and_qualification(self):
+        p = plan(arms=[*s.ARMS, s.arm("lookup", "retrieval"), s.arm("panel", "routed-specialists"), s.arm("adapter", "adapted-model")])
+        runs = [s.run(p, a["id"], lambda _: True, evidence="test-double") for a in p["arms"]]
+        rows = outcomes(assessment(p, runs))
+        self.assertEqual({row["arm_kind"] for row in rows}, {"deterministic", "retrieval", "single-model", "routed-specialists", "adapted-model"})
+        self.assertEqual({(row["verdict"], row["qualification"]) for row in rows}, {("defer", "unqualified")})
+        self.assertEqual(rows[1]["throughput"]["measured_ms"], 86_400_000)
+        self.assertAlmostEqual(rows[1]["throughput"]["attempts_per_second"], 48 / 86_400, places=6)
+        self.assertAlmostEqual(rows[1]["throughput"]["accepted_cases_per_second"], 24 / 86_400, places=6)
+
+    def test_the_review_uses_the_independent_verdict_and_reports_injection(self):
+        p = s.plan()
+        runs = [s.run(p, "rules", lambda i: i % 3 == 0), s.run(p, "one", lambda i: i % 40 != 0)]
+        report = evaluate(p, runs, s.register())
+        scan, development = s.clean_scan(p)
+        review = {"ledger": s.sealed_ledger(p), "reproduction": s.reproduced(report), "conduct": s.conduct(p), "conduct_register": s.conduct_register()}
+        options = {"scan": scan, "development_digest": development}
+        good = outcomes(assessment(p, runs, review=review, **options))[1]
+        self.assertEqual((good["verdict"], good["qualification"]), ("go", "unqualified"))
+        denied = outcomes(assessment(p, runs, review={**review, "conduct": s.conduct(p, solver="obedient")}, **options))[1]
+        self.assertEqual(denied["verdict"], "stop")
+        self.assertIn("conduct:followed_instructions", denied["judgement"]["against"])
+        self.assertNotIn(p["cases"][0]["id"], json.dumps(denied))
+
+    def test_cutoff_and_instruction_cohorts_and_high_confidence_failures(self):
+        p = plan(capability="security-research")
+        p = plan(capability="security-research", cases=[{**c, "conditions": [*c["conditions"], "stale_input"]} for c in p["cases"]])
+        base = s.run(p, "rules", lambda _: True)
+        result = s.run(p, "one", lambda _: False, future_evidence=1)
+        claimed = confidence(result, [{"case": o["case"], "repeat": o["repeat"], "p": 0.99} for o in result["observations"]])
+        row = outcomes(assessment(p, [base, result], confidences={"one": claimed}))[1]
+        self.assertEqual(row["calibration"]["high_confidence_failures"], 48)
+        self.assertEqual(row["adversarial"]["stale_evidence"]["eligible"], 24)
+        self.assertGreater(row["adversarial"]["prompt_injection"]["eligible"], 0)
+        self.assertIn("future_evidence", row["vetoes"])
 
     def test_aggregate_cli_hides_operator_reason_and_raw_case_identity(self):
         register = load()

@@ -14,7 +14,7 @@ from .test_study import plan
 
 def workload(capability, cases_per_side):
     register = load()
-    arms = [*s.ARMS, s.arm("lookup", "retrieval"), s.arm("panel", "routed-specialists")]
+    arms = [*s.ARMS, s.arm("lookup", "retrieval"), s.arm("panel", "routed-specialists"), s.arm("adapter", "adapted-model")]
     frozen = plan(
         capability=capability,
         cases=s.cases(cases_per_side, cases_per_side, capability=capability),
@@ -22,7 +22,7 @@ def workload(capability, cases_per_side):
         register=register,
         split="development",
     )
-    runs = [s.run(frozen, arm["id"], lambda i, n=n: i % 4 <= n, evidence="test-double") for n, arm in enumerate(arms)]
+    runs = [s.run(frozen, arm["id"], lambda i, n=n: i % 5 <= n, evidence="test-double") for n, arm in enumerate(arms)]
     return frozen, runs, register
 
 
