@@ -45,17 +45,17 @@ Each purpose needs its own rights. A right for one purpose is never read as a ri
 Passages stay on one side when they share a source or an ancestor, a source object digest, a text, a family, a claim or a group, when one depends on or replaces the other, or when they are near duplicates. Distinct extractions from the same object stay together even if their source IDs, revisions and text differ. A near duplicate shares at least 60% of the five-word runs of the shorter text, and numbers count as equal. The limit was set on invented text.
 
 - `group`: a digest of the salt and the group decides the split. A group keeps its split in every later version.
-- `time`: a group goes to the period of its latest member. Rows can only be split this way. An old and a corrected value may fall into two periods.
+- `time`: a group goes to the period of its latest member. Rows can only be split this way. Mirrored readings with the same entity, scope, event time and value digest stay together across sources. A correction with changed values may fall into a later period.
 - A new item that connects two sides removes both groups (`split_conflict`).
 - `separate_from` removes everything that another dataset holds, with near duplicates.
-- An evaluation exclusion also removes exact copies of a marked passage or source object and their descendants. The evaluator supplies exclusions without sharing its evaluation content.
+- An evaluation exclusion follows both descendant links and exact copies until no further passages or source objects are affected. The evaluator supplies exclusions without sharing its evaluation content.
 - A split cannot be named holdout, blind or sealed. The evaluator owns that set.
 
 ## Use
 
-`recheck_dataset()` compares a manifest with the stores of today. One bad item makes the dataset unusable. `approve_use()` needs a decision of another person for exactly this manifest, purpose and audience. `take_snapshot()` does both itself and then writes the content, with the same bytes every time. `check_snapshot()` refuses a snapshot from a simulated approval, unless a test asks for one.
+`recheck_dataset()` compares a manifest with the stores of today. One bad item makes the dataset unusable. For partitioned datasets it checks passage bytes, reconstructs the related groups and verifies temporal split assignments. `approve_use()` needs a decision of another person for exactly this manifest, purpose and audience. `take_snapshot()` does both itself and then writes the content, with the same bytes every time. `check_snapshot()` refuses a snapshot from a simulated approval, unless a test asks for one.
 
-A previously generated split that puts copies of one source object on two sides fails validation. Rebuild under the current exclusion policy and have the new manifest reviewed before using it.
+Previously generated splits with mirrored readings, source-object copies or near-duplicate passages on different sides fail validation. Rebuild under the current exclusion policy and have the new manifest reviewed before using it.
 
 After a withdrawal, `dataset_impact()` lists what ends. An index, a feature table, an adapter and a reranker are purged. An evaluation result, a threshold and a report become stale. It only names them: the owner of each store removes them.
 

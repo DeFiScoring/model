@@ -253,6 +253,17 @@ def test_rows_keep_old_and_corrected_values_apart() -> None:
     assert len(by) == 3 and "1.5" not in json.dumps(r["manifest"]) + json.dumps(r["report"])
 
 
+def test_mirrored_readings_stay_together_across_temporal_cohorts() -> None:
+    first = row("1.5", "2026-01-06T00:00:00Z")
+    mirror = row("1.5", "2026-03-05T00:00:00Z", source="mirror")
+    later_point = row("1.5", "2026-01-07T00:00:00Z", event="2026-01-06T00:00:00Z")
+    ms = from_observations([first, mirror, later_point], grants=[grant("feed"), grant("mirror")], role="oracle")
+    by_id = {x["id"]: x for x in build(ms, split=CUTS)["manifest"]["items"]}
+    assert by_id[first["id"]]["group"] == by_id[mirror["id"]]["group"]
+    assert by_id[first["id"]]["split"] == by_id[mirror["id"]]["split"] == "dev"
+    assert by_id[later_point["id"]]["split"] == "train"
+
+
 def test_rows_are_not_split_at_random_and_a_source_without_a_grant_is_left_out() -> None:
     ms = from_observations([row("1", "2026-01-06T00:00:00Z")], grants=[], role="oracle")
     assert code(lambda: build(ms, purpose="research", split=SHARES)) == "split_needs_time"

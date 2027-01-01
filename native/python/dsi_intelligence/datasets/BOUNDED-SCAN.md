@@ -6,8 +6,7 @@ qualifying pair. Compact postings and one visitation marker per set avoid materi
 Verbatim copies reuse normalization and tokenization within the scan. Every copy still counts against the row and input-character budgets.
 
 The default scan admits up to 20,000 rows, 65,536 characters per text, 8 million input characters, and 500,000 indexed runs with up to 8 million
-run characters. The work ceiling is 4 million posting visits and candidate comparison runs combined. Up to 50,000 matches are ordered in
-2,048-entry in-memory chunks. Python callers can supply `ScanLimits` and collect aggregate `ScanStats`. CLI builds use the defaults.
+run characters. The work ceiling is 4 million posting visits and candidate comparison runs combined. Up to 50,000 matches are sorted using canonical ID ranks computed once per input row. Python callers can supply `ScanLimits` and collect aggregate `ScanStats`. CLI builds use the defaults.
 
 `near_scan_incomplete` means the scan stopped on a limit or cancellation before returning any result. A dense corpus may require more
 output than the configured limit. A signed release is rechecked before a build stores its manifest. There are no disk checkpoints to trust,

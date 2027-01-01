@@ -62,17 +62,28 @@ def _name(value: object, what: str) -> str:
 # What may be used
 
 
-def descendants(materials: Sequence[Record], roots: Collection[str]) -> set[str]:
-    """IDs of the materials below these roots: records, sources, original IDs, and what depends on any of them."""
+def descendants(materials: Sequence[Record], roots: Collection[str], *, copies: bool = False) -> set[str]:
+    """Follow source and dependency links, and exact passage copies when applying evaluation exclusions."""
     if not roots:
         return set()
     below: dict[str, list[str]] = defaultdict(list)
+    by_copy: dict[tuple[str, str], list[str]] = defaultdict(list)
+    copy_keys: dict[str, tuple[tuple[str, str], ...]] = {}
     for m in materials:
-        for parent in {m["id"], m["source_id"], *m["lineage"], *m["original_ids"], *m["depends_on"]}:
-            below[parent].append(m["id"])
+        i = m["id"]
+        for parent in {i, m["source_id"], *m["lineage"], *m["original_ids"], *m["depends_on"]}:
+            below[parent].append(i)
+        if copies and m["kind"] == "passage":
+            copy_keys[i] = tuple((k, m[k]) for k in ("digest", "source_digest"))
+            for key in copy_keys[i]:
+                by_copy[key].append(i)
     pending, seen = deque(roots), set()
     while pending:
-        for i in below.pop(pending.popleft(), ()):
+        parent = pending.popleft()
+        linked = below.pop(parent, [])
+        for key in copy_keys.get(parent, ()):
+            linked.extend(by_copy.pop(key, ()))
+        for i in linked:
             if i not in seen:
                 seen.add(i)
                 pending.append(i)
@@ -123,7 +134,10 @@ def corrections_of(facts: Iterable[Any]) -> list[tuple[str, str]]:
 # What belongs together
 
 
-def _passage_marks(m: Mapping[str, Any]) -> set[tuple[str, str]]:
+def _partition_marks(m: Mapping[str, Any]) -> set[tuple[str, str]]:
+    if m["kind"] == "observation":
+        # Mirrored readings share a cohort. A later correction with a different value remains a dated fact.
+        return {("reading", digest([m[k] for k in ("entity", "scope", "event_at", "digest")]))}
     if m["kind"] != "passage":
         return set()
     return {
@@ -134,12 +148,7 @@ def _passage_marks(m: Mapping[str, Any]) -> set[tuple[str, str]]:
 
 def excluded_materials(materials: Sequence[Record], exclusion: Any) -> set[str]:
     """Apply exclusions to copies of a marked object or passage as well as its descendants."""
-    marked = [m for m in materials if material_excluded(exclusion, m)]
-    copy_keys = ("digest", "source_digest")
-    marks = {(k, m[k]) for m in marked if m["kind"] == "passage" for k in copy_keys}
-    roots = {m["id"] for m in marked}
-    roots.update(m["id"] for m in materials if m["kind"] == "passage" and any((k, m[k]) in marks for k in copy_keys))
-    return descendants(materials, roots)
+    return descendants(materials, {m["id"] for m in materials if material_excluded(exclusion, m)}, copies=True)
 
 
 def _groups(items: Sequence[Record], near: Iterable[tuple[str, str, int]], by_time: bool) -> dict[str, list[str]]:
@@ -160,7 +169,7 @@ def _groups(items: Sequence[Record], near: Iterable[tuple[str, str, int]], by_ti
     first: dict[tuple[str, str], str] = {}
     present = {m["id"] for m in items}
     for m in items:
-        keys = _passage_marks(m)
+        keys = _partition_marks(m)
         if m["group"]:
             keys.add(("group", m["group"]))
         for key in keys:
@@ -264,6 +273,28 @@ def _assign(
     return placed, dropped
 
 
+def partition_changes(manifest: Record, materials: Sequence[Record]) -> set[str]:
+    """Revalidate partition boundaries using live material and the manifest's frozen cut dates."""
+    split = manifest["split"]
+    if split["method"] == "none":
+        return set()
+    by_time = split["method"] == "time"
+    near = near_duplicates({m["id"]: m["text"] for m in materials if m["kind"] == "passage"}, limit=manifest["near_limit"])
+    groups = _groups(materials, near, by_time)
+    placed = {item["id"]: item["split"] for item in manifest["items"]}
+    times = {m["id"]: _known_at(m) for m in materials} if by_time else {}
+    changed: set[str] = set()
+    for ids in groups.values():
+        actual = {placed[i] for i in ids}
+        if len(actual) > 1:
+            changed.update(ids)
+        elif by_time:
+            known = [times[i] for i in ids]
+            if any(t is None for t in known) or next(iter(actual)) != _by_time(split, [t for t in known if t is not None]):
+                changed.update(ids)
+    return changed
+
+
 # Other datasets
 
 
@@ -272,7 +303,7 @@ def marks_of(items: Iterable[Mapping[str, Any]]) -> set[tuple[str, str]]:
     out: set[tuple[str, str]] = set()
     for x in items:
         out.add(("id", x["id"]))
-        out |= _passage_marks(x)
+        out |= _partition_marks(x)
     return out
 
 
@@ -456,7 +487,7 @@ def check_dataset(m: Any) -> Record:
         refuse("dataset_manifest_malformed", "split name")
     if names:
         marked_sides: dict[tuple[str, str], str] = {}
-        if any(marked_sides.setdefault(mark, x["split"]) != x["split"] for x in items for mark in _passage_marks(x)):
+        if any(marked_sides.setdefault(mark, x["split"]) != x["split"] for x in items for mark in _partition_marks(x)):
             refuse("group_on_two_sides")
     if m["counts"] != _counts(items, {}) | {"left_out": m["counts"].get("left_out")}:
         refuse("dataset_manifest_malformed", "counts")

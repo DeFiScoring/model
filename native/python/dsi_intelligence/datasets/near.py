@@ -13,7 +13,6 @@ from array import array
 from bisect import bisect_right
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
-from heapq import merge
 from itertools import pairwise
 
 from ..core.canonical import u16
@@ -39,7 +38,6 @@ def runs_of(text: str) -> frozenset[str]:
     return frozenset(" ".join(ws[i : i + RUN]) for i in range(len(ws) - RUN + 1))
 
 
-_CHUNK = 2048
 Match = tuple[str, str, int]
 
 
@@ -67,17 +65,13 @@ class ScanStats:
     matches: int = 0
 
 
-def _match_key(match: Match) -> tuple[bytes, bytes]:
-    return u16(match[0]), u16(match[1])
-
-
-def _candidates(texts: Mapping[str, str], limit: int, cap: ScanLimits, stats: ScanStats, check: Callable[[], None]) -> Iterator[Match]:
-    if len(texts) > cap.max_rows:
-        refuse("near_scan_incomplete", "rows")
+def _candidates(
+    texts: Mapping[str, str], order: Mapping[str, int], limit: int, cap: ScanLimits, stats: ScanStats, check: Callable[[], None],
+) -> Iterator[Match]:
     of: dict[frozenset[str], list[str]] = {}
     by_text: dict[str, list[str] | None] = {}
     chars = 0
-    for key in sorted(texts, key=u16):
+    for key in order:
         check()
         text = texts[key]
         chars += len(text)
@@ -104,7 +98,8 @@ def _candidates(texts: Mapping[str, str], limit: int, cap: ScanLimits, stats: Sc
         for a, b in pairwise(ids):
             yield a, b, 100
 
-    sets = sorted(of, key=lambda runs: (len(runs), u16(of[runs][0])))
+    # Insertion order already breaks ties by the canonical first ID of each run set.
+    sets = sorted(of, key=len)
     holders: dict[str, array[int]] = {}
     for n, runs in enumerate(sets):
         check()
@@ -136,7 +131,9 @@ def _candidates(texts: Mapping[str, str], limit: int, cap: ScanLimits, stats: Sc
                     refuse("near_scan_incomplete", "work")
                 stats.comparisons += 1
                 if (shared := len(small & sets[m])) >= need:
-                    a, b = sorted((of[small][0], of[sets[m]][0]), key=u16)
+                    a, b = of[small][0], of[sets[m]][0]
+                    if order[a] > order[b]:
+                        a, b = b, a
                     yield a, b, 100 * shared // len(small)
 
 
@@ -157,19 +154,17 @@ def near_duplicates(
     else:
         stats.indexed_runs = stats.indexed_chars = 0
         stats.posting_visits = stats.comparisons = stats.compared_runs = stats.matches = 0
-    chunks: list[list[Match]] = []
-    chunk: list[Match] = []
-    for match in _candidates(texts, limit, limits, stats, check):
+    if len(texts) > limits.max_rows:
+        refuse("near_scan_incomplete", "rows")
+    check()
+    order = {key: n for n, key in enumerate(sorted(texts, key=u16))}
+    matches: list[Match] = []
+    for match in _candidates(texts, order, limit, limits, stats, check):
         check()
         if stats.matches >= limits.max_matches:
             refuse("near_scan_incomplete", "matches")
         stats.matches += 1
-        chunk.append(match)
-        if len(chunk) == _CHUNK:
-            chunk.sort(key=_match_key)
-            chunks.append(chunk)
-            chunk = []
-    chunk.sort(key=_match_key)
-    out = list(merge(*chunks, chunk, key=_match_key))
+        matches.append(match)
+    matches.sort(key=lambda match: (order[match[0]], order[match[1]]))
     check()
-    return out
+    return matches

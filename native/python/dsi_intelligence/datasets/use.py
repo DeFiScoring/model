@@ -9,13 +9,13 @@ from collections.abc import Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any
 
-from ..core.canonical import digest, u16
+from ..core.canonical import digest, sha256, u16
 from ..core.contracts import decision_allows
 from ..core.errors import refuse
 from ..core.jsre import js
 from ..core.kit import Authenticate, decision_from, has_exactly, is_digest, same_identity
 from ..core.times import utc_ms
-from .build import Record, check_dataset, descendants, excluded_materials, marks_of, right_problem
+from .build import Record, check_dataset, descendants, excluded_materials, marks_of, partition_changes, right_problem
 
 DERIVED_SCHEMA = "dsi.derived-artifact.v1"
 #: What happens to a thing that was made from a dataset when one of its items is withdrawn. A model or an index cannot forget one
@@ -62,6 +62,11 @@ def recheck_dataset(manifest: Any, materials: Iterable[Record], *, at: str, excl
             why = "evaluation_material"
         elif x["id"] in gone:
             why = "withdrawn"
+        elif (
+            m["split"]["method"] != "none" and x["kind"] == "passage"
+            and (not isinstance(x["text"], str) or sha256(x["text"]) != x["digest"])
+        ):
+            why = "changed"
         elif any(digest(x[k]) != digest(item[k]) for k in _RELIED_ON):
             why = "changed"
         elif x["valid_from"] is not None and ((valid := utc_ms(x["valid_from"])) is None or valid > cutoff):
@@ -74,8 +79,12 @@ def recheck_dataset(manifest: Any, materials: Iterable[Record], *, at: str, excl
             why = right_problem(x["grant"], x["lineage"], purpose=m["purpose"], grant_purpose=m["grant_purpose"], audience=m["audience"], at=now)
         if why:
             problems.append({"id": item["id"], "reason": why})
-    if not problems and m["exclusion"] != getattr(exclusion, "digest", None):
-        problems.append({"id": None, "reason": "exclusion_changed"})
+    if not problems:
+        if m["exclusion"] != getattr(exclusion, "digest", None):
+            problems.append({"id": None, "reason": "exclusion_changed"})
+        else:
+            changed = partition_changes(m, [have[item["id"]] for item in m["items"]])
+            problems.extend({"id": item["id"], "reason": "split_changed"} for item in m["items"] if item["id"] in changed)
     return {"schema": "dsi.dataset-recheck.v1", "manifest_digest": m["digest"], "at": at, "usable": not problems and bool(m["items"]), "problems": problems}
 
 

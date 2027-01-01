@@ -6,7 +6,7 @@ from functools import partial
 from typing import Any
 
 import pytest
-from datasets.dataset_support import AT, SHARES, build, facts, grant, passage, row, scope
+from datasets.dataset_support import AT, CUTS, SHARES, build, facts, grant, passage, row, scope
 from knowledge.knowledge_support import NONE, code, decision_for, key
 
 from dsi_intelligence.core.canonical import digest, loads
@@ -19,6 +19,45 @@ from dsi_intelligence.datasets.use import DERIVED_SCHEMA, ON_WITHDRAWAL, approve
 from dsi_intelligence.knowledge.release.exclusion import exclusion_list
 
 LATE = {"decided_at": "2026-05-20T00:00:00Z", "expires_at": "2026-07-01T00:00:00Z"}
+
+
+def test_exclusion_is_closed_over_descendants_and_renamed_copies() -> None:
+    root = passage("root")
+    derived = passage("derived", depends_on=[root["id"]])
+    alias = passage("alias", derived["text"])
+    unrelated = passage("separate")
+    materials = [root, derived, alias, unrelated]
+    synthetic = exclusion_list(version="fixture", ids=[root["id"]])
+    manifest = build(materials)["manifest"]
+    checked = recheck_dataset(manifest, materials, at=AT, exclusion=synthetic, withdrawn=[])
+    assert {x["id"] for x in checked["problems"]} == {root["id"], derived["id"], alias["id"]}
+    assert [x["id"] for x in build(materials, exclusion=synthetic)["manifest"]["items"]] == [unrelated["id"]]
+
+
+def test_resealed_split_cannot_move_a_late_observation_into_training() -> None:
+    material = from_observations([row("1.5", "2026-04-04T00:00:00Z")], grants=[grant("feed")], role="oracle")
+    manifest = build(material, split=CUTS)["manifest"]
+    [item] = manifest["items"]
+    assert item["split"] == "dev"
+    item["split"] = "train"
+    manifest["counts"]["splits"] = {"train": 1}
+    manifest["digest"] = digest({k: v for k, v in manifest.items() if k != "digest"})
+    result = recheck_dataset(manifest, material, at=AT, exclusion=NONE, withdrawn=[])
+    assert result["problems"] == [{"id": item["id"], "reason": "split_changed"}]
+
+
+def test_resealed_group_labels_cannot_split_a_near_duplicate() -> None:
+    base = "deposits cover liabilities when the lending pool remains active"
+    materials = [passage("recipe", base), passage("variant", f"{base} and reserve funds remain available")]
+    manifest = build(materials, split=SHARES)["manifest"]
+    first, second = manifest["items"]
+    assert first["group"] == second["group"]
+    second["group"] = "grp_" + "f" * 24
+    second["split"] = next(s for s in SHARES["shares"] if s != first["split"])
+    manifest["counts"].update(groups=2, splits={first["split"]: 1, second["split"]: 1})
+    manifest["digest"] = digest({k: v for k, v in manifest.items() if k != "digest"})
+    result = recheck_dataset(manifest, materials, at=AT, exclusion=NONE, withdrawn=[])
+    assert result["problems"] == [{"id": item["id"], "reason": "split_changed"} for item in (first, second)]
 
 
 # Facts and rows
