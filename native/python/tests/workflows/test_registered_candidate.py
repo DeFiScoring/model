@@ -14,6 +14,7 @@ from inference.trials.trial_support import Bench
 from model_registry.registry_support import AUTHORS, context_for, file_of
 from workflows.test_domain import GAVE, Client, Domain
 
+from dsi_intelligence.approvals.adapters import request_of
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.times import iso
@@ -71,6 +72,9 @@ def ready(repo, tmp_path, monkeypatch):
     })
     bench.admit()
     statement = sign_qualification(bench, decision_time=workflow.ch.time - 60_000, expires_at=workflow.ch.time + 60_000)
+
+    rejected, reasons = shelf.open(bench.world, verify=False).qualification(shelf.model(), TASK, iso(workflow.ch.time))
+    assert rejected is None and "synthetic" in reasons
 
     # Exercise signed standing, task and scope against the local policy fixture. Real registry eligibility still rejects all synthetic candidates.
     qualification = Registry.qualification
@@ -179,8 +183,13 @@ def test_registered_workflow_refuses_substitution_before_inference(ready, fault,
     else:
         bench.shelf.qualifications.clear()
         if fault == "unrelated":
+            statement = {**qualification, "task_kind": "triage"}
+            context = context_for("qualification")
             with pytest.raises(DsiError, match="unsupported_qualification_scope"):
-                sign_qualification(bench, decision_time=workflow.ch.time - 120_000, expires_at=workflow.ch.time + 60_000, task="protocol_intelligence")
+                ModelDecisions(bench.world.service).request_for("qualification", statement, context, AUTHORS)
+            # A stale catalogue entry for another task must not be borrowed by the workflow.
+            request = request_of("model_qualify", "models", context, statement, AUTHORS)
+            bench.shelf.qualifications.append({"statement": statement, "request": request})
         else:
             sign_qualification(bench, decision_time=workflow.ch.time - 120_000, expires_at=workflow.ch.time - 60_000)
     result = run(**override)
