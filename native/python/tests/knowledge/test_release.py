@@ -196,6 +196,23 @@ def test_recheck_refuses_changed_parent_rights_even_with_the_same_passage_text(t
     assert reopened.recheck(before, ids) == {"same_state": False, "live": [ids[-1]]}
 
 
+def test_signed_descendants_inherit_the_restrictive_parent_classification(tmp_path: Path) -> None:
+    ch = Channel(tmp_path)
+    rows = [
+        {**THREE[0], "access_class": "restricted"},
+        {**THREE[1], "access_class": "public"},
+        {**THREE[2], "access_class": "public"},
+        {"path": "grandchild.md", "data": "Derived summary.", "access_class": "public"},
+    ]
+    records = admit_all(ch.intake, rows)
+    parent, child, unrelated, summary = [next(r for r in records if r["data"]["text"] == row["data"]) for row in rows]
+    child["depends_on"] = [parent["record_id"]]
+    summary["depends_on"] = [child["record_id"]]
+    view = ch.start(records).view(**USE)
+    classes = {p["id"]: p["access_class"] for p in view["passages"]}
+    assert classes == {parent["record_id"]: "restricted", child["record_id"]: "restricted", summary["record_id"]: "restricted", unrelated["record_id"]: "public"}
+
+
 def test_older_equivocating_and_expired_releases_and_notices_are_refused(tmp_path: Path) -> None:
     ch = Channel(tmp_path)
     store, records = ch.ready(THREE)

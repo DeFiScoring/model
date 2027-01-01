@@ -18,6 +18,7 @@ import re
 import secrets
 import shutil
 import time
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -84,6 +85,25 @@ def _holds(check: Callable[[], Any]) -> bool:
         return True
     except Exception:
         return False
+
+
+def _inherit_access(passages: list[dict[str, Any]]) -> None:
+    children: dict[str, list[str]] = defaultdict(list)
+    by_id = {p["id"]: p for p in passages}
+    for p in passages:
+        for parent in p["depends_on"]:
+            children[parent].append(p["id"])
+    # Visit the strongest class first. Each passage and its outgoing edges are visited at most once.
+    assigned: set[str] = set()
+    for access in ("restricted", "programme-internal"):
+        pending = [i for i, p in by_id.items() if p["access_class"] == access]
+        while pending:
+            item = pending.pop()
+            if item in assigned:
+                continue
+            assigned.add(item)
+            by_id[item]["access_class"] = access
+            pending.extend(children[item])
 
 
 class ReleaseStore:
@@ -343,6 +363,7 @@ class ReleaseStore:
             # Lets a reader say that a claim is disputed or was replaced, without the text. Evaluation material leaves no trace.
             if reason != "evaluation_material":
                 hidden.append({"id": p["id"], "reason": reason, **{k: p[k] for k in ("valid_from", "supersedes", "claim", "stance") if k in p}})
+        _inherit_access(passages)
         return {
             "release": {"channel": self._channel, **active, "expires_at": manifest["expires_at"]},
             "notice": {"sequence": m["notice"]["sequence"], "sha256": m["notice"]["sha256"]},
