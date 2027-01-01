@@ -24,7 +24,7 @@ pub mod shadow;
 /// The version of the policy and its rules.
 pub const POLICY: &str = "dsi.availability-policy/1";
 const RHYTHMS: &str = "dsi.availability-rhythms/1";
-const STATE: &str = "dsi.availability-state/2";
+const STATE: &str = "dsi.availability-state/3";
 const TICK: &str = "dsi.availability/1";
 /// Sources of one kind on one tape, waiting records and open reports of one source.
 const MOST: (usize, usize, usize) = (4_096, 20_000, 32);
@@ -368,10 +368,7 @@ struct Clocks {
     idle: bool,
     /// The upstream that it named last, when that is not the learned one.
     claims: Option<String>,
-    last: Option<shadow::Evidence>,
-    progress: Option<shadow::Evidence>,
-    latest_blanks: i64,
-    latest_idle: bool,
+    shadow: shadow::SourceHistory,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Removal {
@@ -385,6 +382,9 @@ struct Removal {
     blocks: Vec<String>,
     replacement: String,
     ancestor: Option<i64>,
+    /// Replacement height and block timestamp. Older snapshots did not retain these coordinates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    replacement_coordinates: Option<(i64, i64)>,
     evidence: shadow::Evidence,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -495,6 +495,7 @@ impl Monitor {
             || state.removals.len() > MOST.0
             || !same_sources(&state.feeds, &fresh.state.feeds)
             || !same_sources(&state.nodes, &fresh.state.nodes)
+            || state.feeds.values().chain(state.nodes.values()).flat_map(BTreeMap::values).any(|c| !c.shadow.bounded())
         {
             return Err(damaged());
         }
@@ -587,6 +588,9 @@ impl Monitor {
             }
             let upstream = self.rhythms.nodes.get(&c.network).and_then(|x| x.get(&c.source)).and_then(|n| n.upstream.clone());
             let claims = c.upstream.clone().filter(|u| upstream.as_ref() != Some(u));
+            if let Some(clocks) = self.state.nodes.get_mut(&c.network).and_then(|nodes| nodes.get_mut(&c.source)) {
+                clocks.shadow.remember_alias(claims.as_deref());
+            }
             let (known, linked) = (r.known(), c.basis == Basis::Linked);
             self.state.removals.push(Removal {
                 network: c.network.clone(),
@@ -598,6 +602,7 @@ impl Monitor {
                 blocks: c.orphaned.clone(),
                 replacement: c.block.hash.clone(),
                 ancestor: c.ancestor,
+                replacement_coordinates: Some((c.block.number, c.block.time.ms)),
                 evidence: shadow::Evidence::of(r),
             });
             return;
@@ -611,24 +616,9 @@ impl Monitor {
         let claims = r.upstream().map(str::to_owned).filter(|u| learned.as_ref() != Some(u));
         let Some(clocks) = self.clocks(r, &key, &name) else { return };
         clocks.observed = clocks.observed.max(tick);
+        clocks.shadow.remember_alias(claims.as_deref());
+        clocks.shadow.observe(r, &skew);
         clocks.claims = claims;
-        let candidate = shadow::Evidence::of(r);
-        let previous = clocks.last.as_ref();
-        let newer = previous.is_none_or(|p| candidate.collected_at.ms > p.collected_at.ms);
-        let corrected = r
-            .reading()
-            .is_some_and(|o| previous.is_some_and(|p| candidate.collected_at.ms == p.collected_at.ms && o.correction_of.as_deref() == Some(p.id.as_str())));
-        if newer || corrected {
-            if let Some(o) = r.reading() {
-                clocks.latest_blanks = if matches!(o.status, Status::Missing | Status::Unavailable) {
-                    (clocks.latest_blanks + i64::from(newer)).max(1).min(skew.blanks)
-                } else {
-                    0
-                };
-                clocks.latest_idle = o.status == Status::NoActivity;
-            }
-            clocks.last = Some(candidate.clone());
-        }
         let top = match &**r {
             Draft::Observation(o) => event_of(o, &skew),
             Draft::Chain(c) => Some(c.block.number),
@@ -638,9 +628,6 @@ impl Monitor {
             return;
         }
         (clocks.top, clocks.event) = (top, tick);
-        if candidate.event_at.ms <= candidate.collected_at.ms + skew.skew_ms {
-            clocks.progress = Some(candidate);
-        }
         if let Some(o) = r.reading() {
             clocks.blanks = if matches!(o.status, Status::Missing | Status::Unavailable) { clocks.blanks + 1 } else { 0 };
             clocks.idle = o.status == Status::NoActivity;

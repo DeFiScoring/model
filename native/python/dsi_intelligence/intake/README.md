@@ -44,7 +44,7 @@ Put each download in its own folder under `DSI_HOME/research/inbox`. All lists b
 - An export that is older than the last one for a source changes nothing for that source. It is counted as `older_export`. When two exports have the same time, only stricter labels count. An export that is dated after its import is refused.
 - One revision has one content. Other bytes under the same revision are refused as `revision_content_conflict`. If they come with a stricter label, the old text stops being served as well.
 - Several revisions of one source in one export need different `modified_at` dates. Otherwise none of them is imported. The latest one is current, and an older or undated one that turns up in a later export is refused as `older_revision`. If such a revision is marked as evaluation material, the source stops being served.
-- What was made from a withheld source is withheld with it. A parent that is only held, or that has a stricter access class, does not change its children.
+- A hold or withdrawal blocks descendants. A passage inherits the strictest access class in its known source ancestry. The signed release separately checks the permitted purpose and audience.
 - A workbook tab is imported only if a second person approved it in the manifest. The public tab policy can still hold it, and a hidden tab needs `hidden_reviewed`.
 - A credential in any part of a file refuses the file, because the original is stored. The search looks into nested archives, up to three levels, but not into other formats such as `.gz`, nor into a damaged archive. All nested archives of a file share a limit of 1,000 archives and 256 MB.
 - `lineage` lists every source above a passage. An archive member and a document made from another one both inherit it.
@@ -81,3 +81,12 @@ mv "$DSI_HOME/research/index.before.json" "$DSI_HOME/research/index.json"
 Before the first import there is no `index.json` to copy. To undo that import, move `index.json` away. The same import can run again later. Released knowledge does not change. Use `outdated()` to compare it with the restored store.
 
 The watermark still names the index that was undone. Until the next import, [`restored check`](../recovery/README.md) refuses a backup of this store.
+### Catalogue-bound import and downstream use
+
+Use the [catalogue guide](catalog/README.md#drive-folder-observations) for complete folder observations and revision-bound reviews. The intake reader enforces member and bundle limits while reading from disk. Malformed exports fail before the private index is committed. A reviewed register tab holds for a changed formula even when its displayed value stays the same. Row IDs with surrounding whitespace or missing required values are quarantined. Duplicate IDs remain ambiguous.
+
+**Session 08, knowledge releases.** `current_candidate()` supplies the current candidate for admission and `resolve_citation()` checks exact historical bytes. A complete folder observation closes a missing source and its descendants. When a file returns, its withdrawn revisions stay closed. A new source revision needs a fresh review. A changed revision remains unavailable until its exact bytes and parent are imported. Corrections preserve historical citation evidence while the source and lineage remain open.
+
+For a withdrawal, first record the complete observation. Compare the current candidates with the previously admitted records using the release `outdated()` procedure. Apply the signed revocation notice before rebuilding any search index, cache or derived report. Published releases and restored copies use the signed release watermark to enforce the withdrawal. Keep the latest catalogue, review journal and watermarks when restoring intake data. An incomplete observation cannot establish withdrawal.
+
+**Session 09, protocol dossiers.** Intake supplies the opaque source key, immediate parent, original IDs, exact revision and locator, plus normalized text digests. The complete folder ancestry is in the private catalogue. Keep unresolved aliases separate and apply the existing release and dossier gates before using a candidate as evidence.

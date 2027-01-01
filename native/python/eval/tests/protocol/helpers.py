@@ -142,7 +142,7 @@ def world(dict_=None, level="L2"):
             "operator": "operator",
             "dictionary_digest": digest(dict_),
             "registry_digest": digest(registry),
-            "contamination": contamination,
+            "contamination": seal({**contamination, "scanned_at": "2026-05-15T00:00:00Z"}),
             "environment_digest": digest({"node": 22}),
             "rows": rows,
         }

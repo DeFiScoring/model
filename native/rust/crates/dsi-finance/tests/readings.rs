@@ -255,6 +255,13 @@ fn the_lowest_health_when_one_position_has_no_number() {
     assert_eq!(with(&verdict(None, None, None)), ("undetermined", [None, some("3")]));
     assert_eq!(with(&verdict(Some(false), Some("2"), None)), ("no_breach", [None, some("3")]), "2 is possible for this one");
 }
+
+#[test]
+fn only_named_and_unique_searches_can_attest_portfolio_completeness() {
+    assert_eq!(code(positions(&[], &[("", true)])), "search_place_required");
+    assert_eq!(code(positions(&[], &[("morpho", true), ("morpho", false)])), "search_place_listed_twice");
+    assert_eq!(code(positions(&[], &[("morpho", true), ("morpho", true)])), "search_place_listed_twice");
+}
 #[test]
 fn a_failed_read_never_looks_like_a_fall_of_the_health_factor() {
     let both = |second| {

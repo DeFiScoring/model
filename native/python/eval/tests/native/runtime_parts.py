@@ -149,7 +149,7 @@ def memory(value):
 
 def passages(value):
     """Every passage that the retriever can find in the stored index of DSI_HOME."""
-    index = load_index(store_dir("code-index", os.environ), value["name"], value["revision"])["index"]
+    index = load_index(store_dir("code-index", os.environ), value["name"], value["revision"], clone=value["clone"])["index"]
 
     def read(paths):
         blobs = read_blobs(value["clone"], [index["files"][p]["blob"] for p in paths])

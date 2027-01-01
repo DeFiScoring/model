@@ -275,6 +275,9 @@ class Run:
     def _prompt(self) -> str:
         return digest([build_messages("", [], self.role), output_schema()])
 
+    def _limitations(self) -> tuple[str, ...]:
+        return _LIMITATIONS
+
     def files(self) -> dict[str, bytes]:
         r, c, a = self.request, self.calculation, self.answer
         shown = self.source.items if self.source and a else self.items
@@ -302,7 +305,7 @@ class Run:
                 "model": "none" if run is None else "unqualified", "model_digest": (run or {}).get("model_digest"), "data": r[self.pinned]["data"],
                 "stand_ins": ["model"] if (run or {}).get("synthetic") else [], "use": "development_only",
                 "read_by_a_person": False, "independently_evaluated": False, "authorizes": []},
-            "limitations": list(_LIMITATIONS), **more,
+            "limitations": list(self._limitations()), **more,
         }
         receipts = [x for x in (self._calculation_receipt(), *self._answer_receipts(), self._receipt(report)) if x]
         evaluation = {
@@ -349,7 +352,8 @@ class Run:
         inputs = [digest(self.request), sha256(self.data), *([self.calculation.program_sha256] if self.calculation else [])]
         return self._signed("workflow", "packet", digest(report), checks, {
             "author": {"id": "model.local", "role": self.role, "kind": "model"},
-            "input_digests": list(dict.fromkeys(inputs)), "output_digests": [digest(report), report["semantic_digest"]], "limitations": list(_LIMITATIONS)})
+            "input_digests": list(dict.fromkeys(inputs)), "output_digests": [digest(report), report["semantic_digest"]],
+            "limitations": list(self._limitations())})
 
     def _signed(self, name: str, kind: str, subject: str, checks: list[Json], more: Json) -> Json:
         counts = {k: sum(c["outcome"] == k for c in checks) for k in ("passed", "failed", "skipped", "not_run")}

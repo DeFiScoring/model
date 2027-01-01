@@ -90,6 +90,9 @@ pub struct Scenario {
     pub min_repay: Rat,
 }
 
+/// Maximum rounds admitted by either liquidation cascade.
+pub const MAX_ROUNDS: u32 = 1_000;
+
 /// One round.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Round {
@@ -362,9 +365,9 @@ impl Scenario {
     /// Runs the cascade.
     ///
     /// # Errors
-    /// When the scenario contradicts itself.
+    /// When the scenario contradicts itself or requests more than [`MAX_ROUNDS`] rounds.
     pub fn run(&self) -> Result<Outcome> {
-        need(self.max_rounds >= 1, "max_rounds_required")?;
+        need((1..=u64::from(MAX_ROUNDS)).contains(&self.max_rounds), "max_rounds_required")?;
         need(!self.bonus.is_negative() && self.min_repay.is_positive() && self.close_factor.is_positive(), "bonus_dust_or_close_factor")?;
         let (mut assets, mut accounts) = (self.markets()?, self.borrowers()?);
         let at_start: Rat = accounts.iter().map(|a| &a.debt).sum();
