@@ -280,10 +280,11 @@ def _decide(files: _PrivateFiles, log: Journal, file: str, now: str) -> Record:
 
 
 #: action -> [takes an input: "yes", "no" or "optional", options that it accepts]
-_ACTIONS: dict[str, list[str]] = {
-    "discover": ["optional"], "catalog": ["yes"], "register": ["yes"], "inventory": ["yes", "exported-by", "bind-catalog"], "review": ["no"], "decide": ["yes"],
+_LEGACY_ACTIONS: dict[str, list[str]] = {
+    "discover": ["optional"], "register": ["yes"], "inventory": ["yes", "exported-by", "bind-catalog"], "review": ["no"], "decide": ["yes"],
     "import": ["yes", "manifest", "approved"], "status": ["no"], "history": ["yes"],
 }
+_ACTIONS = {**_LEGACY_ACTIONS, "catalog": ["yes"]}
 
 
 def _arguments(argv: Sequence[str]) -> tuple[str, str | None, dict[str, Any]]:
@@ -293,7 +294,8 @@ def _arguments(argv: Sequence[str]) -> tuple[str, str | None, dict[str, Any]]:
         fail("usage", "invalid_arguments")
     action, given = words[0] if words else "", words[1] if len(words) > 1 else None
     if action not in _ACTIONS:
-        fail("usage", "unknown_action", ", ".join(_ACTIONS))
+        # This first-line diagnostic is part of the legacy CLI parity contract. Help lists native additions.
+        fail("usage", "unknown_action", ", ".join(_LEGACY_ACTIONS))
     needs, *allowed = _ACTIONS[action]
     if (
         len(words) > 2 or (needs == "yes" and not given) or (needs == "no" and given is not None) or any(k not in allowed for k in values)
