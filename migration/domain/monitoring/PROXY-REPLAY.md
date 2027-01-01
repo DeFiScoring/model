@@ -22,8 +22,8 @@ The caller supplies two artifacts from an independently reviewed capture manifes
   balance logs cannot supply these raw EVM bytes or establish their completeness.
 
 Ambiguous layouts, unknown block times, omitted intervals or block-wide log
-ordinals, malformed ABI words, and event/reading disagreements refuse the entire interval. Same-block events
-remain in log order. The register proposal represents the closing state at
+ordinals, malformed ABI words, and event/reading disagreements refuse the entire interval. A transaction hash must
+belong to one transaction position per block. Same-block events remain in log order. The register proposal represents the closing state at
 that block time. A named beacon's own implementation change propagates through
 reviewed associations on the same chain. A known change in code behind the
 same beacon requires the beacon's own capture. Rebinding a proxy to another
@@ -34,7 +34,8 @@ observed but provisional change appears only as a transition. A replacement
 canonical block makes that provisional transition inapplicable to the new view
 (`removed_transitions`), while the original pinned prefix remains reproducible.
 A replacement for a previously finalized transition yields
-`finalized_proxy_history_conflict` and requires separate review.
+`finalized_proxy_history_conflict` and requires separate review. A later replay
+that drops previously established finality for the same block also requires review.
 Confirmed proposals require independent review before anyone adds them to the
 assurance register. The interpreter has no register writer, network transport
 or authority route. To roll it back, stop collecting these proposals and

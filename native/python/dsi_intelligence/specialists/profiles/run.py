@@ -189,6 +189,7 @@ def _uncertainty(answer: Json, packet: Packet, receipts: Sequence[Json]) -> list
     used = {i for c in answer["claims"] for i in c["evidence"]}
     entries = [e for e in packet.entries if e["item"]["evidence"]["id"] in used]
     assurance = {assurance_statement(r) for r in receipts}
+    timelines = [(r["output"] or {}).get("governance_timeline") for r in receipts if r["method"] == "assurance.claim"]
     checks = {
         "claims_wait_for_a_reader": bool(answer["claims_to_review"]),
         "sources_disagree": (any(c["contested"] for c in answer["claims"])
@@ -201,6 +202,7 @@ def _uncertainty(answer: Json, packet: Packet, receipts: Sequence[Json]) -> list
         "incomplete_figures": any(r["status"] == "partial" for r in receipts),
         "assurance_withheld": "withheld" in assurance,
         "assurance_review_required": bool(assurance & {"unverified", "review_required"}),
+        "governance_evidence_unresolved": any(isinstance(t, Mapping) and t.get("status") in ("unavailable", "withheld") for t in timelines),
         "assumed_inputs": any(r["basis"] == "scenario" for r in receipts),
         "claims_withheld": bool(answer["rejected_claims"]),
     }
@@ -210,7 +212,7 @@ def _uncertainty(answer: Json, packet: Packet, receipts: Sequence[Json]) -> list
 #: Doubts that a person has to look at, whatever the claims say.
 _ESCALATE = (
     "sources_disagree", "incomplete_figures", "claims_wait_for_a_reader", "claims_withheld", "approval_not_checked", "not_finalized",
-    "assurance_withheld", "assurance_review_required",
+    "assurance_withheld", "assurance_review_required", "governance_evidence_unresolved",
 )
 
 

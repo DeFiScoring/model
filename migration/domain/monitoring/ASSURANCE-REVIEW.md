@@ -1,6 +1,6 @@
 # Point-in-time contract assurance
 
-Model base `f3f0f17357686b03d8c7d05cbed56c7d9168c20d`. The website reference is `43438c2c51ea93baa4f95e34c45d653a8e134fe1`, inspected through read-only Git objects. [Issues #20, #113, #269 and #230](https://github.com/DeFiScoring/model/issues/230)
+Model main `5f06d780c6318ef6348ce9b78e1150bd3e9442f7` and typed domain provider `a7109699065b1189a53f406c79c2896b8a5dd196`. The website drift check used `cd2ae32530765360e5ebe5626f2a2e4c8bad7a59` through read-only Git objects. [Issues #20, #113, #269 and #230](https://github.com/DeFiScoring/model/issues/230)
 
 The contract register carries dated deployments, proposals, executed changes, audit scopes, findings and incidents. The effective cutoff answers when an observation applied. The knowledge cutoff limits which revisions and withdrawals the reviewer can use. A dependency whose deployment takes effect later stays unresolved in the earlier graph. Its deployment record and sources cannot contribute to that answer.
 
@@ -25,6 +25,8 @@ Last checked against the pinned product history of 29 December 2026. Open eviden
 ## Specialist boundary
 
 Version 2 of `assurance.claim` still accepts the original `records` and `claim_id` request. An optional `withdrawn` list carries source identifiers and the dates when withdrawal became known. The projection lists only withdrawals that affect a used record at the cutoff. These dates can withhold an answer and confer no authority. The tool has no global revocation feed.
+
+An optional `governance_proposal` object accepts the proposal `id` and control `surface`. The tool derives the deployment from the review and verifies its recorded chain before returning timeline events. Each event carries its original confidence, record revision, digest, sources, effective time and knowledge time. Proposal IDs are scoped to a deployment and surface, so a cancellation elsewhere cannot close the reviewed proposal. Withdrawals keep their record references and withhold the affected events. Conflicting execution and cancellation observations require review. The `recorded` status describes the available events and makes no assertion about completeness. Existing calls keep their original result shape.
 
 The specialist binds each assurance sentence to one result and its exact `state` or `completeness.statement` line. The sentence repeats only that value in bounded wording. A raw `applies` state can never supersede a withheld projection. The tool receipt carries missing fields, scope and citations. A withheld or unverified outcome and a review requirement remain visible in escalation even when the deterministic tool successfully calculated its answer.
 

@@ -6,7 +6,7 @@
 //! how far a sentence may go. It has its own `schema`, and it does not change the
 //! answer or its digest. No statement says that a protocol is safe.
 use crate::evaluate::{Answer, Cause, LIMITATION, Pending, Reason, State, closure, code_intervals};
-use crate::records::{Change, Claim, ClaimType, Code, Compiler, Confidence, Deployment, Record, Register, View, words};
+use crate::records::{Change, Claim, ClaimType, Code, Compiler, Confidence, Deployment, Record, Register, Stage, Surface, View, words};
 use crate::{Error, Result};
 use dsi_replay::canonical::{compare, digest};
 use dsi_replay::evidence::instant;
@@ -93,6 +93,47 @@ pub struct Citation {
     /// When it became known.
     pub known_at: String,
 }
+
+/// One recorded stage with the original confidence and exact source revision.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct GovernanceEvent {
+    /// What the record says happened.
+    pub stage: Stage,
+    /// Standing of that observation.
+    pub confidence: Confidence,
+    /// Record, revision, digest, sources and both times.
+    pub citation: Citation,
+}
+
+/// Observations for one proposal within one deployment and control surface.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct GovernanceTimeline {
+    /// Shape of this evidence projection.
+    pub schema: &'static str,
+    /// Chain on which the subject was checked.
+    pub chain_id: String,
+    /// Name of the deployment.
+    pub deployment_id: String,
+    /// Control surface under review.
+    pub surface: Surface,
+    /// Proposal reference scoped to the deployment and surface.
+    pub proposal_id: String,
+    /// Cutoff for events in force.
+    pub effective_at: String,
+    /// Cutoff for records and withdrawals.
+    pub known_at: String,
+    /// `recorded`, `unavailable` or `withheld`. Recorded events do not prove complete coverage.
+    pub status: &'static str,
+    /// Why the result is unavailable or withheld.
+    pub reason: Option<&'static str>,
+    /// Verified deployment record at the cutoff.
+    pub deployment: Option<Citation>,
+    /// Observations in effective order, with their original standing.
+    pub events: Vec<GovernanceEvent>,
+    /// Source withdrawals that affect the deployment or its recorded stages.
+    pub withdrawn_evidence: Vec<Lost>,
+}
+
 /// What the claim says about itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Report {
@@ -206,6 +247,23 @@ fn citation(r: &Record) -> Citation {
         known_at: r.known_at.clone(),
     }
 }
+fn known_withdrawals(withdrawn: &[Withdrawal], known: i64) -> Result<BTreeSet<&str>> {
+    let mut gone = BTreeSet::new();
+    for w in withdrawn {
+        if w.source.is_empty() {
+            return Err(Error::usage("withdrawal_source_required"));
+        }
+        if instant(&w.known_at).map_err(|_| Error::usage("bad_time"))? <= known {
+            gone.insert(w.source.as_str());
+        }
+    }
+    Ok(gone)
+}
+
+fn lost<'a>(record: &'a Record, gone: &'a BTreeSet<&str>) -> impl Iterator<Item = Lost> + 'a {
+    record.evidence.iter().filter(|s| gone.contains(s.as_str())).map(|s| Lost { record_id: record.id.clone(), source: s.clone() })
+}
+
 /// What the parts add up to. The order of the rules is the order of [`Statement`].
 fn conclude(p: &Projection) -> (Statement, Option<&'static str>) {
     let first = p.reasons.first();
@@ -231,6 +289,76 @@ fn conclude(p: &Projection) -> (Statement, Option<&'static str>) {
 }
 
 impl<'a> View<'a> {
+    /// Dated evidence for a proposal under the given deployment, chain and surface.
+    /// Open observations, conflicts and withdrawn sources remain explicit.
+    ///
+    /// # Errors
+    /// When the chain, proposal reference or time is malformed.
+    pub fn governance_timeline(
+        &self,
+        chain: &str,
+        deployment: &str,
+        surface: Surface,
+        proposal: &str,
+        effective_at: &str,
+        withdrawn: &[Withdrawal],
+    ) -> Result<GovernanceTimeline> {
+        if !crate::records::is_chain(chain) {
+            return Err(Error::usage("bad_chain"));
+        }
+        if proposal.is_empty() {
+            return Err(Error::usage("bad_proposal"));
+        }
+        let cut = instant(effective_at).map_err(|_| Error::usage("bad_time"))?;
+        let gone = known_withdrawals(withdrawn, self.cut)?;
+        let mut timeline = GovernanceTimeline {
+            schema: "dsi.assurance-governance-timeline.v1",
+            chain_id: chain.into(),
+            deployment_id: deployment.into(),
+            surface,
+            proposal_id: proposal.into(),
+            effective_at: effective_at.into(),
+            known_at: self.known_at.clone(),
+            status: "unavailable",
+            reason: Some("deployment_chain_unverified"),
+            deployment: None,
+            events: vec![],
+            withdrawn_evidence: vec![],
+        };
+        let Some((target, _)) = self.deployment_at(deployment, cut).filter(|(_, d)| d.chain_id.as_deref() == Some(chain)) else { return Ok(timeline) };
+        timeline.deployment = Some(citation(target));
+        let mut excluded: BTreeSet<_> = lost(target, &gone).collect();
+        let mut effective = self.changes_of(&[deployment]);
+        effective.retain(|(r, c)| {
+            if r.effective > cut || c.confidence == Confidence::Retracted || c.proposal_key() != Some((deployment, surface, proposal)) {
+                return false;
+            }
+            let record_lost: Vec<_> = lost(r, &gone).collect();
+            let admitted = record_lost.is_empty();
+            excluded.extend(record_lost);
+            admitted
+        });
+        effective.sort_by_key(|(r, _)| r.effective);
+        let cancellation = effective.iter().find(|(_, c)| c.stage == Stage::Cancelled).map(|(r, _)| r.effective);
+        let execution_conflicts = cancellation.is_some_and(|at| effective.iter().any(|(r, c)| c.stage == Stage::Executed && r.effective >= at));
+        (timeline.status, timeline.reason) = if !excluded.is_empty() {
+            ("withheld", Some("evidence_withdrawn"))
+        } else if execution_conflicts {
+            ("withheld", Some("execution_after_cancellation"))
+        } else if effective.iter().any(|(_, c)| c.confidence == Confidence::Disputed) {
+            ("withheld", Some("change_disputed"))
+        } else if effective.is_empty() {
+            ("unavailable", Some("proposal_not_observed"))
+        } else {
+            ("recorded", None)
+        };
+        if !excluded.iter().any(|lost| lost.record_id == target.id) {
+            timeline.events = effective.iter().map(|(r, c)| GovernanceEvent { stage: c.stage, confidence: c.confidence, citation: citation(r) }).collect();
+        }
+        timeline.withdrawn_evidence = excluded.into_iter().collect();
+        Ok(timeline)
+    }
+
     /// How far a sentence about the claim may go at `effective_at`, from what this view knows.
     /// A withdrawal that became known later than this view is left out.
     ///
@@ -240,15 +368,7 @@ impl<'a> View<'a> {
         if !crate::records::is_chain(chain_id) {
             return Err(Error::usage("bad_chain"));
         }
-        let mut gone = BTreeSet::new();
-        for w in withdrawn {
-            if w.source.is_empty() {
-                return Err(Error::usage("withdrawal_source_required"));
-            }
-            if instant(&w.known_at).map_err(|_| Error::usage("bad_time"))? <= self.cut {
-                gone.insert(w.source.as_str());
-            }
-        }
+        let gone = known_withdrawals(withdrawn, self.cut)?;
         let cut = instant(effective_at).map_err(|_| Error::usage("bad_time"))?;
         let answer = self.evaluate(claim_id, effective_at)?;
         let answer_digest = digest(&serde_json::to_value(&answer).map_err(|_| Error::usage("answer_not_json"))?)?;
@@ -313,8 +433,7 @@ impl<'a> View<'a> {
         let changes = self.changes_of(&reach).into_iter().filter(|(x, c): &(&Record, &Change)| counts(x, c.confidence)).map(|x| x.0);
         let incidents = self.incidents_of(&reach).into_iter().filter(|(x, i)| counts(x, i.confidence)).map(|x| x.0);
         let used = reach.iter().filter_map(|id| at(id)).map(|d| d.0).chain([r]).chain(changes).chain(incidents);
-        let lost: BTreeSet<Lost> =
-            used.flat_map(|x| x.evidence.iter().filter(|s| gone.contains(s.as_str())).map(|s| Lost { record_id: x.id.clone(), source: s.clone() })).collect();
+        let lost: BTreeSet<_> = used.flat_map(|x| lost(x, gone)).collect();
         p.withdrawn_evidence = lost.into_iter().collect();
         let named = p.reasons.iter().filter_map(|x| self.get(&x.record_id));
         let cited: BTreeMap<&str, &Record> = named.chain([r]).chain(target.map(|t| t.0)).chain(now.map(|n| n.by)).map(|x| (x.id.as_str(), x)).collect();

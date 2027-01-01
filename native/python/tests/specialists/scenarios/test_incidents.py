@@ -266,6 +266,38 @@ def test_source_withdrawal_withholds_the_review_at_the_knowledge_cutoff(world: A
 
 
 @needs_programs
+def test_governance_timeline_preserves_standing_and_withdrawal_in_the_specialist_receipt(world: Any) -> None:
+    inputs = contract(upgraded=False, settings=True)
+    inputs["governance_proposal"] = {"id": "test-proposal", "surface": "governance"}
+    for name, stage, confidence, when in [
+        ("synthetic.proposal", "proposed", "confirmed", "2025-12-01T00:00:00Z"),
+        ("synthetic.queue", "queued", "observed", "2025-12-02T00:00:00Z"),
+    ]:
+        inputs["records"].append({
+            "kind": "change", "id": name, "revision": 1, "subject_id": "pool", "surface": "governance",
+            "stage": stage, "confidence": confidence, "proposal_id": "test-proposal", "effective_at": when,
+            "known_at": when, "evidence": [name],
+        })
+    complete_scope = ("The assurance comparison is complete within scope.", "completeness.statement: complete_within_scope")
+    current = ask(world, REVIEW, inputs, complete_scope)
+    timeline = current["tool_receipts"][0]["output"]["governance_timeline"]
+    assert shown(current) == [complete_scope[0]]
+    assert (timeline["chain_id"], timeline["deployment_id"], timeline["status"]) == (ONE, "pool", "recorded")
+    assert [(row["stage"], row["confidence"]) for row in timeline["events"]] == [("proposed", "confirmed"), ("queued", "observed")]
+    assert timeline["events"][1]["citation"]["sources"] == ["synthetic.queue"]
+    assert timeline["events"][1]["citation"]["digest"] == digest(inputs["records"][-1])
+
+    inputs["withdrawn"] = [{"source": "synthetic.queue", "known_at": EARLY}]
+    withheld = ("The comparison is incomplete, and the assurance statement is withheld.", "completeness.statement: withheld")
+    changed = ask(world, REVIEW, inputs, withheld, complete_scope)
+    withheld_timeline = changed["tool_receipts"][0]["output"]["governance_timeline"]
+    assert shown(changed) == [withheld[0]]
+    assert (withheld_timeline["status"], withheld_timeline["reason"]) == ("withheld", "evidence_withdrawn")
+    assert [row["stage"] for row in withheld_timeline["events"]] == ["proposed"]
+    assert "governance_evidence_unresolved" in changed["escalation"]["reasons"]
+
+
+@needs_programs
 @pytest.mark.parametrize(("settings", "chain", "missing"), [
     (True, None, ["chain_id"]),
     (False, ONE, ["source_revision", "compiler.version", "compiler.optimizer_runs", "compiler.evm_version", "compiler.settings_digest"]),

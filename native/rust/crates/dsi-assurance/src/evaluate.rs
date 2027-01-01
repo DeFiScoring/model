@@ -229,6 +229,21 @@ fn in_order<'a>(changes: &[(&'a Record, &'a Change)], cut: i64) -> Vec<(&'a Reco
     out.sort_by_key(|(r, _)| r.effective); // stable, and the view is sorted by id
     out
 }
+
+fn conflicting_code(records: &[(&Record, &Change)]) -> bool {
+    fn differs<T: PartialEq>(mut values: impl Iterator<Item = T>) -> bool {
+        values.next().is_some_and(|first| values.any(|value| value != first))
+    }
+    let codes = || records.iter().map(|(_, change)| &change.new_code);
+    let compilers = || codes().filter_map(|c| c.compiler.as_ref());
+    differs(codes().filter_map(|c| c.hash.as_deref()))
+        || differs(codes().filter_map(|c| c.source_revision.as_deref()))
+        || differs(compilers().filter_map(|c| c.version.as_deref()))
+        || differs(compilers().filter_map(|c| c.optimizer_runs))
+        || differs(compilers().filter_map(|c| c.evm_version.as_deref()))
+        || differs(compilers().filter_map(|c| c.settings_digest.as_deref()))
+}
+
 /// Code in force over time for one contract. It follows a beacon when there is one.
 ///
 /// # Errors
@@ -249,8 +264,8 @@ pub fn code_intervals<'a>(view: &View<'a>, deployment_id: &str, cut: i64) -> std
         }
         let mut own = in_order(&view.changes_of(&[&id]), cut);
         own.retain(|(_, c)| c.surface == Surface::Implementation);
-        let clash = |w: &[(&Record, &Change)]| w[0].0.effective == w[1].0.effective && w[0].1.new_code.hash != w[1].1.new_code.hash;
-        if own.first().is_some_and(|(c, _)| c.effective < r.effective) || own.windows(2).any(clash) {
+        let conflicts = own.chunk_by(|a, b| a.0.effective == b.0.effective).any(|g| g.len() > 1 && conflicting_code(g));
+        if own.first().is_some_and(|(c, _)| c.effective < r.effective) || conflicts {
             return Err(Cause::ChangeHistoryInconsistent);
         }
         if let Some(beacon) = &d.beacon_id {
@@ -481,12 +496,14 @@ impl View<'_> {
             }
         }
         let valid = |(x, c): &&(&Record, &Change)| c.confidence != Confidence::Retracted && x.effective <= cut;
-        let mut executed: HashMap<&str, Vec<&Record>> = HashMap::new();
+        let mut executed: HashMap<_, Vec<&Record>> = HashMap::new();
         for (x, c) in mine.iter().filter(valid).filter(|(_, c)| c.stage == Stage::Executed) {
-            c.proposal_id.iter().for_each(|p| executed.entry(p).or_default().push(x));
+            if let Some(key) = c.proposal_key() {
+                executed.entry(key).or_default().push(x);
+            }
         }
         for (x, c) in mine.iter().filter(valid).filter(|(_, c)| c.stage == Stage::Cancelled) {
-            let after = c.proposal_id.as_ref().and_then(|p| executed.get(p.as_str())).and_then(|all| all.iter().find(|y| y.effective >= x.effective));
+            let after = c.proposal_key().and_then(|key| executed.get(&key)).and_then(|all| all.iter().find(|y| y.effective >= x.effective));
             out.extend(after.map(|y| Reason::new(Cause::ExecutionAfterCancellation, y)));
         }
     }
@@ -510,9 +527,9 @@ impl View<'_> {
 /// Announced changes, and whether the contract is paused.
 fn announced(claim: &Claim, mine: &[(&Record, &Change)], cut: i64) -> (Vec<Pending>, &'static str) {
     let valid: Vec<_> = mine.iter().filter(|(x, c)| c.confidence != Confidence::Retracted && x.effective <= cut).collect();
-    let settled: HashSet<&String> =
-        valid.iter().filter(|(_, c)| matches!(c.stage, Stage::Executed | Stage::Cancelled)).filter_map(|(_, c)| c.proposal_id.as_ref()).collect();
-    let open = |c: &Change| matches!(c.stage, Stage::Proposed | Stage::Queued) && !c.proposal_id.as_ref().is_some_and(|p| settled.contains(p));
+    let settled: HashSet<_> =
+        valid.iter().filter(|(_, c)| matches!(c.stage, Stage::Executed | Stage::Cancelled)).filter_map(|(_, c)| c.proposal_key()).collect();
+    let open = |c: &Change| matches!(c.stage, Stage::Proposed | Stage::Queued) && !c.proposal_key().is_some_and(|key| settled.contains(&key));
     let pending = valid.iter().filter(|(_, c)| open(c)).map(|(x, c)| Pending {
         record_id: x.id.clone(),
         stage: c.stage,

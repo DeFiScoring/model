@@ -101,6 +101,24 @@ fn propose(replay: &AtCutoff<'_>, capture: &Capture) -> dsi_assurance::Result<ds
     interpret(replay, &sealed, &proof(&sealed))
 }
 
+#[test]
+fn a_transaction_hash_cannot_appear_at_two_distinct_block_positions() {
+    let r = replay(true, true);
+    let mut given = capture();
+    let event = upgrade(1, 2);
+    let unrelated = |index, transaction| Log {
+        transaction,
+        transaction_index: index,
+        log_index: index - 1,
+        emitter: address(7),
+        topics: vec![],
+        data: "0x".into(),
+        after: None,
+    };
+    given.blocks[0].logs = vec![event.clone(), unrelated(2, hash(2)), unrelated(3, event.transaction)];
+    assert_eq!(propose(&adapter(&r, SECOND), &given).unwrap_err().code, "log_order_conflict");
+}
+
 fn adapter<'a>(r: &'a Replay, date: &'a str) -> AtCutoff<'a> {
     AtCutoff::new(r, date, &r.checkpoint().digest).unwrap()
 }
@@ -173,6 +191,15 @@ fn a_conflicting_replay_cannot_remove_a_finalized_upgrade() {
     after.apply_json(&json!({"network":ETH,"op":"head","hash":hash(103)})).unwrap();
     finality(&mut after, 102, 103);
     assert_eq!(removed_transitions(&adapter(&after, THIRD), &old).unwrap_err().code, "finalized_proxy_history_conflict");
+}
+
+#[test]
+fn a_later_replay_must_preserve_known_finality_even_if_the_hash_matches() {
+    let before = replay(true, true);
+    let old = propose(&adapter(&before, SECOND), &capture()).unwrap();
+    let restored = replay(false, true);
+    assert_eq!(removed_transitions(&adapter(&restored, THIRD), &old).unwrap_err().code, "finalized_proxy_history_conflict");
+    assert!(removed_transitions(&adapter(&before, SECOND), &old).unwrap().is_empty());
 }
 
 #[test]

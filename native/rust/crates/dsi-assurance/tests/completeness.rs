@@ -5,6 +5,7 @@ use common::scenarios::{CHAIN, Case, all, full, upgrade, whole};
 use common::*;
 use dsi_assurance::completeness::{Projection, SCHEMA, Statement, Status, Withdrawal, project};
 use dsi_assurance::evaluate::LIMITATION;
+use dsi_assurance::records::Surface;
 use dsi_replay::canonical::{canonical, digest};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,6 +24,55 @@ fn contradictory_implementation_records_withhold_the_projection() {
     let r = register(&full(&[upgrade("one", "b", 12), upgrade("two", "c", 12)]));
     let p = project(&r, "audit", CHAIN, &day(20), &day(20), &[]).unwrap();
     assert_eq!((p.state, p.statement, p.because), ("unverified", Statement::Withheld, Some("change_history_inconsistent")));
+}
+
+#[test]
+fn equal_code_hashes_do_not_hide_contradictory_build_records() {
+    let incomplete = with(upgrade("b-incomplete", "a", 12), json!({"new_source_revision": null, "new_compiler": null}));
+    let first = upgrade("a-first", "a", 12);
+    for changed in [json!({"new_source_revision": "a-different-revision"}), json!({"new_compiler": compiler(json!({"optimizer_runs": 1}))})] {
+        let last = with(upgrade("c-last", "a", 12), changed);
+        let r = register(&full(&[first.clone(), incomplete.clone(), last]));
+        let p = project(&r, "audit", CHAIN, &day(20), &day(20), &[]).unwrap();
+        assert_eq!((p.statement, p.because), (Statement::Withheld, Some("change_history_inconsistent")));
+    }
+}
+
+#[test]
+fn a_governance_timeline_cites_dated_stages_within_one_deployment_and_surface() {
+    let step = |id: &str, stage: &str, when, details| {
+        with(at(change(json!({"id": id, "stage": stage, "surface": "governance", "proposal_id": "P", "evidence": [id]})), when), details)
+    };
+    let proposal = step("proposal", "proposed", 7, json!({}));
+    let queued = step("queue", "queued", 10, json!({}));
+    let executed = step("execution", "executed", 12, json!({"known_at": day(15)}));
+    let wrong = step("other-surface", "cancelled", 11, json!({"surface": "admin"}));
+    let foreign = step("other-deployment", "cancelled", 11, json!({"subject_id": "oracle"}));
+    let later = step("later-pause", "paused", 18, json!({}));
+    let mut r = register(&full(&[proposal, queued, executed.clone(), wrong, foreign, later]));
+    let query = |reg: &dsi_assurance::records::Register, chain, effective, known, withdrawals: &[Withdrawal]| {
+        reg.view(&day(known)).unwrap().governance_timeline(chain, "pool", Surface::Governance, "P", &day(effective), withdrawals).unwrap()
+    };
+    let at = query(&r, CHAIN, 14, 14, &[]);
+    let stages = |value: &dsi_assurance::completeness::GovernanceTimeline| value.events.iter().map(|event| event.stage.name()).collect::<Vec<_>>();
+    assert_eq!((at.status, stages(&at)), ("recorded", vec!["proposed", "queued"]));
+    let current = query(&r, CHAIN, 15, 20, &[]);
+    assert_eq!(stages(&current), ["proposed", "queued", "executed"]);
+    assert_eq!(current.deployment.as_ref().unwrap().record_id, "pool");
+    let evidence = &current.events[2].citation;
+    assert_eq!((evidence.revision, &evidence.digest, &evidence.effective_at, &evidence.known_at), (1, &digest(&executed).unwrap(), &day(12), &day(15)));
+    assert_eq!(evidence.sources, ["execution"]);
+    assert!(query(&r, "eip155:10", 15, 20, &[]).events.is_empty());
+
+    let withdrawn = [Withdrawal { source: "execution".into(), known_at: day(21) }];
+    assert_eq!(query(&r, CHAIN, 15, 20, &withdrawn), current);
+    let lost = query(&r, CHAIN, 15, 21, &withdrawn);
+    assert_eq!((lost.status, lost.reason, stages(&lost)), ("withheld", Some("evidence_withdrawn"), vec!["proposed", "queued"]));
+    assert_eq!(lost.withdrawn_evidence[0].record_id, "execution");
+
+    r.add(&with(executed, json!({"revision": 2, "known_at": day(22), "confidence": "retracted"}))).unwrap();
+    assert_eq!(stages(&query(&r, CHAIN, 18, 22, &[])), ["proposed", "queued", "paused"]);
+    assert_eq!(query(&r, CHAIN, 15, 20, &[]), current, "a later correction preserves the historical answer");
 }
 
 #[test]

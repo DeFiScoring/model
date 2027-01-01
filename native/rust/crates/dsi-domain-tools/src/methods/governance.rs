@@ -1,9 +1,8 @@
 //! Who can change a contract and when, and what a review still covers: `dsi-risk` and `dsi-assurance`.
 use super::{Context, Outcome, input, json, stated, whole};
 use dsi_assurance::checklist::gap_report;
-use dsi_assurance::completeness::{Withdrawal, project};
-use dsi_assurance::evaluate::evaluate;
-use dsi_assurance::records::Register;
+use dsi_assurance::completeness::Withdrawal;
+use dsi_assurance::records::{Register, Surface};
 use dsi_replay::{Error, Result};
 use dsi_risk::mechanics::governance::{self, Operation, Path};
 use serde::Deserialize;
@@ -44,11 +43,19 @@ pub(crate) fn exit_window(_: &Context, v: &Value) -> Result<Outcome> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Proposal {
+    id: String,
+    surface: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Review {
     records: Vec<Value>,
     claim_id: String,
     #[serde(default)]
     withdrawn: Vec<Withdrawal>,
+    governance_proposal: Option<Proposal>,
 }
 pub(crate) fn assurance_claim(c: &Context, v: &Value) -> Result<Outcome> {
     let q: Review = input(v)?;
@@ -56,11 +63,13 @@ pub(crate) fn assurance_claim(c: &Context, v: &Value) -> Result<Outcome> {
     for r in &q.records {
         register.add(r)?;
     }
-    let answer = evaluate(&register, &q.claim_id, &c.as_of, &c.as_of)?;
+    let view = register.view(&c.as_of)?;
+    let answer = view.evaluate(&q.claim_id, &c.as_of)?;
     if answer.state == "unknown_claim" {
         return Ok(Outcome::Abstained("claim_unknown"));
     }
-    let p = project(&register, &q.claim_id, c.chain()?, &c.as_of, &c.as_of, &q.withdrawn)?;
+    let chain = c.chain()?;
+    let p = view.project(&q.claim_id, chain, &c.as_of, &q.withdrawn)?;
     let mut out = json(&answer)?;
     out["completeness"] = object!({
         "schema": p.schema, "statement": json(&p.statement)?, "because": p.because, "compared": json(&p.compared)?, "missing": p.missing,
@@ -68,6 +77,10 @@ pub(crate) fn assurance_claim(c: &Context, v: &Value) -> Result<Outcome> {
     });
     if !q.withdrawn.is_empty() {
         out["completeness"]["withdrawn_evidence"] = json(&p.withdrawn_evidence)?;
+    }
+    if let (Some(proposal), Some(report)) = (q.governance_proposal, &p.report) {
+        let surface = Surface::ALL.iter().find(|s| s.name() == proposal.surface).ok_or_else(|| Error::usage("bad_surface"))?;
+        out["governance_timeline"] = json(&view.governance_timeline(chain, &report.deployment_id, *surface, &proposal.id, &c.as_of, &q.withdrawn)?)?;
     }
     // An answer such as `expired` is whole. `applies` is not when something was not compared, or when two records differ.
     Ok(match p.because {

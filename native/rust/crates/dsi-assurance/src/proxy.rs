@@ -9,7 +9,7 @@ use dsi_replay::canonical::digest;
 use dsi_replay::evidence::instant;
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 /// EIP-1967 slot for a direct implementation address.
 pub const IMPLEMENTATION_SLOT: &str = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
@@ -453,10 +453,11 @@ pub fn removed_transitions<'a>(replay: &dyn Replay, previous: &'a Proposals) -> 
     }
     let mut removed = Vec::new();
     for row in &previous.transitions {
-        if replay.block(row.height)?.hash != row.block_hash {
-            if row.finalized {
-                return Err(Error::refused("finalized_proxy_history_conflict"));
-            }
+        let current = replay.block(row.height)?;
+        if row.finalized && (!current.finalized || current.hash != row.block_hash) {
+            return Err(Error::refused("finalized_proxy_history_conflict"));
+        }
+        if current.hash != row.block_hash {
             removed.push(row);
         }
     }
@@ -464,18 +465,20 @@ pub fn removed_transitions<'a>(replay: &dyn Replay, previous: &'a Proposals) -> 
 }
 
 fn apply_block(c: &Capture, b: &BlockCapture, block: &Replayed, current: &mut State, result: &mut Proposals, cutoff: &str, evidence: &str) -> Result<()> {
-    let mut last: Option<(u32, u32, &str)> = None;
+    let mut last: Option<(u32, &str)> = None;
+    let mut transactions = HashSet::new();
     let (mut code_changed, mut admin_changed) = (false, false);
     for (ordinal, log) in (0..).zip(&b.logs) {
         if log.log_index != ordinal {
             return Err(Error::refused("proxy_log_gap"));
         }
-        if last
-            .is_some_and(|(tx, index, hash)| log.transaction_index < tx || log.log_index <= index || (log.transaction_index == tx) != (log.transaction == hash))
+        let new_transaction = last.is_none_or(|(tx, _)| log.transaction_index != tx);
+        if last.is_some_and(|(tx, hash)| log.transaction_index < tx || !new_transaction && log.transaction != hash)
+            || new_transaction && !transactions.insert(log.transaction.as_str())
         {
             return Err(Error::refused("log_order_conflict"));
         }
-        last = Some((log.transaction_index, log.log_index, &log.transaction));
+        last = Some((log.transaction_index, &log.transaction));
         if log.emitter != c.address {
             continue;
         }

@@ -88,7 +88,7 @@ An independent check is an agreement on synthetic cases. It is no qualification,
 
 | Method | Version | Rule read in | Not covered | No whole number when | Independent check |
 |---|---|---|---|---|---|
-| `assurance.claim` | 2 | own definition | Applicability within the stated scope. Withdrawals come from the supplied list | `claim_unknown` abstains. Missing comparisons or a withdrawal under an otherwise applicable claim yield a partial result | Recorded legacy answers and independently specified completeness and withdrawal cases |
+| `assurance.claim` | 2 | own definition | Applicability within the stated scope. Optional withdrawal evidence and a deployment-bound governance proposal timeline | `claim_unknown` abstains. Missing comparisons or a withdrawal under an otherwise applicable claim yield a partial result. The timeline reports its own evidence standing | Recorded legacy answers and independently specified completeness, governance and withdrawal cases |
 | `assurance.gaps` | 1 | own definition | The same | - | Recorded answers of the old code |
 | `governance.timelock` | 1 | OpenZeppelin 5.4.0 | Other timelocks | - | by hand |
 | `governance.exit_window` | 1 | OpenZeppelin 5.4.0, and own definition | Turnout and capture of a vote | An unknown delay gives a part | by hand |
