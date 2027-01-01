@@ -143,3 +143,10 @@ def test_equal_values_in_different_fields_get_different_lineage():
     a = bind_inputs({"amount": "6"}, [FieldLink(r, ("collateral",), ("amount",))])
     b = bind_inputs({"amount": "6"}, [FieldLink(r, ("debt",), ("amount",))])
     assert a[0].digest != b[0].digest
+
+
+@pytest.mark.parametrize("index", [-1, True, "0"])
+def test_field_links_use_explicit_object_names_and_nonnegative_array_indices(index: str | int) -> None:
+    r = receipt(output={"balances": ["6"]})
+    with pytest.raises(DsiError, match="upstream_field_missing"):
+        bind_inputs({"amount": "6"}, [FieldLink(r, ("balances", index), ("amount",))])
