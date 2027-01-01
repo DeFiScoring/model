@@ -13,7 +13,7 @@ use dsi_replay::evidence::instant;
 /// What DSI may use any of these networks for.
 pub const DSI_ADMISSION: &str = "research_only";
 /// Where the product's decisions are recorded, with revision and policy.
-pub const PRODUCT_RECORD: [&str; 3] = ["docs/decisions/cloudflare-network-admission.json", "2026-12-16.1", "cloudflare-strict-source"];
+pub const PRODUCT_RECORD: [&str; 3] = ["docs/decisions/cloudflare-network-admission.json", "2026-12-23.1", "cloudflare-strict-source"];
 
 /// How a network numbers its blocks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

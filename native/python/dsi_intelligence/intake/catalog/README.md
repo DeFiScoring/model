@@ -7,6 +7,7 @@ Turns a read-only capture of the research folder or the Master Register into a p
 | File | Purpose |
 |---|---|
 | `snapshot.py` | Captures a workbook or folder through a read-only port that the caller supplies. It reads the list twice and refuses a partial or mixed read |
+| `observations.py` | Checks an offline pair of folder observations and appends complete captures to the private revision history |
 | `reconcile.py` | One line for each observed, missing or renamed tab. Anything new, renamed, hidden, duplicated or with a changed header is held for review |
 | `catalog.py` | Append-only revision history and reviewed alias decisions |
 | `tab-policy.v1.json` | Dispositions for the tabs whose names are already public |
@@ -51,6 +52,19 @@ Until then every run compares with the last accepted snapshot, or with the publi
 
 A hidden tab stays held unless its entry has `"hidden_reviewed": true`. The reviewer must not be the exporter. The overlay cannot change a disposition from the public policy.
 
-## Not connected yet
+## Drive folder observations
 
-`capture_folder()`, `decide_alias()` and `to_upstream_bundle()` are tested functions without a command. They need a separately approved read-only exporter.
+An authorized exporter lists the tree twice using read-only access. It gathers the full child inventory for each reachable folder and preserves the root ID, revision or bytes digest, and modification time. Its private JSON uses `dsi.drive-folder-export.v1`, with `root_id`, UTC `captured_at`, and `before` and `after` maps keyed by folder ID. Every mapped value has `complete`, `child_count`, and `items`. Items have `id`, `name`, and `kind` (`file`, `folder`, or `shortcut`), with optional `mime`, `revision`, UTC `modified_at`, `bytes` and `sha256`. Shortcuts are recorded without dereferencing their targets. Keep the two original observations outside Git.
+
+```bash
+uv run dsi-intelligence intake catalog "$PRIVATE_OBSERVATIONS"
+uv run dsi-intelligence intake inventory "$PRIVATE_EXPORT" --exported-by "$EXPORTER" --bind-catalog
+```
+
+The catalogue refuses missing folders, incomplete listings, conflicting placements and changes between observations. It uses opaque source keys and records names, parents, lineage, and revision history in `drive-folder-catalog.json` in the private research store. Reports give aggregate counts. Equal bytes under separate keys remain distinct records. A disappearance is reported for review and leaves prior evidence in the history.
+
+The optional binding step requires one catalogued root and an exact match between the file paths, sizes and exported-byte digests of the local export and its latest checked observation. This works for exports whose metadata includes the names and digests of the files as delivered. For example, separately generated Office exports may require the exporter to record the delivered filename and digest. Drive metadata without a delivered-byte digest can be catalogued. It cannot verify a local document. Sources start held. A subsequent change of provider revision requires a new review, even when the bytes match. If a newer observation arrives after inventory, repeat inventory before approved import.
+
+The runtime consumes only the operator's offline observation file. An independent real-data rehearsal still needs the currently authorized export, the original register, and a second reviewer. The tests use invented register tabs, titles, IDs and values. The public 95-tab count and available sheet names shape the fixture.
+
+`decide_alias()` and `to_upstream_bundle()` remain library interfaces for reviewed crosswalks and the product importer.

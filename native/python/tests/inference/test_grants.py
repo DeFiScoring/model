@@ -82,12 +82,12 @@ async def test_work_stops_when_the_grant_is_withdrawn_or_the_broker_stops_answer
         raise RuntimeError("gone")
 
     for live, why in ((lambda: {"ok": False, "code": "halted"}, "halted"), (gone, "broker_error"), (lambda: {"ok": 1}, "broker_error")):
-        b = Granting(live=live)
+        b = Granting(live=lambda: live() if f.provider.calls else {"ok": True})
         f, t0 = with_broker(b, latency_ms=5000), time.monotonic()
         r = await f.gateway.submit(task(), ask())
         assert (r["ok"], r["error"]["code"], r["error"]["detail"]) == (False, "policy_denied", why)
         assert time.monotonic() - t0 < 2
-        assert b.log.count("settle g-2 1") == 1
+        assert f.provider.calls and b.log.count("settle g-2 1") == 1
         assert f.meter.snapshot()["pools"]["inference"]["used_bytes"] == 0
 
 
@@ -112,20 +112,27 @@ async def test_an_allowed_answer_without_a_grant_is_refused() -> None:
 
 @in_loop
 async def test_a_grant_that_arrives_after_the_caller_left_goes_back_unused() -> None:
-    b, release, c = Granting(), asyncio.Event(), CancelToken()
+    b, c = Granting(), CancelToken()
+    entered, release, settled = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
     async def slowly(r: dict[str, Any]) -> dict[str, Any]:
+        entered.set()
         await release.wait()
         return Granting.authorize(b, r)
 
-    b.authorize = slowly
+    def settle(id: str, actual: dict[str, Any]) -> dict[str, Any]:
+        result = Granting.settle(b, id, actual)
+        settled.set()
+        return result
+
+    b.authorize, b.settle = slowly, settle
     f = with_broker(b)
     p = asyncio.ensure_future(f.gateway.submit(task(), ask(), signal=c))
-    await asyncio.sleep(0.01)
+    await asyncio.wait_for(entered.wait(), timeout=1)
     c.cancel()
     assert (await p)["error"]["code"] == "cancelled"
     release.set()
-    await asyncio.sleep(0.01)
+    await asyncio.wait_for(settled.wait(), timeout=1)
     assert b.log == ["authorize", "settle g-1 0"]
     clean(f.meter)
 

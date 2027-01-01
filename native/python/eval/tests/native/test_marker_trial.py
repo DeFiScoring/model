@@ -1,10 +1,12 @@
 """The marker trial on the native runtime: all nine readers do their work, and the report says what came out."""
 
+import hashlib
 import json
 import unittest
 from functools import lru_cache
 
-from dsi_eval.protocol.marker_trial import KINDS, READER_NAMES, marker_trial
+from dsi_eval.protocol.marker_trial import KINDS, NAME, READER_NAMES, Copy, Trial, marker_trial
+from dsi_eval.protocol.zones import probe_repository
 from tests import legacy
 
 from . import programs
@@ -43,6 +45,38 @@ class NativeReaders(unittest.TestCase):
         self.assertEqual(old["readers"].pop("repair-writer"), list(KINDS))
         self.assertEqual({k: v for k, v in trial()["readers"].items() if k != "repair-writer"}, old["readers"])
         self.assertEqual((trial()["content_scan"], trial()["places"]), (old["content_scan"], old["places"]))
+
+    def test_byte_identical_aliases_and_named_fixtures_are_excluded(self):
+        go, python = programs.go_programs(), programs.runtime_python()
+        readers = connect(go, python)
+        self.assertEqual(set(readers), set(READER_NAMES), programs.MISSING)
+        restricted, allowed = "syntheticreservefixture", "syntheticmethodexample"
+        text = json.dumps({"description": f"{restricted} invented independent case"}) + "\n"
+        copies = (
+            Copy("named", restricted, "test/fixtures/evaluation/nested/answer-key.json", text),
+            Copy("alias", restricted, "docs/cache-notes.md", text),
+            Copy("method", allowed, "docs/evaluation/method.md", f"# {allowed}\n\nSynthetic methodology only.\n"),
+        )
+        with probe_repository({c.path: c.text for c in copies}) as (clone, revision):
+            trial = Trial(clone, NAME, revision, copies)
+            # Memory receives individual citations, with the custodian's out-of-band digest.
+            readers["engineering-memory"] = lambda t: json.dumps(
+                programs.runtime_part(
+                    python,
+                    "engineering.memory",
+                    {
+                        "clone": str(t.clone),
+                        "name": t.name,
+                        "revision": t.revision,
+                        "excluded_digests": [hashlib.sha256(text.encode()).hexdigest()],
+                    },
+                )
+            )
+            output = {name: read(trial) for name, read in readers.items()}
+        self.assertEqual([name for name, value in output.items() if restricted in value], [])
+        for name in ("code-index", "assistant-evidence", "repair-writer", "research-release", "engineering-memory"):
+            with self.subTest(reader=name):
+                self.assertTrue(allowed in output[name], "approved methodology missing")
 
     def test_a_reader_without_its_program_is_unavailable_and_not_clean(self):
         go, python = programs.go_programs(), programs.runtime_python()

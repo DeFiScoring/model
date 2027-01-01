@@ -86,7 +86,9 @@ tools = rust_tools(client, admitted={e.digest: e for e in inputs}, max_age_secon
 
 `test_two_incidents.py` puts two incidents into one question, in both orders: a replaced block beside a missing one, and a stopped price beside providers that disagree. The answer has to name both doubts. When one incident is cured, the doubt of the other one has to stay.
 
-One shared timeline for all layers is still open in #270.
+`test_timeline.py` sends one history through all layers: the replay of the chain, the price, the loan-to-value over both, and the review of the contract. A liquidation whose block is replaced gives no risk figure until the new block is final. The provider monitor of #229 is not part of it, because its replay takes no records from outside.
+
+A result that feeds a later calculation goes through `handover()` (`handover.py`). It writes the evidence record from the receipt: the oldest event, the block that the result rests on, and whether that block is final. An incomplete result is refused, and a simulated or estimated one can only be an assumption. The host still copies the figures into the next question, and nothing compares them with the earlier result.
 
 ## Criteria
 

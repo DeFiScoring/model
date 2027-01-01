@@ -18,6 +18,7 @@ import re
 import secrets
 import shutil
 import time
+from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -84,6 +85,25 @@ def _holds(check: Callable[[], Any]) -> bool:
         return True
     except Exception:
         return False
+
+
+def _inherit_access(passages: list[dict[str, Any]]) -> None:
+    children: dict[str, list[str]] = defaultdict(list)
+    by_id = {p["id"]: p for p in passages}
+    for p in passages:
+        for parent in p["depends_on"]:
+            children[parent].append(p["id"])
+    # Visit the strongest class first. Each passage and its outgoing edges are visited at most once.
+    assigned: set[str] = set()
+    for access in ("restricted", "programme-internal"):
+        pending = [i for i, p in by_id.items() if p["access_class"] == access]
+        while pending:
+            item = pending.pop()
+            if item in assigned:
+                continue
+            assigned.add(item)
+            by_id[item]["access_class"] = access
+            pending.extend(children[item])
 
 
 class ReleaseStore:
@@ -311,8 +331,21 @@ class ReleaseStore:
         manifest, items = self._load_generation(active)
         at, every = self._now(), [passage_of(x["record"]) for x in items]
         # Text derived from evaluation material leaks it, so descendants go too.
-        held = {p["id"] for p in every if excluded(self._exclusion, p)}
+        excluded_passages = [p for p in every if excluded(self._exclusion, p)]
+        held_text = {p["digest"] for p in excluded_passages}
+        held_objects = {p["citation"]["object_digest"] for p in excluded_passages}
+        held = {p["id"] for p in every if p["digest"] in held_text or p["citation"]["object_digest"] in held_objects}
         dead, tainted = dead_records(items, notice), dead_records(items, notice, held)
+        denied = {}
+        for p in every:
+            reason = grant_allows(p["grant"], use=use, purpose=purpose, audience=audience, at=at)
+            if reason is None and ms(p["review_expires_at"]) <= at:
+                reason = "review_expired"
+            if reason is None and ms(p["valid_from"]) > at:
+                reason = "not_yet_valid"
+            if reason is not None:
+                denied[p["id"]] = reason
+        unavailable = dead_records(items, notice, denied.keys()) if denied else dead
         passages, out, hidden = [], [], []
         for p in every:
             if p["id"] in dead:
@@ -320,7 +353,9 @@ class ReleaseStore:
             elif p["id"] in tainted:
                 reason = "evaluation_material"
             else:
-                reason = grant_allows(p["grant"], use=use, purpose=purpose, audience=audience, at=at)
+                reason = denied.get(p["id"])
+                if reason is None and p["id"] in unavailable:
+                    reason = "dependency_unavailable"
             if reason is None:
                 passages.append(p)
                 continue
@@ -328,6 +363,7 @@ class ReleaseStore:
             # Lets a reader say that a claim is disputed or was replaced, without the text. Evaluation material leaves no trace.
             if reason != "evaluation_material":
                 hidden.append({"id": p["id"], "reason": reason, **{k: p[k] for k in ("valid_from", "supersedes", "claim", "stance") if k in p}})
+        _inherit_access(passages)
         return {
             "release": {"channel": self._channel, **active, "expires_at": manifest["expires_at"]},
             "notice": {"sequence": m["notice"]["sequence"], "sha256": m["notice"]["sha256"]},
@@ -337,9 +373,15 @@ class ReleaseStore:
     def recheck(self, view: Mapping[str, Any], ids: Iterable[str]) -> dict[str, Any]:
         """IDs from an earlier view that may still be shown. It fails when nothing may be shown at all."""
         now = self.view(use=view["use"], purpose=view["purpose"], audience=view["audience"])
-        live, was = ({p["id"]: p["digest"] for p in v["passages"]} for v in (now, view))
+        was = {p["id"]: p for p in view["passages"]}
+        current = {p["id"]: p for p in now["passages"]}
+        changed = {i for i, p in current.items() if was.get(i) != p}
+        unavailable = set()
+        if changed:
+            items = [{"record": {"record_id": i, "depends_on": p["depends_on"]}, "digest": p["digest"]} for i, p in current.items()]
+            unavailable = dead_records(items, {"revoked_records": []}, changed)
         same = _same(now["release"], view["release"]) and now["notice"]["sha256"] == view["notice"]["sha256"]
-        return {"same_state": same, "live": [i for i in ids if i in live and live[i] == was.get(i)]}
+        return {"same_state": same, "live": [i for i in ids if i in current and i not in unavailable]}
 
     def revoked(self) -> list[str]:
         """Records that were released once and may not be used now. Feed the list to the impact map.

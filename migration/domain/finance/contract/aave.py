@@ -1,9 +1,10 @@
 """Asks the published Aave v3 contracts themselves, in a local virtual machine, and prints their answers as vectors.
 
-The contracts are not in this repository. They are read from the packages on the npm registry, whose digests are below, and
+The contracts are not in this repository. They are read from the pinned npm packages or the v3.7 source archive, and
 compiled with the published compiler. The harness around them stands in for tokens and prices and calculates nothing.
 
     npm pack --ignore-scripts @aave-dao/aave-v3-origin@3.3.0     (and 3.4.0, 3.5.0, 3.6.0, @openzeppelin/contracts@5.1.0)
+    curl -fsSL https://codeload.github.com/aave-dao/aave-v3-origin/tar.gz/cff15de6d1271b0c800fc001f4aea4c263e8a597 -o aave-v3.7-source.tgz
     npm install --ignore-scripts solc@0.8.27
     uv run --no-project --with py-evm==0.12.1b1 --with eth-abi==6.0.0 --with pycryptodome==3.24.1 \
         python migration/domain/finance/contract/aave.py --packages DIR --compiler node_modules/solc/solc.js \
@@ -29,7 +30,9 @@ PACKAGES = {
     "aave-v3.4": ("3.4.0", "d82a71e00d8215430be15fe04ffc137dbbce94b81d03210aba8ff278a1cbcfb9"),
     "aave-v3.5": ("3.5.0", "20e192a5a153d9096328ecb3df4d56f874406c28f7c5c14b00cb3aa26f6a4914"),
     "aave-v3.6": ("3.6.0", "95086026ebe7eb2806519f24589beedd07837b1038205b2a841f78b6289f05a2"),
+    "aave-v3.7": ("3.7.0", "4d926df5f6fe12100aaa8f26032cfc37026f623f4711ad938e1cedd3466bddf3"),
 }
+V37_ROOT = "aave-v3-origin-cff15de6d1271b0c800fc001f4aea4c263e8a597/"
 OPEN_ZEPPELIN = ("openzeppelin-contracts-5.1.0.tgz", "fcddd83ee65457e2dd40d207010c885b45cdf6ea2360ca8c9d4cf2cca5e2b3b2")
 COMPILER_SHA256 = "7e87916c4bcce617eaee6a515e77318b8d8d6a59137cae81fd4afbcf41a6abb7"
 HERE = Path(__file__).resolve().parent
@@ -37,16 +40,16 @@ UNIT = 10**8
 RAY = 10**27
 
 
-def sources(path: Path, digest: str, prefix: str) -> dict[str, str]:
-    """Every Solidity file of a package, read from the archive and never unpacked."""
+def sources(path: Path, digest: str, prefix: str, archive_root: str = "package/") -> dict[str, str]:
+    """Read the Solidity files under the verified archive root without extracting them."""
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != digest:
         raise SystemExit(f"another package than expected: {path.name}")
     found = {}
     with tarfile.open(path, "r:gz") as archive:
         for member in archive:
-            if member.isfile() and member.name.endswith(".sol"):
-                found[prefix + member.name.removeprefix("package/")] = archive.extractfile(member).read().decode()
+            if member.isfile() and member.name.startswith(archive_root) and member.name.endswith(".sol"):
+                found[prefix + member.name.removeprefix(archive_root)] = archive.extractfile(member).read().decode()
     return found
 
 
@@ -64,7 +67,7 @@ def closure(files: dict[str, str], first: list[str]) -> dict[str, dict[str, str]
 
 
 def harness(release: str) -> str:
-    """v3.3 has other names for some fields."""
+    """Adapt only the layout of the harness to each published contract."""
     text = (HERE / "Harness.sol.txt").read_text()
     old = release == "aave-v3.3"
     for name, (now, before) in {
@@ -76,14 +79,16 @@ def harness(release: str) -> str:
         "LAST": (", interestRateStrategyAddress: address(rates_)", ""),
     }.items():
         text = text.replace(f"/*{name}*/", before if old else now)
-    return text
+    return text.replace("/*SENTINEL*/", "" if release == "aave-v3.7" else ", priceOracleSentinel: address(0)")
 
 
 def compiled(options: argparse.Namespace) -> dict[str, dict]:
     version, digest = PACKAGES[options.release]
     if hashlib.sha256((options.compiler.parent / "soljson.js").read_bytes()).hexdigest() != COMPILER_SHA256:
         raise SystemExit("another compiler than expected")
-    files = sources(options.packages / f"aave-dao-aave-v3-origin-{version}.tgz", digest, "aave/")
+    v37 = options.release == "aave-v3.7"
+    archive = "aave-v3.7-source.tgz" if v37 else f"aave-dao-aave-v3-origin-{version}.tgz"
+    files = sources(options.packages / archive, digest, "aave/", V37_ROOT if v37 else "package/")
     files |= sources(options.packages / OPEN_ZEPPELIN[0], OPEN_ZEPPELIN[1], "openzeppelin-contracts/contracts/")
     files["Harness.sol"] = harness(options.release)
     question = {
@@ -92,7 +97,7 @@ def compiled(options: argparse.Namespace) -> dict[str, dict]:
         "settings": {
             "viaIR": True,
             "optimizer": {"enabled": True, "runs": 200},
-            "evmVersion": "cancun",
+            "evmVersion": "shanghai" if v37 else "cancun",
             "outputSelection": {"*": {"*": ["evm.bytecode.object", "evm.bytecode.linkReferences"]}},
         },
     }

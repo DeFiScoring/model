@@ -73,7 +73,7 @@ Only their owner may be able to write both files, because they decide which prog
 
 - `authority` stands for `--program --state --anchor --policy --tools`, as for [approvals](../approvals/README.md).
 - `INPUT.json` has `statement`, `context` and `authors`. A qualification also needs `receipts`.
-- After `apply`, a person adds `{statement, request}` to the catalogue and raises its `version`. No program does that.
+- `apply` records test decisions as synthetic. The operator status path returns `test_authority_only` for a current test decision.
 - `--min-version N` refuses an older copy, which could bring back a withdrawn model.
 
 ## Rules it enforces
@@ -84,7 +84,7 @@ Only their owner may be able to write both files, because they decide which prog
 - A GGUF file says its own template, context and quantization. A manifest that says something else is refused.
 - The authority is asked again for every decision. No authority, an odd answer or an error means no.
 - Rust refuses a signer who is one of the authors.
-- A qualification needs receipts of completed real runs of the same profile with a verified identity. Synthetic receipts and synthetic models never count.
+- A qualification needs completed real runs with a verified identity and exact task, profile, criteria and verdict lineage in the version 2 receipt. The approval binds the complete receipt digests. Synthetic results and version 1 receipts are available for inspection.
 - Only the newest qualification of a profile counts. If it is withdrawn or expired, no older one comes back.
 
 ## Routing
@@ -93,7 +93,7 @@ Only their owner may be able to write both files, because they decide which prog
 
 ## Known gaps
 
-- **The Rust authority does not know `model_admit` and `model_qualify` yet**, so it refuses both, and no model can start or qualify. This needs a change in `dsi-policy` ([#114](https://github.com/DeFiScoring/model/issues/114)). The flow with a signature is tested against a stand-in only.
+- The installed Rust authority supports `model_admit` and `model_qualify` with test principals. Installed-process tests verify the signed ledger and withdrawal, but this standing is not operational approval. Real admission and qualification require independently reviewed trust policy, the exact installed artifacts and a current human decision. [#286](https://github.com/DeFiScoring/model/issues/286)
 - `unchanged()` compares size, times and file number, and does not hash again. A [trial](../inference/trials/README.md) hashes every file once, and looks for a change right before the start.
 - Pinned program files do not include the shared libraries of the system.
 - The digest of a tokenizer inside a GGUF file is not recomputed. The digest of the file covers its bytes.

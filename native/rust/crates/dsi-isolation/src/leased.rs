@@ -28,7 +28,7 @@ pub struct Who {
 pub fn with_reason(e: DsiError) -> DsiError {
     if e.code == "broker_denied" && is_reason(&e.detail) { DsiError::new(e.kind, e.detail) } else { e }
 }
-fn must<T>(d: Decided<T>) -> Result<T> {
+pub(crate) fn must<T>(d: Decided<T>) -> Result<T> {
     let code = d.code;
     d.value.ok_or_else(|| refusal("broker_denied", code))
 }
@@ -89,7 +89,8 @@ impl<J: Jail> Desk<'_, '_, J> {
         Self: Sized,
     {
         let lease = must(self.broker.acquire_lease(&who.session, worktree_id, sha, ttl_ms))?;
-        let mut w = LeasedWorktree { broker: self.broker, runner: self.runner, now: self.now, who, lease, sha: sha.to_owned(), ws: None };
+        let mut w =
+            LeasedWorktree { broker: self.broker, runner: self.runner, now: self.now, who, lease, sha: sha.to_owned(), ws: None, discard_changes: false };
         // If this fails, the lease goes back.
         w.ws = Some(self.runner.create_workspace(repo, sha, &[])?);
         Ok(w)
@@ -118,6 +119,7 @@ pub struct LeasedWorktree<'a, J: Jail> {
     pub lease: Lease,
     sha: String,
     ws: Option<J::Space>,
+    discard_changes: bool,
 }
 impl<J: Jail> LeasedWorktree<'_, J> {
     fn held(&self) -> Held<'_> {
@@ -127,17 +129,19 @@ impl<J: Jail> LeasedWorktree<'_, J> {
     pub fn execute(&mut self, argv: &[&str], options: RunOptions) -> Result<Outcome> {
         let ws = self.ws.as_mut().ok_or_else(|| refusal("worktree_closed", ""))?;
         let at = Place { path: "worktree/", lease: Some((&self.lease.worktree_id, self.lease.fencing_token)) };
-        Desk { broker: self.broker, runner: self.runner, now: self.now }.run(&self.who, ws, at, argv, options)
+        let outcome = Desk { broker: self.broker, runner: self.runner, now: self.now }.run(&self.who, ws, at, argv, options);
+        self.discard_changes |= !outcome.as_ref().is_ok_and(Outcome::can_harvest);
+        outcome
     }
     /// Screens the work folder and hands it over. The worktree is gone afterwards in any case.
     pub fn finish(mut self) -> Result<Accepted> {
         let ws = self.ws.take().ok_or_else(|| refusal("worktree_closed", ""))?;
-        let files = self.runner.harvest(&ws);
+        let files = if self.discard_changes { Ok(Vec::new()) } else { self.runner.harvest(&ws) };
         // Nothing is handed over before the job is gone.
         self.runner.destroy(ws)?;
         let files = files?;
         let files_digest = dsi_contracts::digest(&Value::Array(files.iter().map(Change::to_value).collect()))?;
-        must(self.broker.accept_output(self.held(), || Ok(())))?;
+        must(self.broker.accept_output_at_base(self.held(), &self.sha, || Ok(())))?;
         Ok(Accepted { base_sha: self.sha.clone(), files, files_digest, fencing_token: self.lease.fencing_token })
     }
 }
