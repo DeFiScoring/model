@@ -80,7 +80,7 @@ def station(repo, tmp_path, monkeypatch, request):
             retrieval_profile={"pin": pin(m), "settings": settings(m), "index_digest": index_digest(m), "task_kind": task_kind},
         )
         opts = {"purpose": "engineering", "audience": "programme"}
-        built = run(build_vectors(embedder=p, view=case.store.view(use="embedding", **opts), exclusion=exclusion_for(None, env).digest))
+        built = run(build_vectors(embedder=p, view=case.store.view(use="embedding", **opts), exclusion=exclusion_for(None, env)))
         vectors = fixture.base / "vectors.json"
         vectors.write_text(json.dumps(built))
         vectors.chmod(0o600)
