@@ -62,12 +62,19 @@ class Measured:
     def __init__(self, retriever, meter):
         self.retriever, self.meter = retriever, meter
         self.packing = None
+        self.ordered = []
+        self.supported_sources = set()
 
     async def search(self, **query):
         self.meter.asked = 0
         out = await self.retriever.search(**query)
         self.meter.degraded.update(out.get("degraded", ()))
         if self.packing is not None:
+            self.ordered.append([out["status"], out["passages"]])
+            for passage in out["passages"]:
+                if passage["supported"]:
+                    source = passage["source"]
+                    self.supported_sources.add((source["repo"], source["path"]) if source["kind"] == "git" else (source["source_id"],))
             pack = pack_context(query=query["query"], result=out, budget_tokens=CONTEXT)
             self.packing["refused"] += not pack["ok"]
             if pack["ok"]:
@@ -105,7 +112,7 @@ async def bench(mode, scale):
     vectors = None
     if embedder is not None:
         view = pools["documents"]["store"].view(use="embedding")
-        vectors = await build_vectors(embedder=embedder, view=view)
+        vectors = await build_vectors(embedder=embedder, view=view, exclusion=pools["exclusion"])
         operations.by_arm.clear()
     port = SearchPorts(embedder=embedder, reranker=reranker, vectors=vectors)
     cfg = {**port.settings(), "cache_size": 0}
@@ -123,12 +130,17 @@ async def bench(mode, scale):
     tracemalloc.stop()
     retriever.packing = Counter()
     await evaluate(retriever, **parameters)
+    replay = Measured(create_retriever(**pools, **port.options(), config=cfg), operations)
+    replay.packing = Counter()
+    await evaluate(replay, **parameters)
+    order_digest = digest(retriever.ordered)
     fields = ("queries", "query_digest", "answerable", "unanswerable", "recall", "answered_recall", "budget_recall", "mrr", "precision",
               "correct_abstentions", "wrong_abstentions", "citations", "invalid_citations", "disputes", "disputes_marked", "latency_ms")
     print(json.dumps({
         "mode": mode, "synthetic": True, **{k: result[k] for k in fields},
         "index_scale": scale, "documents": len(cases["documents"]), "code_chunks": len(cases["code"]),
-        "corpus_digest": digest(cases), "result_digest": digest(result["rows"]),
+        "corpus_digest": digest(cases), "result_digest": digest(result["rows"]), "ordered_passages_sha256": order_digest,
+        "stable_order": digest(replay.ordered) == order_digest, "distinct_supported_sources": len(retriever.supported_sources),
         "false_answers": result["unanswerable"] - result["correct_abstentions"],
         "k": DEPTH, "context_tokens": CONTEXT, "calls_per_query": CALLS, "address_space_cap_mib": RSS_CAP,
         "requests": dispatched, "degraded": degraded, "packing": dict(retriever.packing), "additional_peak_kib": round(peak / 1024, 2),

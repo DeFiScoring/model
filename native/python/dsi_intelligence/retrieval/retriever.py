@@ -25,7 +25,7 @@ from ..knowledge.release.exclusion import excluded
 from .contradictions import possible_conflicts
 from .demands import demands_of
 from .filters import filter_problem, matches
-from .identity import profile_of, view_rights
+from .identity import profile_of, vector_rights, view_rights
 from .interface import HISTORICAL
 from .numbers import fixed
 from .question import answer_form, parts_of_question, with_subject
@@ -274,6 +274,11 @@ class Retriever:
                 if (f := _get(own, method)) is not None:
                     setattr(index, method, f)
         return index
+
+    def _index_rights(self, name: str, view: Any = None) -> Any:
+        index_rights = _get(self._vectors.get(name), "rights")
+        bound = view_rights(view) is not None or _get(index_rights, "exclusion") is not None
+        return vector_rights(view, _get(self._exclusion, "digest") if bound else None)
 
     async def _arms(
         self, name: str, index: PoolIndex, docs: list[Record], part: Record, scope: Any, degraded: set[str], signal: CancelToken | None,
@@ -528,13 +533,14 @@ class Retriever:
             except DsiError:
                 return set()
 
-        rights = view_rights(e.view, _get(self._vectors.get("documents", {}).get("rights"), "exclusion") and _get(self._exclusion, "digest"))
+        document_rights = self._index_rights("documents", e.view)
+        code_rights = self._index_rights("code")
         for part in parts:
             lists = {}
             if e.documents:
-                lists["documents"] = await self._rank_pool("documents", e.documents, part, state, degraded, signal, linked, queries, live, rights)
+                lists["documents"] = await self._rank_pool("documents", e.documents, part, state, degraded, signal, linked, queries, live, document_rights)
             if e.code:
-                lists["code"] = await self._rank_pool("code", e.code, part, {"revision": self._revision}, degraded, signal, linked, queries, live)
+                lists["code"] = await self._rank_pool("code", e.code, part, {"revision": self._revision}, degraded, signal, linked, queries, live, code_rights)
             stop_if_cancelled(signal)
             found.append(self._merge(lists, by_id, keys, k))
             ranked += lists.get("documents", [])
@@ -623,7 +629,8 @@ class Retriever:
         if why := await self._check_ports(signal):
             return {**self._refused("retrieval_model_unavailable", base), "degraded": [why]}
         copy_keys = {d["id"]: _copy_key(d) for d in docs}
-        key = self._cache_key(query, as_of, k, filters, base, named, e, docs, copy_keys)
+        pinned = self._pinned()
+        key = self._cache_key(query, as_of, k, filters, base, named, e, docs, copy_keys, pinned)
         permissions = self._ranking_permissions(docs)
         rights = view_rights(e.view, _get(self._exclusion, "digest")) if self._reranker is not None or "learned" in self.config["arms"] else None
         degraded: set[str] = set()
@@ -645,6 +652,8 @@ class Retriever:
             live = self._live(e.view, shown, by_id)
         except Exception as x:
             return self._refused(_code_of(x, "knowledge_unavailable"), base)
+        if (self._embedder is not None or self._reranker is not None) and self._pinned() != pinned:
+            return self._refused("retrieval_model_changed", base)
         if permissions and permissions != self._ranking_permissions(docs):
             return self._refused("retrieval_permissions_changed", base)
         if not cached and self.config["cache_size"] > 0 and not degraded and entry.taken and all(i in live for i in shown):
@@ -691,12 +700,12 @@ class Retriever:
 
     def _cache_key(
         self, query: str, as_of: str, k: int, filters: Mapping[str, Any], base: Record, named: Record, e: _Eligible, docs: Sequence[Record],
-        copy_keys: Mapping[str, str],
+        copy_keys: Mapping[str, str], pinned: str,
     ) -> str:
         """Digest of all that a result depends on, so that a change of any of it asks again."""
         eligible = [[d["id"], d["state"], *_searched(d), d.get("claim"), d.get("stance"), copy_keys[d["id"]]] for d in docs]
         rest = {
-            "pinned": self._pinned(), "query": query, "k": k, "filters": dict(filters), "as_of": as_of, "base": base,
+            "pinned": pinned, "query": query, "k": k, "filters": dict(filters), "as_of": as_of, "base": base,
             "entities": None if self._entities is None else [self._entities.state(), named], "notice": None if e.view is None else e.view.get("notice"),
         }
         # Without a digest the key stays that of the first implementation. Then only the version of the reranker tells of a change.

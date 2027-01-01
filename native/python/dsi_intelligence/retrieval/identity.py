@@ -55,3 +55,10 @@ def view_rights(view: Mapping[str, Any] | None, exclusion: str | None = None) ->
         "audience": view["audience"], "purpose": view["purpose"], "notice": view.get("notice"),
         "channel": view["release"].get("channel"), "exclusion": exclusion,
     }
+
+
+def vector_rights(view: Mapping[str, Any] | None, exclusion: str | None) -> Any:
+    scope = view_rights(view, exclusion)
+    if scope is None and exclusion is not None:
+        return {"exclusion": exclusion}
+    return scope

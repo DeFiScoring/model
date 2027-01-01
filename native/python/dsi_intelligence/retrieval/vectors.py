@@ -16,7 +16,8 @@ from ..core.cancel import Cancelled, CancelToken, guarded
 from ..core.canonical import canonical, digest, sha256, u16, utf8
 from ..core.errors import fail
 from ..core.kit import has_exactly, is_digest, is_int
-from .identity import passage_identity, release_scope, view_rights
+from ..knowledge.release.exclusion import excluded, exclusion_list
+from .identity import passage_identity, release_scope, vector_rights, view_rights
 from .rank import dot, unit
 
 VECTOR_TEXT = "dsi-vector-text/1"
@@ -24,6 +25,7 @@ VECTOR_SCHEMA = "dsi.vector-index.v2"
 _HEADER = ("schema", "model", "text", "scope", "passage", "rights")
 _BAD = MappingProxyType({"problem": "vectors_unverified"})
 _SCOPE_OF_VIEW = object()
+_SYNTHETIC_EXCLUSIONS = exclusion_list(version="vector-default")
 
 
 def _text_of(p: Mapping[str, Any]) -> str:
@@ -97,7 +99,7 @@ def verified_index(index: Mapping[str, Any]) -> Mapping[str, Any]:
 
 async def build_vectors(
     *, embedder: Any, view: Mapping[str, Any] | None = None, chunks: Sequence[Mapping[str, Any]] = (), scope: Any = _SCOPE_OF_VIEW, batch: int = 16,
-    signal: CancelToken | None = None, previous: Mapping[str, Any] | None = None, exclusion: str | None = None,
+    signal: CancelToken | None = None, previous: Mapping[str, Any] | None = None, exclusion: Any = None,
 ) -> dict[str, Any]:
     """Embeds what may be embedded.
 
@@ -105,6 +107,8 @@ async def build_vectors(
     chunks: code chunks, with a scope such as {revision}.
     previous: an earlier index. A vector is reused only for the same model and the same text. What the view no longer allows
     is not taken over, so a revoked passage or a withdrawn right also ends its vector.
+    exclusion: the current evaluation-exclusion port. Signed views require it. The default filters explicit holdout markers
+    and reserved paths for unscoped synthetic callers.
     """
     if view is not None:
         allowed = view.get("use") == "embedding" and not chunks
@@ -112,35 +116,55 @@ async def build_vectors(
         allowed = all((c.get("citation") or {}).get("kind") == "git" for c in chunks)
     if not allowed:
         fail("refused", "embedding_right_missing")
+    if not is_int(batch, 1):
+        fail("usage", "invalid_embedding_batch")
+    policy_digest = getattr(exclusion, "digest", None)
+    if (exclusion is not None and (not is_digest(policy_digest) or not callable(getattr(exclusion, "is_excluded", None)))) or (
+        exclusion is None and view_rights(view) is not None
+    ):
+        fail("refused", "embedding_exclusion_required")
+    policy = _SYNTHETIC_EXCLUSIONS if exclusion is None else exclusion
     if scope is _SCOPE_OF_VIEW:
         scope = release_scope(view["release"]) if view is not None else None
-    pin, identity, rights = pin_of(embedder), passage_identity(embedder), view_rights(view, exclusion)
+    pin, identity, rights = pin_of(embedder), passage_identity(embedder), vector_rights(view, policy_digest)
     prior = verified_index(previous) if previous is not None else _BAD
     # Reuse only from a compatible space and permissions. Reselect every member from the new embedding view.
     same_rights = digest(prior.get("rights")) == digest(rights)
     same_model = prior.get("text") == VECTOR_TEXT and digest(prior.get("passage")) == digest(identity)
     old = prior["entries"] if same_model and same_rights else {}
     entries: dict[str, dict[str, Any]] = {}
-    todo = []
+    reused = 0
+    pending: list[tuple[str, str, str, str]] = []
     for p in view["passages"] if view is not None else chunks:
+        stop_if_cancelled(signal)
+        if excluded(policy, p):
+            continue
         text = _text_of(p)
         entry, text_digest = old.get(p["id"]), sha256(text)
         if entry is not None and entry["digest"] == p["digest"] and entry["text"] == text_digest:
             entries[p["id"]] = {**entry, "vector": list(entry["vector"])}
+            reused += 1
         else:
-            todo.append((p["id"], p["digest"], text, text_digest))
-    reused = len(entries)
-    for i in range(0, len(todo), batch):
-        stop_if_cancelled(signal)
-        part = todo[i : i + batch]
-        vectors = _check(await guarded(embedder.embed([text for _, _, text, _ in part], signal=signal), signal), len(part), embedder.dim)
-        for (passage, passage_digest, _, text_digest), vector in zip(part, vectors, strict=True):
-            entries[passage] = {"digest": passage_digest, "text": text_digest, "vector": vector}
+            pending.append((p["id"], p["digest"], text, text_digest))
+            if len(pending) == batch:
+                await _embed_batch(embedder, pending, entries, signal)
+                pending.clear()
+    if pending:
+        await _embed_batch(embedder, pending, entries, signal)
+    stop_if_cancelled(signal)
     index = {
         "schema": VECTOR_SCHEMA, "model": pin, "text": VECTOR_TEXT, "scope": scope, "passage": identity, "rights": rights,
         "reused": reused, "entries": entries,
     }
     return {**index, "generation": _generation(index)}
+
+
+async def _embed_batch(
+    embedder: Any, batch: Sequence[tuple[str, str, str, str]], entries: dict[str, dict[str, Any]], signal: CancelToken | None,
+) -> None:
+    found = await guarded(embedder.embed([text for _, _, text, _ in batch], signal=signal), signal)
+    for (passage, passage_digest, _, text_digest), vector in zip(batch, _check(found, len(batch), embedder.dim), strict=True):
+        entries[passage] = {"digest": passage_digest, "text": text_digest, "vector": vector}
 
 
 def vector_problem(index: Mapping[str, Any] | None, embedder: Any, scope: Any, *, rights: Any = None) -> str | None:
