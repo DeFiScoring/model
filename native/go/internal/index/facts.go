@@ -15,12 +15,12 @@ import (
 
 // The digest of the extractor covers the code that shapes an index, so a changed rule can never use facts of an older one.
 //
-//go:embed syntax.go js.go python.go rust.go link_python.go link_rust.go text.go facts.go sql.go link.go build.go policy.go types.go
+//go:embed syntax.go js.go python.go rust.go golang.go link_python.go link_rust.go link_go.go text.go facts.go sql.go link.go build.go policy.go types.go
 var sources embed.FS
 
 // Extractor names this program and the rules for evaluation material. An index of another extractor or with other rules is refused.
 var Extractor = func() ExtractorInfo {
-	x := ExtractorInfo{Evaluation: evalpath.Digest(), Name: "dsi-index", Version: "4", JS: ParserInfo{Name: "dsi-tree-sitter", Version: ParserVersion}}
+	x := ExtractorInfo{Evaluation: evalpath.Digest(), Name: "dsi-index", Version: "5", JS: ParserInfo{Name: "dsi-tree-sitter", Version: ParserVersion}}
 	parts := []any{x.JS.Name, x.JS.Version, x.Evaluation}
 	files, err := fs.Glob(sources, "*.go")
 	if err != nil {
@@ -58,6 +58,10 @@ func ExtractFacts(path, language string, data []byte) *Facts {
 		pythonFacts(text, f)
 	case "rust":
 		rustFacts(text, f)
+	case "go":
+		goFacts(path, data, f)
+	case "go-mod":
+		goManifest(text, f)
 	case "cargo":
 		cargoFacts(text, f)
 	default:

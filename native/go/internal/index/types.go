@@ -195,6 +195,7 @@ type Facts struct {
 	Crate                 *Crate         `json:"crate,omitzero"`
 	Errors                []SyntaxError  `json:"errors"`
 	Exports               []Export       `json:"exports"`
+	Go                    *GoFile        `json:"go,omitzero"`
 	Imports               []Import       `json:"imports"`
 	Language              string         `json:"language"`
 	MemberCalls           Counts         `json:"member_calls,omitempty"` // the unresolved calls that name a member, by that name
@@ -212,6 +213,12 @@ type Facts struct {
 	Unreadable            string         `json:"unreadable,omitzero"`
 	UnresolvedMemberCalls int            `json:"unresolved_member_calls"`
 	Uses                  []Use          `json:"uses"`
+}
+
+// GoFile is file-local metadata, independent of the directory and module chosen during linking.
+type GoFile struct {
+	Package     string `json:"package"`
+	Conditional bool   `json:"conditional,omitzero"`
 }
 
 // MarshalJSONTo writes only the reason for a file that cannot be read.
@@ -347,6 +354,7 @@ type File struct {
 	Blob                  string        `json:"blob"`
 	Bytes                 int64         `json:"bytes"`
 	Errors                []SyntaxError `json:"errors"`
+	Go                    *GoFile       `json:"go,omitzero"`
 	Language              OrNull        `json:"language"`
 	MemberCalls           Counts        `json:"member_calls,omitempty"`
 	Module                OrNull        `json:"module"`

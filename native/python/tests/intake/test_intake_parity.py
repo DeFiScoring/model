@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import random
 import shutil
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -356,24 +357,43 @@ def _files(root: Path) -> dict[str, bytes]:
 def test_the_same_exports_give_the_same_store_byte_for_byte(tmp_path: Path) -> None:
     r = random.Random(7)
     runs = [history(r, 12) for _ in range(40)]
+    runs.append([bundle([
+        {"path": "parent.md", "data": "Restricted source.", "access_class": "restricted"},
+        {"path": "child.md", "data": "Public-labelled child.", "access_class": "public", "parent_key": f"src_{sha256('parent.md')[:32]}"},
+    ])])
     theirs = node(_IMPORT, [{"dir": str(tmp_path / f"js-{i}"), "exports": [_given(x) for x in exports]} for i, exports in enumerate(runs)])
     reasons: set[str] = set()
-    served = copies = 0
+    served = copies = held = tightened = 0
     for i, (exports, t) in enumerate(zip(runs, theirs, strict=True)):
         ours = _import(tmp_path / f"py-{i}", exports)
         assert ours["out"] == t["out"], i
         last = {id: x["versions"][-1] for id, x in open_store(tmp_path / f"py-{i}").load_index()["records"].items()}
         marked = {v["object_digest"] for v in last.values() if v.get("eval_holdout")}
-        # A copy of evaluation material is marked here and not in the legacy version. Nothing else differs.
-        expected = [{**c, "eval_holdout": True} if last[c["candidate_id"]]["object_digest"] in marked else c for c in t["candidates"]]
-        copies += canonical(expected) != canonical(t["candidates"])
+        # Use the legacy citations and source classifications to check the narrower read policy independently.
+        by_source = {v["source_key"]: v for v in last.values()}
+        expected = []
+        store = open_store(tmp_path / f"js-{i}")
+        for c in t["candidates"]:
+            parents = [by_source[key] for key in c["lineage"] if key in by_source]
+            if any(parent["outcome"] == "held" for parent in parents):
+                held += 1
+                assert resolve_citation(store, c["citation"]) is None, i
+                continue
+            classes = {p["access_class"] for p in parents}
+            access = next(label for label in ("restricted", "programme-internal", "public") if label in classes)
+            tightened += access != c["access_class"]
+            substitute = {**c, "access_class": access}
+            if last[c["candidate_id"]]["object_digest"] in marked:
+                copies += not substitute.get("eval_holdout")
+                substitute["eval_holdout"] = True
+            expected.append(substitute)
         assert canonical(ours["candidates"]) == canonical(expected) and ours["status"] == t["status"], i
         assert _files(tmp_path / f"py-{i}") == _files(tmp_path / f"js-{i}"), i
         reasons |= {k for o in ours["out"] if "ok" in o for k in o["ok"].get("reasons", {})}
         served += len(ours["candidates"])
-        store = open_store(tmp_path / f"js-{i}")
-        assert all(resolve_citation(store, c["citation"]) == c["text"] for c in t["candidates"]), i
-    assert copies > 0 and served > 100 and {"older_export", "older_revision", "revision_content_conflict", "revision_order_unknown", "access_class_withheld", "disposition_hold"} <= reasons, reasons
+        assert all(resolve_citation(store, c["citation"]) == c["text"] for c in expected), i
+    assert copies and held and tightened and served > 100
+    assert {"older_export", "older_revision", "revision_content_conflict", "revision_order_unknown", "access_class_withheld", "disposition_hold"} <= reasons
 
 
 def test_both_implementations_can_take_turns_on_one_store(tmp_path: Path) -> None:
@@ -398,7 +418,7 @@ def test_citations_resolve_the_same_also_inside_a_character(tmp_path: Path) -> N
     same(citations, lambda c: resolve_citation(store, c), node(code, {"dir": str(tmp_path / "s"), "citations": citations}))
 
 
-def test_reviews_queues_and_approved_manifests_are_the_same() -> None:
+def test_reviews_queues_and_manifests_match_the_reference_with_evaluation_closed() -> None:
     r = random.Random(9)
     cases = []
     for _ in range(1500):
@@ -423,7 +443,42 @@ def test_reviews_queues_and_approved_manifests_are_the_same() -> None:
         queue = review_queue(draft=draft, report=c["report"], change=c["change"], log=log)
         return [attempt(lambda: check_review(c["review"], draft, log)), queue, review_template(queue), attempt(lambda: approved_manifest(draft=draft, log=log))]
 
-    same(cases, ours, node(code, cases))
+    legacy_results = node(code, cases)
+    # The legacy manifest already knows how to keep a source closed when a review marked it as evaluation material.
+    # Record that mark for the only reserved path in the generator so the legacy manifest is an independent expected result.
+    extra, positions = [], []
+    for n, c in enumerate(cases):
+        named = [m for m in c["draft"]["members"] if m["path"] == "holdout/x.md"]
+        if named:
+            marks = [{"source_key": m["source_key"], "sha256": m["sha256"], "eval_holdout": True} for m in named]
+            log = [{"at": "2026-01-01T00:00:00Z", "review": {"reviewer": "custodian", "decided_at": "2026-01-01T00:00:00Z", "items": marks}}, *c["log"]]
+            extra.append({**c, "log": log})
+            positions.append(n)
+    protected_manifests = {n: r["ok"][3] for n, r in zip(positions, node(code, extra), strict=True)}
+    changed = 0
+    for n, (c, legacy_result) in enumerate(zip(cases, legacy_results, strict=True)):
+        checked, queue, template, manifest = legacy_result["ok"]
+        protected = {m["source_key"] for m in c["draft"]["members"] if m["path"] == "holdout/x.md"}
+        protected.update(i["source_key"] for e in c["log"] for i in e["review"]["items"] if i.get("eval_holdout") is True)
+        for i in queue["items"]:
+            if i["source_key"] in protected:
+                changed += i["status"] == "opened"
+                i["evaluation_material"] = True
+                if i["status"] == "opened":
+                    i["status"] = "kept_closed"
+        priority = {"changed_since_review": 0, "to_review": 1}
+        queue["items"].sort(key=lambda i: (
+            bool(i.get("evaluation_material")), priority.get(i["status"], 2), i["required_export"] is None, i["path"].encode("utf-16-be"),
+        ))
+        queue["counts"] = dict(Counter(i["status"] for i in queue["items"]))
+        template["items"] = [i for i in template["items"] if i["source_key"] not in protected]
+        expected_manifest = protected_manifests.get(n, manifest)
+        if "ok" in expected_manifest:
+            approved = expected_manifest["ok"]
+            seal_times = [e["at"] for e in c["log"] if any(i.get("eval_holdout") is True and i["source_key"] in protected for i in e["review"]["items"])]
+            approved["exported_at"] = max(approved["exported_at"], *seal_times) if seal_times else approved["exported_at"]
+        assert ours(c) == [checked, queue, template, expected_manifest], n
+    assert changed > 0 and protected_manifests
 
 
 def test_a_legacy_home_continues_with_the_python_command(tmp_path: Path) -> None:

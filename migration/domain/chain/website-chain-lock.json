@@ -1,0 +1,23 @@
+{
+  "schema": "dsi.coverage-chain-lock/1",
+  "note": "Pinned inputs for the offline Rust chain-source comparison. Does not grant access to any product source.",
+  "repository": "https://github.com/DeFiScoring/website",
+  "revisions": {
+    "session21": {
+      "commit": "43438c2c51ea93baa4f95e34c45d653a8e134fe1",
+      "files": {
+        "test/chain-conformance.mjs": "149b895a1a93112906bcf8a5be31eb85595e1fd8c17da3ad3c3a7f82086d247a",
+        "worker/lib/chain/interface.js": "78dda0faeabc7cb797fe3bbf672631ac66b1d9b37eff2957c5b43e305c822f16",
+        "docs/decisions/cloudflare-network-admission.json": "62135b6912f824a13f3b36e671ecc9582f12bb38a6bee536c42a240ab65dcdba"
+      }
+    },
+    "session21-current": {
+      "commit": "cd2ae32530765360e5ebe5626f2a2e4c8bad7a59",
+      "files": {
+        "test/chain-conformance.mjs": "149b895a1a93112906bcf8a5be31eb85595e1fd8c17da3ad3c3a7f82086d247a",
+        "worker/lib/chain/interface.js": "78dda0faeabc7cb797fe3bbf672631ac66b1d9b37eff2957c5b43e305c822f16",
+        "docs/decisions/cloudflare-network-admission.json": "62135b6912f824a13f3b36e671ecc9582f12bb38a6bee536c42a240ab65dcdba"
+      }
+    }
+  }
+}

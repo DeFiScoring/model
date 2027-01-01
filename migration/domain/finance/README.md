@@ -24,12 +24,12 @@ All data is synthetic. A frozen answer of the old code shows that the port agree
 
 ## The published contracts
 
-`contract/aave.py` compiles the Aave packages of the npm registry with the published compiler and asks them in a local virtual machine. The answers are those of the code that Aave released, and nothing of this repository takes part in them. The program checks the digest of each package and of the compiler. The contracts are under the Business Source License, so they are read from the package and are not in this repository. How to call it is at the top of the file.
+`contract/aave.py` compiles the pinned Aave npm packages and the tagged v3.7 source archive, then asks those contracts in a local virtual machine. It uses the published compiler and checks the digests of the source archives and the compiler. Contract sources are external inputs. The commands are at the top of the file.
 
 - The harness stands in for tokens, prices and the storage of a pool. It has one collateral, one debt and two other balances, indexes of one, and no efficiency or isolation mode.
 - On 2026-12-27, seed 1 with 60 cases for each family and release became the vectors above. Seed 27122026 with 1,000 cases each, 12,000 in all, agrees to the last unit and is not stored. `DSI_AAVE_CASES=FILE cargo test -p dsi-domain-tools --test contracts` compares such a file.
 - v3.5 rounds the value of a debt up, and the debt that all collateral pays for. When the seizures of v3.4 and v3.5 are asked under the name of the other release, 5 of the 120 stored ones differ, so the vectors notice the wrong rule.
-- The published npm contract vectors end at v3.6. v3.7 coverage uses pinned source comparisons and hand-worked vectors.
+- The frozen npm contract vectors end at v3.6. Regenerating the 180 v3.6 vectors with the updated harness reproduced the frozen records. The v3.7 release comparison uses the tagged source archive as described below.
 - The same session wrote the harness and the engine. A second person has to repeat it and read the harness.
 
 ## Aave v3.7 seizure quote and reserve rates
@@ -58,11 +58,27 @@ also uses method version 2. Its inputs describe one reserve using the
 published curve and virtual balances.
 [DefaultReserveInterestRateStrategyV2.sol](https://github.com/aave-dao/aave-v3-origin/blob/cff15de6d1271b0c800fc001f4aea4c263e8a597/src/contracts/misc/DefaultReserveInterestRateStrategyV2.sol)
 
-The independently generated Python oracle covers v3.3 and v3.4 seizure.
-The additional v3.7 rounding, cap and base-precision cases were worked by
-hand from the pinned contract. The source and test results are available
-for Session 12 to generate independent v3.7 vectors. Rolling back restores
-receipt method version 1 for both tools and its v3.7 refusals.
+The independent Python oracle covers v3.3 and v3.4 seizure. The local EVM
+comparison for v3.7 used compiler 0.8.27, the release's Shanghai target and
+seed 240026. Both Rust profiles agreed with the 600 contract-generated
+cases. They include 117 liquidations, 73 dust refusals, 10 healthy
+positions, 108 valid rate curves, 92 rate refusals and 200 interest
+factors. The vector file SHA-256 was
+`5637ae4be47c335d937882fe03f64f2df1c1b7a7ed0d0e9227e00020f120cf89`.
+The pinned source archive SHA-256 was
+`4d926df5f6fe12100aaa8f26032cfc37026f623f4711ad938e1cedd3466bddf3`.
+
+With the downloads and pinned dependencies listed in `contract/aave.py`
+available, run the harness from the model root and pass its vectors to the
+existing domain-tool test.
+
+```bash
+python3 migration/domain/finance/contract/aave.py --packages PACKAGES --compiler SOLC_JS --release aave-v3.7 --count 200 --seed 240026 > v37-cases.jsonl
+# From native/rust, use the absolute path from the previous command.
+DSI_AAVE_CASES=/path/to/v37-cases.jsonl cargo test --release --locked --offline -p dsi-domain-tools --test contracts
+```
+
+Independent review can repeat the contract comparison using evaluator-controlled cases. Rolling back the earlier v3.7 engine change restores receipt method version 1 for both tools and its v3.7 refusals.
 
 ## Source files
 
@@ -172,7 +188,7 @@ The session of #125 repeated its blind check on `a63e2016c7d9ab9a5fae9e6d5dc8c58
 
 | Family | Rust | Limits |
 |---|---|---|
-| `aave.seizure` | `dsi-finance` `seizure` | `aave-v3.3` and `aave-v3.4`. The rounding of later releases was not read, so they are refused (`unsupported_release`). Health factor and whole debt are what the contract reports. No efficiency or isolation mode |
+| `aave.seizure` | `dsi-finance` `seizure` | Engine coverage runs from `aave-v3.3` through `aave-v3.7`. The independent Python seizure oracle covers v3.3 and v3.4. The v3.7 path uses eight-decimal base units and pinned release arithmetic. The caller supplies the health factor and total debt, with mode-specific inputs resolved separately. |
 | `measure.leverage` | `dsi-risk` `measures` | A definition, and no statement about a contract |
 | `measure.liquidation_price` | `dsi-risk` `measures` | The exact price of one asset while all others stay. `dsi-finance` `boundary` is another method: it searches the integers of one market |
 | `stress.cascade` | `dsi-risk` `forced_selling` | One asset. Liquidators also sell at a loss. `stress.break_even_cascade` is another rule, in `cascade`, and neither stands in for the other |
@@ -189,6 +205,77 @@ The rules come from the docstrings of the oracle and from the release notes that
 | 2841887850 | 40,000 | 40,000 | 0 | 0 | `f2f9dc0b3124133545915fef4d854f7eb54fd88347a8bc05a1940232b51a8b6b` | `e02ee7c4b0d31419f69ea5e965947682c1fcc7753039d465edfc0f9ecba584ef` |
 
 **Broken and extreme inputs.** In 36,000 cases of these families one to three fields were changed to zero, the largest number, one more than it, a negative number, null or rubbish. No number differed. In 6 to 7 percent both sides gave no number and called the reason differently. This run found two defects, which are corrected: a seizure did not notice that the value of the collateral overflows when the whole debt may be repaid, where the contract reverts, and a bonus above 100 percent was accepted. Two differences are left on purpose. The cascade refuses a price of zero before the shock, because here zero means that no price was read. It also refuses more than 1,000 rounds.
+
+### Point-in-time lending and bounded stress checks
+
+The base for these checks is `f3f0f17357686b03d8c7d05cbed56c7d9168c20d`. The website reference is read-only at `43438c2c51ea93baa4f95e34c45d653a8e134fe1`. Its recorded compatibility drift includes `worker/lib/loan-health.js`. The calculations use the pinned protocol sources above and synthetic fixtures, including an independently worked health-factor boundary for every supported Aave profile.
+
+The refreshed website groups accounts by chain and canonical EVM address, and withholds results when chain labels are ambiguous. A domain call binds one chain through its evidence and receives already separated account netting sets. Translating revised product positions into those sets requires a reviewed adapter for the refreshed website revision.
+
+| Method | Verified boundary | Evidence and limits |
+|---|---|---|
+| Aave fixed account | Disabled collateral and zero balances are excluded before valuation. A counted leg with a zero price is refused. At 100 collateral, 80% threshold and 80 debt, health is exactly one. A one-unit loss crosses the boundary. | All five Aave release profiles. Each wallet remains a separate netting set. The snapshot can still contain distinct legs with the same asset label. |
+| Deployment-to-method lookup | Implementation and release claims must both cover the requested block. End blocks and review expiries are exclusive. Future, withdrawn, conflicting and cross-network evidence cannot select a method. The answer intersects the windows of agreeing claims. | Claim dates and the implementation entity are required for non-synthetic views. The lookup selects a calculation from dossier evidence. Deployed bytecode verification and admission remain separate. |
+| Exact leverage and liquidation price | Assets over positive equity and the price of one collateral leg with the other prices held constant use exact fractions. The market-specific first-safe-integer search remains available. | Independent oracle compares the definitions. The returned hypothetical price has the caller's quote unit. |
+| Aave seizure | The release rules determine close factor, debt and collateral caps, fees, dust and smallest-unit rounding. | The pinned v3.7 liquidation source was checked at `cff15de6d1271b0c800fc001f4aea4c263e8a597`. It supports a quote about the specified input. Reserve flags, grace periods, share settlement and deployed status require additional verified state. |
+| Loss-taking and break-even cascades | Both accept 1 through 1,000 rounds. A stop inside that range preserves the explicit nonconvergence outcome and its bounds. A larger requested limit is refused. | The two-asset break-even fixture repays 80 and 96 across two rounds while consuming all 5/2 units of shared bid depth. It leaves 14 out of 190 debt. At a two-round limit, the result reports a shortfall range of 0 through 14. |
+
+Use the crate tests and the independent finance judge to repeat the checks. The Rust adapter reads the case inputs. The judge recomputes the expected values from those cases and compares them with the Rust results. Its Python expected-output generator and rules belong to the independent evaluation workstream.
+
+```bash
+# From native/rust
+cargo test --locked --offline -p dsi-finance -p dsi-risk -p dsi-domain-tools --no-fail-fast
+cargo test --release --locked --offline -p dsi-finance -p dsi-risk -p dsi-domain-tools --no-fail-fast
+cargo clippy --locked --offline -p dsi-finance -p dsi-risk --all-targets -- -D warnings
+cargo build --release --locked --offline -p dsi-finance -p dsi-risk --example oracle_answers --example lending_load --example risk_load
+
+# From native/python/eval
+python3 -m dsi_eval.finance vectors --seed 240025 --count 14000 --out FINANCE_CASES
+../../rust/target/release/examples/oracle_answers < FINANCE_CASES/cases.jsonl > results.jsonl
+python3 -m dsi_eval.finance judge --cases FINANCE_CASES/cases.jsonl --results results.jsonl
+```
+
+Independent review can rerun the documented seed and use fresh evaluator-controlled inputs. The Python seizure oracle still covers v3.3 and v3.4. The local EVM supplies release-specific evidence for the later versions. This change uses no persisted runtime state or schema migration. To roll back, restore the previous build and keep any result that depends on a superseded method or uncertain deployment out of subsequent analysis.
+
+The independent judge agreed on 14,000 cases across all 14 families, with zero missing results, unsupported cases or discrepancies. The base and candidate output files were byte-identical. The four families from #228 accounted for 934 seizure cases and 933 cases each for leverage, liquidation price and forced selling. The judge treated 1,267 different refusal reason strings as equivalent. For the break-even shortfall it checked 861 exact ranges and 54 conservative upper bounds. The judge left 18 bounds unjudged under its convergence rules. The case SHA-256 was `5e32a134e57180fe80d348ef2b01f50232b5f34c6a13dbac9a60905fdff26783`. The engine output SHA-256 was `a04229428371553d50c79b6a43fbd66fa70869646c535dc4a51bf2c5ffff7203`.
+
+The independent portfolio evaluator also exercised the candidate's installed `answer_pack` via the typed receipt boundary. It counted nine calculated, seven partial, ten refused and one unsupported case, with zero incorrect or unrun cases. Position-level agreement covered 520 Comet and 517 Morpho entries. The standalone installed-portfolio test passed. The report retains the evaluator fixture revision `1d7a4b12f8fe32fd9fbdee9d06f9f974eedc862d`. The candidate executable was pinned separately by SHA-256 `b430dcb0de5ca72b443db71f96892e57ee0ad63b5f638d1e2f21260b5adb9419`. Run the portfolio checks as documented in the [independent evaluator guide](../../../native/python/eval/dsi_eval/coverage/README.md).
+
+The locked website comparison used commit `d740b7258cf955ba16dcd1bbd9726634cf62a8a4` and 4,003 Comet and Morpho calculation rows. Its digest was `34c49bd8e82622d30b2724a2659a91d6b1d04b264aa9892a93da647e5102653f`, the recorded value, with zero changed rows or unexplained boundary cases. The later website compatibility drift and the locked comparison refer to different revisions.
+
+The matched load replay used Rust 1.97.0 release builds on Linux x86-64, seed `240024`, and the same input files on both revisions. The lending runs used `lending_load generate 200 240024` and 400 snapshots at the second size. The risk runs used `risk_load generate 1000 240024 20` and 2,000 jobs per family at the second size. Replay each file through the matching example's `run` command.
+
+| Workload | Base units/s | Candidate units/s | Base p50/p95 µs | Candidate p50/p95 µs | Base/candidate peak RSS KiB |
+|---|---:|---:|---:|---:|---:|
+| 20,000 accounts | 2,096 | 3,393 | 40,390 / 108,866 | 22,920 / 67,866 | 4,960 / 4,948 |
+| 40,000 accounts | 3,954 | 3,434 | 18,703 / 61,808 | 17,377 / 80,026 | 4,936 / 4,952 |
+| 1,000 cascade jobs | 178 | 162 | 1,778 / 24,594 | 1,791 / 25,625 | 4,196 / 4,196 |
+| 2,000 cascade jobs | 178 | 205 | 1,836 / 24,720 | 1,612 / 23,618 | 4,300 / 4,304 |
+
+Lending latency is for one 100-account snapshot. Risk latency is for one 20-account cascade. The observations describe single runs on a shared runner under concurrent verification load. Throughput changes need an isolated repeat. Both builds returned the same output digests at each size: lending `08439dfa7621c88c2b753402f85c2889c8d7f2f441faaf3bee8621e9809f05ee` and `48ffeb97cb31a22ade4073d789b578f58ad731ee606e790342d06e7d75cf4962`, risk `cbb4748a918c0c2ae9a956a74c83f31da21045ff6e950af21036a866afa7925d` and `21ad2f424e27ea6e1a2354cfa2b654dfaf4a88001bf238bdca61dda0f48ad78f`.
+
+## Portfolio evidence and sensitivity
+
+`exposure.positions` treats portfolio searches and individual readings as separate records.
+Each calculation requires evidence pinned to the portfolio's claimed block. A missing block
+or evidence across different heights gives an explicit abstention. The shared call checker
+continues to reject evidence from another chain and to abstain on conflicting hashes or
+unconfirmed blocks. A fresh block observation can still contain an old oracle price.
+The current verdict applies the smaller of the call and input price-age limits. The contract
+verdict retains an observed stale price when the named contract would still read it.
+
+A blank search name or repeated search for the same venue is refused. Named unanswered
+venues remain visible alongside any confirmed breach. The receipt only covers its stated
+search and supported Compound III and Morpho Blue methods. It keeps each position's collateral
+and debt in its own liquidation set. Correlated oracle groups count a position once per upstream
+and refuse negative gross values or two holders for the same position identity.
+
+The Aave fixed-point API checks counted token units, indices, liquidation thresholds and
+loan-to-value limits before doing arithmetic. The mixed-decimal fixture uses two synthetic
+collaterals and a six-decimal debt. Reducing either collateral price alone leaves the account
+healthy. The prices 120 and 45 place it exactly at the `1` health boundary. Reducing the second
+price to 44 moves the exact health ratio to `124/125` and the contract verdict to eligible.
+The same fixture verifies that the v3.7 borrowing limit is rounded down before subtracting debt.
 
 ## Where numbers are not exact
 

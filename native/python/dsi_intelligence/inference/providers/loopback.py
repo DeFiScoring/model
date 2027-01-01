@@ -16,6 +16,7 @@ import json
 import re
 from array import array
 from collections.abc import Callable, Sequence
+from hashlib import sha256
 from typing import Any
 
 from ...core.cancel import CancelToken
@@ -262,7 +263,7 @@ class LoopbackProvider:
         limits = {k: self._model[k] for k in ("id", "context_tokens", "max_output_tokens")}
         return {"contract": self._contract, "models": [{**limits, "features": list(self._features)}]}
 
-    def _body(self, call: dict[str, Any]) -> dict[str, Any]:
+    def prompt_payload(self, call: dict[str, Any], *, schema: dict[str, Any] | None = None) -> dict[str, Any]:
         temperature = call.get("temperature")
         body: dict[str, Any] = {
             "model": self._wire_model, "messages": call["messages"], self._dialect["max_tokens"]: call["max_output_tokens"],
@@ -278,14 +279,20 @@ class LoopbackProvider:
             # A warm prefix can change float rounding, so a seeded call starts cold.
             body["cache_prompt"] = "seed" not in call
         if call.get("response_format") == "json":
-            scope = current_scope()
-            schema = scope.schema if scope else None
             wrapped = {"type": "json_schema", "json_schema": {"name": "output", "strict": True, "schema": schema}}
             body["response_format"] = wrapped if schema is not None else {"type": "json_object"}
         return body
 
+    @staticmethod
+    def serialize_prompt(payload: dict[str, Any]) -> bytes:
+        return _wire(payload)
+
     async def generate(self, call: dict[str, Any], *, signal: CancelToken | None = None) -> dict[str, Any]:
-        body, t0 = _wire(self._body(call)), self._now()
+        scope = current_scope()
+        body, t0 = self.serialize_prompt(self.prompt_payload(call, schema=scope.schema if scope else None)), self._now()
+        if scope is not None and scope.payload_digest is not None and sha256(body).hexdigest() != scope.payload_digest:
+            scope.dispatched = False
+            raise InferenceError("context_exceeded", "prompt_plan_changed")
 
         async def receive(res: Response) -> dict[str, Any]:
             if res.status != 200:
@@ -328,7 +335,7 @@ class LoopbackProvider:
             raise InferenceError("capability_unsupported", "embeddings")
 
         async def receive(res: Response) -> dict[str, Any]:
-            return _vectors(await _read_ok(res, _MAX_EMBEDDING_BYTES), len(texts))
+            return _vectors(self._numeric_reply(await _read_ok(res, _MAX_EMBEDDING_BYTES)), len(texts))
 
         body = _wire({"model": self._wire_model, "input": list(texts), "encoding_format": "float"})
         return await request(self._target, method="POST", path="/v1/embeddings", body=body, signal=signal, on_response=receive)
@@ -340,10 +347,19 @@ class LoopbackProvider:
             raise InferenceError("capability_unsupported", "reranking")
 
         async def receive(res: Response) -> dict[str, Any]:
-            return _scores(await _read_ok(res), len(texts))
+            return _scores(self._numeric_reply(await _read_ok(res)), len(texts))
 
         body = _wire({"model": self._wire_model, "query": query, "documents": list(texts)})
         return await request(self._target, method="POST", path="/v1/rerank", body=body, signal=signal, on_response=receive)
+
+    def _numeric_reply(self, raw: str) -> Any:
+        try:
+            reply = parse_json(raw)
+        except ValueError:
+            raise InferenceError("malformed_output") from None
+        if isinstance(reply, dict) and "model" in reply and reply["model"] != self._wire_model:
+            raise InferenceError("backend_identity_mismatch", "served model differs")
+        return reply
 
 
 def _wire(body: dict[str, Any]) -> bytes:
@@ -371,23 +387,15 @@ def _tokens_in(j: Any) -> int:
     return n
 
 
-def _scores(raw: str, wanted: int) -> dict[str, Any]:
+def _scores(j: Any, wanted: int) -> dict[str, Any]:
     """The server sorts its answer by score. A score is any finite number, and it can be negative."""
-    try:
-        j = parse_json(raw)
-    except ValueError:
-        raise InferenceError("malformed_output") from None
     scores = [_get(r, "relevance_score") for r in _by_index(_get(j, "results"), wanted, "scores")]
     if not all(map(finite, scores)):
         raise InferenceError("malformed_output", "scores")
     return {"scores": scores, "tokens_in": _tokens_in(j)}
 
 
-def _vectors(raw: str, wanted: int) -> dict[str, Any]:
-    try:
-        j = parse_json(raw)
-    except ValueError:
-        raise InferenceError("malformed_output") from None
+def _vectors(j: Any, wanted: int) -> dict[str, Any]:
     vectors = [_get(r, "embedding") for r in _by_index(_get(j, "data"), wanted, "embedding shape")]
     dim = len(vectors[0]) if vectors and isinstance(vectors[0], list) else 0
     if not dim or any(not isinstance(v, list) or len(v) != dim or not all(map(finite, v)) for v in vectors):
