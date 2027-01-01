@@ -90,16 +90,65 @@ class Verdicts(unittest.TestCase):
         return p, report, judge(p, runs, reg, **{**given, **over})
 
     def test_go_needs_everything_and_still_qualifies_nothing(self):
-        p, report, v = self.judged(usually=True)
+        plan, _, _ = usual()
+        profiles = {plan["arms"][1]["identity"]["profile"]["digest"]: digest("registry profile")}
+        p, report, before = self.judged(usually=True, profiles=profiles)
+        selected = rows_of(before)["one"]
+        subject = {
+            "schema": "dsi.portfolio-identity-subject/1",
+            "context": before["lineage"],
+            "arm": selected["binding"],
+            "decision": {key: selected[key] for key in ("verdict", "against", "missing")},
+        }
+
+        def verify(candidate):
+            return digest("independently reviewed synthetic receipt") if candidate == subject else None
+
+        _, _, v = self.judged(usually=True, profiles=profiles, verifier=verify)
         self.assertEqual((rows_of(v)["one"]["verdict"], rows_of(v)["one"]["missing"]), ("go", []))
         self.assertIs(v["qualified"], False)
-        record = record_for(v, p, report, "one", scope="protocol questions, local", now=s.NOW, valid_until=s.LATER)
+        options = {
+            "scope": "protocol questions, local",
+            "now": s.NOW,
+            "valid_until": "2026-06-10T00:00:00Z",
+            "register": s.register(),
+            "scan": s.clean_scan(p)[0],
+            "verifier": verify,
+        }
+        prepared = record_for(v, p, report, "one", **options)
+        self.assertEqual((prepared["status"], prepared["authorized_by"]), ("provisional", None))
+
         swapped = {**p, "arms": [p["arms"][0], {**p["arms"][1], "identity": s.identity("replacement")}]}
         with self.assertRaisesRegex(TypeError, "^no_go$"):
-            record_for(v, swapped, report, "one", scope="x", now=s.NOW, valid_until=s.LATER)
-        self.assertEqual((record["status"], record["authorized_by"]), ("provisional", None))
-        with self.assertRaises(TypeError):
-            record_for(v, p, report, "rules", scope="x", now=s.NOW, valid_until=s.LATER)
+            record_for(v, swapped, report, "one", **options)
+        with self.assertRaisesRegex(TypeError, "^no_go$"):
+            record_for(v, p, report, "rules", **options)
+        for changed in (
+            {"valid_until": "2026-09-10T00:00:00Z"},
+            {"now": "2026-06-04T00:00:00Z"},
+            {"verifier": lambda _: None},
+            {"scan": None},
+        ):
+            with self.subTest(changed=changed), self.assertRaisesRegex(TypeError, "^no_go$"):
+                record_for(v, p, report, "one", **{**options, **changed})
+
+    def test_a_good_score_does_not_override_an_exceeded_budget(self):
+        p = s.plan()
+
+        def over_budget(rows):
+            rows[-1]["usage"] = {**rows[-1]["usage"], "wall_ms": p["budget"]["max_ms"] + 1}
+
+        runs = [s.run(p, "rules", lambda i: i % 3 == 0), s.run(p, "one", lambda _: True, change=over_budget)]
+        _, _, v = self.judged(p=p, runs=runs)
+        row = rows_of(v)["one"]
+        self.assertIn("budget_exceeded", row["missing"])
+        self.assertNotEqual(row["verdict"], "go")
+
+    def test_an_unsigned_verdict_cannot_prepare_provisional_qualification(self):
+        p, report, v = self.judged(usually=True)
+        self.assertEqual(rows_of(v)["one"]["verdict"], "go")
+        with self.assertRaisesRegex(TypeError, "^no_go$"):
+            record_for(v, p, report, "one", scope="local", now=s.NOW, valid_until=s.LATER)
 
     def test_each_missing_part_defers(self):
         p, report, _ = self.judged(usually=True)

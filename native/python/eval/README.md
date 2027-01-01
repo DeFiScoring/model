@@ -73,3 +73,5 @@ Reproduce against the exact base and keep real holdout custody, owner permission
 |---|---|---|
 | An integer beyond 2^53 - 1 was rounded | Refused as `unsafe_integer` | A digest must not hide a changed value |
 | The last of two equal keys won | Refused as `duplicate_key` | The same |
+
+The portfolio verdict describes evidence against the registered criteria. A budget violation stays visible even when the remaining cases pass. Preparing a provisional qualification record requires the original criteria and custodian scan and a fresh check of the independent identity proof that was bound at judgement. The record expires by the earlier of the receipt and artifact rights. Human authorization remains a separate operation.
