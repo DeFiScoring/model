@@ -9,7 +9,7 @@ use dsi_replay::canonical::digest;
 use dsi_replay::evidence::instant;
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 /// EIP-1967 slot for a direct implementation address.
 pub const IMPLEMENTATION_SLOT: &str = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
@@ -229,6 +229,10 @@ fn same_slots(a: &State, b: &State) -> bool {
     (&a.implementation, &a.beacon, &a.admin, a.beacon_contract) == (&b.implementation, &b.beacon, &b.admin, b.beacon_contract)
 }
 
+fn linked_beacon_code_changed(previous: &State, next: &State) -> bool {
+    previous.beacon != ZERO && previous.beacon == next.beacon && previous.code_hash.as_ref().zip(next.code_hash.as_ref()).is_some_and(|(a, b)| a != b)
+}
+
 enum Event {
     Code(String),
     Beacon(String),
@@ -265,6 +269,9 @@ fn next(event: Event, previous: &State, after: &State) -> Result<(&'static str, 
         Event::Admin(old, new) if old == previous.admin && !previous.beacon_contract => ("admin", std::mem::replace(&mut expected.admin, new.clone()), new),
         Event::Admin(..) => return Err(Error::refused("event_slot_conflict")),
     };
+    if linked_beacon_code_changed(previous, after) {
+        return Err(Error::refused("beacon_history_required"));
+    }
     if !same_slots(&expected, after) || delta.1 == delta.2 || (!changes_code && previous.beacon == ZERO && previous.code_hash != after.code_hash) {
         return Err(Error::refused("event_slot_conflict"));
     }
@@ -416,6 +423,7 @@ pub fn propose(replay: &dyn Replay, capture: &Capture, expected_digest: &str) ->
         transitions: vec![],
     };
     let mut parent = first.hash;
+    let mut parent_finalized = first.finalized;
     for (n, b) in capture.blocks.iter().enumerate() {
         if i64::try_from(n).ok().and_then(|n| capture.opening_height.checked_add(n + 1)) != Some(b.height) {
             return Err(Error::refused("proxy_history_gap"));
@@ -424,8 +432,12 @@ pub fn propose(replay: &dyn Replay, capture: &Capture, expected_digest: &str) ->
             return Err(Error::refused("proxy_logs_digest_mismatch"));
         }
         let block = check_block(replay, b.height, &b.hash, Some(&parent), captured_at)?;
+        if block.finalized && !parent_finalized {
+            return Err(Error::refused("proxy_finality_conflict"));
+        }
         apply_block(capture, b, &block, &mut current, &mut result, replay.cutoff(), &evidence)?;
         parent = block.hash;
+        parent_finalized = block.finalized;
     }
     Ok(result)
 }
@@ -434,14 +446,18 @@ pub fn propose(replay: &dyn Replay, capture: &Capture, expected_digest: &str) ->
 /// A missing or halted replay is a refusal, never evidence of a reorg.
 ///
 /// # Errors
-/// A different chain or an unavailable replay block.
+/// A different chain, an unavailable replay block, or contradictory finalized history.
 pub fn removed_transitions<'a>(replay: &dyn Replay, previous: &'a Proposals) -> Result<Vec<&'a Transition>> {
     if replay.network() != previous.chain_id || instant(replay.cutoff())? < instant(&previous.known_at)? {
         return Err(Error::refused("proxy_identity_mismatch"));
     }
     let mut removed = Vec::new();
     for row in &previous.transitions {
-        if replay.block(row.height)?.hash != row.block_hash {
+        let current = replay.block(row.height)?;
+        if row.finalized && (!current.finalized || current.hash != row.block_hash) {
+            return Err(Error::refused("finalized_proxy_history_conflict"));
+        }
+        if current.hash != row.block_hash {
             removed.push(row);
         }
     }
@@ -449,15 +465,20 @@ pub fn removed_transitions<'a>(replay: &dyn Replay, previous: &'a Proposals) -> 
 }
 
 fn apply_block(c: &Capture, b: &BlockCapture, block: &Replayed, current: &mut State, result: &mut Proposals, cutoff: &str, evidence: &str) -> Result<()> {
-    let mut last: Option<(u32, u32, &str)> = None;
+    let mut last: Option<(u32, &str)> = None;
+    let mut transactions = HashSet::new();
     let (mut code_changed, mut admin_changed) = (false, false);
-    for log in &b.logs {
-        if last
-            .is_some_and(|(tx, index, hash)| log.transaction_index < tx || log.log_index <= index || (log.transaction_index == tx) != (log.transaction == hash))
+    for (ordinal, log) in (0..).zip(&b.logs) {
+        if log.log_index != ordinal {
+            return Err(Error::refused("proxy_log_gap"));
+        }
+        let new_transaction = last.is_none_or(|(tx, _)| log.transaction_index != tx);
+        if last.is_some_and(|(tx, hash)| log.transaction_index < tx || !new_transaction && log.transaction != hash)
+            || new_transaction && !transactions.insert(log.transaction.as_str())
         {
             return Err(Error::refused("log_order_conflict"));
         }
-        last = Some((log.transaction_index, log.log_index, &log.transaction));
+        last = Some((log.transaction_index, &log.transaction));
         if log.emitter != c.address {
             continue;
         }
@@ -490,8 +511,11 @@ fn apply_block(c: &Capture, b: &BlockCapture, block: &Replayed, current: &mut St
     if !same_slots(&closing, current) || (current.beacon == ZERO && closing.code_hash != current.code_hash) {
         return Err(Error::refused("slot_change_without_event"));
     }
-    // A linked beacon can change code without changing any slot on its proxy. Its own
-    // capture proposes the change and the assurance register follows the admitted link.
+    // A proxy cannot explain a code change within its existing beacon. Require the
+    // beacon's own capture before treating this interval as an unchanged one.
+    if linked_beacon_code_changed(current, &closing) {
+        return Err(Error::refused("beacon_history_required"));
+    }
     *current = closing;
     if block.finalized {
         if code_changed {

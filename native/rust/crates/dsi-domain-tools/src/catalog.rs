@@ -94,6 +94,7 @@ const LENDING: Method = Method { scope: Scope::Evm, assumptions_allowed: false, 
 /// The chain itself. These methods work out what is final, so they take what is not.
 const CHAIN: Method = Method { scope: Scope::OneChain, needs_final: false, assumptions_allowed: false, rule: Rule::Networks, max_input_bytes: 4 * MIB, ..BASE };
 const VALUES: Method = Method { numeraire: true, units: "the stated unit of account", ..BASE };
+pub(crate) const NO_ASSURANCE_WITHDRAWALS: &str = "the tool is not told which sources were withdrawn";
 
 /// All of them, sorted by name.
 pub const METHODS: [Method; 54] = [
@@ -103,11 +104,7 @@ pub const METHODS: [Method; 54] = [
         scope: Scope::OneChain,
         measures: "whether a review still covers the code that runs, why not, and what was not compared",
         units: "states with reasons",
-        assumptions: &[
-            "only the given records are known",
-            "the tool is not told which sources were withdrawn",
-            "a review that applies does not make a contract safe",
-        ],
+        assumptions: &["only the given records are known", NO_ASSURANCE_WITHDRAWALS, "a review that applies does not make a contract safe"],
         rule: Rule::Own("dsi-assurance: evaluate, completeness"),
         needs_final: false,
         assumptions_allowed: false,

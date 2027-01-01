@@ -1,6 +1,6 @@
 //! Runs one method and writes down what the result rests on.
 use crate::call::{Call, Checked};
-use crate::catalog::{Method, Rule};
+use crate::catalog::{Method, NO_ASSURANCE_WITHDRAWALS, Rule};
 use crate::methods::{Context, Outcome};
 use dsi_replay::canonical::digest;
 use dsi_replay::{Error, Result};
@@ -91,10 +91,16 @@ pub fn calculate(raw: &Value, x: &Checked, build: &Build) -> Result<Calculated> 
         return Err(Error::drift("result_not_exact"));
     }
     let evidence = serde_json::to_value(&call.evidence).map_err(|_| Error::usage("evidence_malformed"))?;
+    let supplied_withdrawals = method.id == "assurance.claim" && result["completeness"].get("withdrawn_evidence").is_some();
+    let assumptions: Vec<_> = method
+        .assumptions
+        .iter()
+        .map(|&note| if supplied_withdrawals && note == NO_ASSURANCE_WITHDRAWALS { "only withdrawals supplied with the request are considered" } else { note })
+        .collect();
     let receipt = json!({
         "schema": RECEIPT, "tool": { "name": crate::service::TOOL, "version": build.version, "digest": build.digest },
         "method": {
-            "id": method.id, "version": method.version, "units": method.units, "rounding": method.rounding, "assumptions": method.assumptions,
+            "id": method.id, "version": method.version, "units": method.units, "rounding": method.rounding, "assumptions": assumptions,
             "sources": sources(method, call.chain_id.as_deref())?, "independent_reference": method.independent_reference,
         },
         "as_of": call.as_of, "chain_id": call.chain_id, "revision": call.revision, "numeraire": call.numeraire, "max_age_seconds": call.max_age_seconds,

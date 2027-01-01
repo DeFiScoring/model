@@ -25,6 +25,8 @@ _INCOMPLETE = rx(r"\b(?:incomplete|partial(?:ly)?|not complete|only (?:a )?part|
 _CAUSE = rx(r"\b(?:insiders?|the team|founders?|employees?|hackers?|stole|theft|fraud\w*|criminal\w*)\b", "i")
 _RETURN = rx(r"\b(?:returns?|profit\w*|yields?|earn\w*|outperform\w*|alpha|pays? off)\b", "i")
 _FIGURE = rx(r"(?<![\w.])\d+(?:[.,]\d+)*")
+_ASSURANCE_STATES = ("applies", "not_yet_effective", "withdrawn", "invalidated", "disputed", "unverified", "review_required")
+_ASSURANCE_STATEMENTS = ("unavailable", "withheld", "unverified", "review_required", "incomplete", "complete_within_scope")
 
 
 def _computed(used: Sequence[Json]) -> bool:
@@ -53,6 +55,43 @@ def _numbers(s: str) -> set[str]:
     return {m[0].replace(",", "") for m in _FIGURE.finditer(s)}
 
 
+def assurance_statement(receipt: Json) -> str | None:
+    """The versioned scope verdict of an assurance receipt that has an answer."""
+    if receipt["method"] != "assurance.claim" or not isinstance(out := receipt.get("output"), Mapping):
+        return None
+    result = out.get("completeness")
+    if not isinstance(result, Mapping) or result.get("schema") != "dsi.assurance-completeness.v1":
+        return None
+    statement = result.get("statement")
+    return statement if isinstance(statement, str) and statement in _ASSURANCE_STATEMENTS else None
+
+
+def _assurance_problem(claim: Json, results: Sequence[Json]) -> str | None:
+    assurance = [r for r in results if r["method"] == "assurance.claim"]
+    if not assurance:
+        return None
+    refused = "assurance_scope_not_preserved"
+    if len(assurance) != 1 or len(claim["evidence"]) != 1:
+        return refused
+    receipt = assurance[0]
+    statement = assurance_statement(receipt)
+    if statement is None:
+        return refused
+    state = receipt["output"].get("state")
+    if state not in _ASSURANCE_STATES:
+        return refused
+    quote, text = claim["quote"].strip(), claim["text"].strip()
+    prefix = "The comparison is incomplete, and " if receipt["status"] == "partial" else ""
+    if quote == f"completeness.statement: {statement}":
+        name = statement.replace("_", " ")
+        sentence = f"The assurance comparison is {name}." if not prefix else f"{prefix}the assurance statement is {name}."
+    elif quote == f"state: {state}" and (state != "applies" or statement in ("incomplete", "complete_within_scope")):
+        sentence = f"The state of the review is {state}." if not prefix else f"{prefix}the state is {state}."
+    else:
+        return refused
+    return None if text == sentence else refused
+
+
 def guard(
     claim: Json, kind: str | None, allowed: Sequence[str], used: Sequence[Json], about: Mapping[str, Json], computed: str, results: Sequence[Json] = (),
 ) -> str | None:
@@ -75,6 +114,8 @@ def guard(
         return why
     if any(r["status"] == "partial" for r in results) and not _INCOMPLETE.search(text):
         return "incomplete_result_not_named"
+    if why := _assurance_problem(claim, results):
+        return why
     if any(r["method"].startswith("lab.") for r in results) and _RETURN.search(text):
         return "estimate_called_a_return"
     if any(r["basis"] == "scenario" for r in results) and not _SCENARIO.search(text):

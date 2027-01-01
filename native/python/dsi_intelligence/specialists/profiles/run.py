@@ -18,7 +18,7 @@ from ...core.kit import has_exactly, is_int
 from ...core.times import utc_ms
 from .calculation_claims import KINDS, bind_calculation, financial
 from .catalog import CLAIM_TYPES, IDENTITY, profile
-from .guards import guard
+from .guards import assurance_statement, guard
 from .marks import mark_of
 from .monitoring import ShadowObservation
 from .packet import CLASSES, Packet, missing, origins, select
@@ -100,6 +100,12 @@ _RESULTS = (
     "For a financial calculation, quote the full output field line including any unit. "
     "Give that field's name, exact value and unit in one sentence. Do not combine separate tool results.\n"
 )
+_ASSURANCE = (
+    "For an assurance.claim result, cite it alone and quote its full completeness.statement line. "
+    "Use the sentence 'The assurance comparison is STATEMENT.' with spaces in the statement. "
+    "For a partial receipt use 'The comparison is incomplete, and the assurance statement is STATEMENT.' "
+    "Keep any scope or missing evidence in the linked result.\n"
+)
 
 
 class _Typed:
@@ -111,7 +117,8 @@ class _Typed:
 
     async def __call__(self, *, messages: list[Json], schema: Json, role: str, **more: Any) -> Json:
         rules = "\n".join(f"- {t}: {CLAIM_TYPES[t]}" for t in self._types)
-        extra = f"{self._p['instructions']}\nGive each claim one type:\n{rules}\n{_RESULTS}Give no advice, no score and no forecast of your own."
+        assurance = _ASSURANCE if self._p["id"] == "contract-assurance" else ""
+        extra = f"{self._p['instructions']}\nGive each claim one type:\n{rules}\n{_RESULTS}{assurance}Give no advice, no score and no forecast of your own."
         system, *rest = messages
         claim = schema["properties"]["claims"]["items"]
         claim["properties"]["type"], claim["required"] = {"enum": list(self._types)}, [*claim["required"], "type"]
@@ -181,6 +188,8 @@ def _uncertainty(answer: Json, packet: Packet, receipts: Sequence[Json]) -> list
     """Named reasons for doubt that follow from the evidence. A model is never asked how sure it is."""
     used = {i for c in answer["claims"] for i in c["evidence"]}
     entries = [e for e in packet.entries if e["item"]["evidence"]["id"] in used]
+    assurance = {assurance_statement(r) for r in receipts}
+    timelines = [(r["output"] or {}).get("governance_timeline") for r in receipts if r["method"] == "assurance.claim"]
     checks = {
         "claims_wait_for_a_reader": bool(answer["claims_to_review"]),
         "sources_disagree": (any(c["contested"] for c in answer["claims"])
@@ -191,6 +200,9 @@ def _uncertainty(answer: Json, packet: Packet, receipts: Sequence[Json]) -> list
         "identity_not_stated": any(e["about"][k] is None for e in entries for k in IDENTITY),
         "synthetic_figures": any(r["synthetic"] for r in receipts),
         "incomplete_figures": any(r["status"] == "partial" for r in receipts),
+        "assurance_withheld": "withheld" in assurance,
+        "assurance_review_required": bool(assurance & {"unverified", "review_required"}),
+        "governance_evidence_unresolved": any(isinstance(t, Mapping) and t.get("status") in ("unavailable", "withheld") for t in timelines),
         "assumed_inputs": any(r["basis"] == "scenario" for r in receipts),
         "claims_withheld": bool(answer["rejected_claims"]),
     }
@@ -198,7 +210,10 @@ def _uncertainty(answer: Json, packet: Packet, receipts: Sequence[Json]) -> list
 
 
 #: Doubts that a person has to look at, whatever the claims say.
-_ESCALATE = ("sources_disagree", "incomplete_figures", "claims_wait_for_a_reader", "claims_withheld", "approval_not_checked", "not_finalized")
+_ESCALATE = (
+    "sources_disagree", "incomplete_figures", "claims_wait_for_a_reader", "claims_withheld", "approval_not_checked", "not_finalized",
+    "assurance_withheld", "assurance_review_required", "governance_evidence_unresolved",
+)
 
 
 def _wrap(
