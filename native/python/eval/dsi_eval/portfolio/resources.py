@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from math import inf
 from typing import Any
 
 from ..core.canonical import digest, is_digest, seal, sealed
@@ -22,7 +23,7 @@ MIN_RUNS = 20
 
 
 def _nonnegative(value: Any) -> bool:
-    return is_number(value) and value >= 0
+    return is_number(value) and 0 <= value < inf
 
 
 def limit_problems(limits: Any) -> list[str]:
@@ -96,6 +97,18 @@ def _gpu(t: Json) -> list[str]:
     return [] if ((use is None or is_count(use, 0) and use <= 10_000) and (peak is None or is_count(peak, 0))) else ["invalid:gpu"]
 
 
+def _cpu(t: Json) -> list[str]:
+    cpu = t.get("cpu")
+    if cpu is None:
+        return []
+    if not exactly(cpu, ("wall_ms", "process_ms", "visible_cpus")):
+        return ["invalid:cpu"]
+    wall, used, visible = (cpu[k] for k in ("wall_ms", "process_ms", "visible_cpus"))
+    if not is_number(wall) or wall <= 0 or not _nonnegative(used) or not is_count(visible, 1) or used > wall * visible:
+        return ["invalid:cpu"]
+    return []
+
+
 def _trial_problems(t: Json, limits: Json, weights: str, host: str) -> tuple[list[str], list[str]]:
     """(credible limit breaches, reasons evidence is unusable)."""
     if not sealed(t) or t.get("kind") != "measured" or t.get("synthetic") is not False:
@@ -107,7 +120,7 @@ def _trial_problems(t: Json, limits: Json, weights: str, host: str) -> tuple[lis
         return [f"trial_{outcome}"], []
     if outcome != "completed":
         return [], ["uncompleted_trial"]
-    missing = _population(t, limits["registration"]) + _gpu(t)
+    missing = _population(t, limits["registration"]) + _gpu(t) + _cpu(t)
     against = []
     for name, path in LIMITS.items():
         value = get(t, *path)
@@ -128,6 +141,8 @@ def resource_verdict(trials: Sequence[Any], limits: Any, *, weights: str, host: 
     missing: list[str] = []
     comparable: dict[str, str] = {}
     gpu_coverage: dict[str, bool] = {}
+    cpu_coverage: dict[str, bool] = {}
+    cpu_capacities: set[int] = set()
     seen: set[str] = set()
     for trial in trials:
         if (
@@ -156,7 +171,13 @@ def resource_verdict(trials: Sequence[Any], limits: Any, *, weights: str, host: 
         missing += [f"load_{load}:{x}" for x in unknown]
         if not unknown:
             comparable[str(load)] = mine[0]["digest"]
-            gpu_coverage[str(load)] = get(mine[0], "gpu", "peak_bytes") is not None
+            gpu_coverage[str(load)] = mine[0]["outcome"] == "completed" and get(mine[0], "gpu", "peak_bytes") is not None
+            visible = get(mine[0], "cpu", "visible_cpus") if mine[0]["outcome"] == "completed" else None
+            cpu_coverage[str(load)] = visible is not None
+            if visible is not None:
+                cpu_capacities.add(visible)
+    if len(cpu_capacities) > 1:
+        missing.append("mixed_cpu_capacity")
     verdict = "defer" if missing else "stop" if against else "go"
     return seal(
         {
@@ -167,6 +188,7 @@ def resource_verdict(trials: Sequence[Any], limits: Any, *, weights: str, host: 
             "trials": sorted({t["digest"] for t in trials if sealed(t)}),
             "by_load": comparable,
             "gpu_peak_coverage": gpu_coverage,
+            "cpu_coverage": cpu_coverage,
             "limits_digest": digest(limits),
             "identity": {"host": host, "weights_sha256": weights, "registration": limits.get("registration")},
         }

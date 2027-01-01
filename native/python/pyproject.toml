@@ -31,6 +31,8 @@ packages = ["dsi_intelligence"]
 
 [tool.uv]
 package = true
+# A non-editable installation must rebuild when the pinned checkout changes, even at the same package version.
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true } }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

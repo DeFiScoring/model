@@ -5,7 +5,8 @@ There is no method that adds, approves or qualifies anything. An unknown answer 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from dataclasses import dataclass
 
 from ..core.canonical import digest, sha256, u16
@@ -13,7 +14,7 @@ from ..core.errors import fail
 from ..core.times import utc_ms
 from .decisions import Standing, no_authority, subject_problem
 from .documents import CHAT, Catalogue, Json, within_scope
-from .files import Checked, FileProblem, check_files, gguf_facts, open_inside
+from .files import Checked, FileProblem, check_files, gguf_facts, gguf_files_complete, open_inside
 from .qualification import MAPPING_DIGEST, binding_problem, evidence_problem, receipt_problem, superseded
 
 _PARTS = ("weights", "adapter", "runtime")
@@ -68,7 +69,7 @@ class Registry:
         return self.catalogue.digest
 
     def models(self) -> list[Model]:
-        return sorted((self._model(d) for d in self.catalogue.by["profiles"]), key=lambda m: u16(m.id))
+        return sorted((deepcopy(self._model(d)) for d in self.catalogue.by["profiles"]), key=lambda m: u16(m.id))
 
     def _model(self, d: str) -> Model:
         by = self.catalogue.by
@@ -80,7 +81,19 @@ class Registry:
         found = self.catalogue.named("profiles", id)
         if found is None:
             fail("refused", "model_not_registered")
-        return self._model(found[0])
+        return deepcopy(self._model(found[0]))
+
+    def _identity_changed(self, m: Model) -> bool:
+        if m.digest not in self.catalogue.by["profiles"]:
+            return True
+        try:
+            return m.digest != digest(m.profile) or any(
+                ((value := getattr(m, part)) is not None and digest(value) != m.profile[part])
+                or (value is None and m.profile[part] is not None)
+                for part in (*_PARTS, "prompt")
+            )
+        except (TypeError, ValueError, RecursionError):
+            return True
 
     def root_of(self, d: str) -> str | None:
         return self._places.get(d)
@@ -89,6 +102,8 @@ class Registry:
 
     def verify(self, m: Model) -> list[str]:
         """Hashes every file of the model on this machine. Weights take minutes, so call it in a thread. [] means verified."""
+        if self._identity_changed(m):
+            return ["model_identity_changed"]
         for part in _PARTS:
             d = m.profile[part]
             if d is not None and (document := getattr(m, part)) is not None:
@@ -110,13 +125,16 @@ class Registry:
         if weights["format"] != "gguf" or checked.problems:
             return ()
         try:
-            with open_inside(checked.root, weights["files"][0]["path"]) as f:
+            names = sorted(f["path"] for f in weights["files"])
+            with open_inside(checked.root, names[0]) as f:
                 facts = gguf_facts(f)
         except FileProblem as e:
             return (e.code,)
         except (OSError, ValueError, OverflowError):
             return ("model_header_malformed",)
         out = []
+        if not gguf_files_complete(checked.root, names, facts):
+            out.append("gguf_shard_count_differs")
         for k in ("template_sha256", "max_context_tokens"):
             if None not in (facts[k], weights[k]) and facts[k] != weights[k]:
                 out.append(f"{k}_differs_from_file")
@@ -127,6 +145,8 @@ class Registry:
 
     def file_problems(self, m: Model) -> list[str]:
         """Of the last verify(), and whether a file was touched since. Without verify() nothing counts as verified."""
+        if self._identity_changed(m):
+            return ["model_identity_changed"]
         out = []
         for part in _PARTS:
             d = m.profile[part]
@@ -182,17 +202,32 @@ class Registry:
         now = utc_ms(at)
         return fail("usage", "bad_time") if now is None else now
 
-    def run_refusals(self, m: Model, at: str) -> list[str]:
-        """Every reason why this model may not start in a local trial. [] means that a person allowed exactly this one."""
-        now, whys = self._now(at), []
+    def admission(self, m: Model, at: str, *, statement_digest: str | None = None) -> tuple[Json | None, list[str]]:
+        """Return the currently standing permission with the latest expiry, or the reasons none stands."""
+        if self._identity_changed(m):
+            return None, ["model_identity_changed"]
+        now, refused, allowed = self._now(at), set(), []
         for r in self.catalogue.admissions:
-            if r["statement"]["profile"] == m.digest:
-                whys.append(self._record_problem("admission", r, now))
-        admitted = [] if None in whys else sorted(set(whys)) if whys else ["not_admitted"]
+            if r["statement"]["profile"] == m.digest and (statement_digest is None or digest(r["statement"]) == statement_digest):
+                if why := self._record_problem("admission", r, now):
+                    refused.add(why)
+                else:
+                    allowed.append(r["statement"])
+        if allowed:
+            return deepcopy(max(allowed, key=lambda s: (utc_ms(s["expires_at"]) or 0, digest(s)))), []
+        return None, sorted(refused) or ["not_admitted"]
+
+    def run_refusals(self, m: Model, at: str, *, statement_digest: str | None = None) -> list[str]:
+        """Every reason why this model may not start in a local trial. [] means that a person allowed exactly this one."""
+        if self._identity_changed(m):
+            return ["model_identity_changed"]
+        _, admitted = self.admission(m, at, statement_digest=statement_digest)
         return [*self._document_problems(m), *self.file_problems(m), *admitted]
 
     def qualification(self, m: Model, kind: str, at: str) -> tuple[Json | None, list[str]]:
         """(statement, []) or (None, reasons). Only the newest version counts, so a withdrawn one never falls back to an older one."""
+        if self._identity_changed(m):
+            return None, ["model_identity_changed"]
         now = self._now(at)
         out = self._document_problems(m) + self.file_problems(m)
         if m.synthetic:
@@ -206,7 +241,7 @@ class Registry:
         why = self._record_problem("qualification", newest, now) or self._qualification_problem(m, newest, now)
         if why and why not in out:
             out.append(why)
-        return (None, out) if out else (newest["statement"], [])
+        return (None, out) if out else (deepcopy(newest["statement"]), [])
 
     def _qualification_problem(self, m: Model, record: Json, now: int) -> str | None:
         statement, receipts = record["statement"], record.get("receipts", [])
@@ -218,11 +253,18 @@ class Registry:
             return "evaluation_withdrawn"
         return "evaluation_superseded" if any(superseded(r, self._evaluations, now) for r in receipts) else None
 
-    def qualification_subject(self, statement: Json) -> str | None:
-        """Check the signed subject against the selected local catalogue before a request is sent."""
+    def qualification_subject(self, statement: Json, receipts: Sequence[Json], *, at: str) -> str | None:
+        """Check current eligibility against the catalogue before a request goes to the authority."""
         model = self.find(statement["profile"])
         problems = self._document_problems(model)
-        return problems[0] if problems else self._qualification_subject(model, statement)
+        if problems:
+            return problems[0]
+        now = self._now(at)
+        if now < (utc_ms(statement["issued_at"]) or 0):
+            return "qualification_not_yet_valid"
+        if now >= (utc_ms(statement["expires_at"]) or 0):
+            return "qualification_expired"
+        return self._qualification_problem(model, {"statement": statement, "receipts": receipts}, now)
 
     def _qualification_subject(self, m: Model, statement: Json) -> str | None:
         if statement["task_kind"] not in m.profile["tasks"] or not within_scope(statement["scope"], m.profile["scope"]):
@@ -235,20 +277,17 @@ class Registry:
             return "qualification_context_unenforced"
         return binding_problem(statement["binding"], m.kind, m.profile["specialist"], m.evaluated_parts())
 
-    @staticmethod
-    def _until(records: list[Json], m: Model) -> str | None:
-        """The latest end that a record names. Whether the record holds is said by run_refusals."""
-        return max((r["statement"]["expires_at"] for r in records if r["statement"]["profile"] == m.digest), key=lambda t: utc_ms(t) or 0, default=None)
-
     def status(self, at: str) -> Json:
         """For people and for other programs. It opens no connection to a model and starts nothing."""
         rows = []
         for m in self.models():
-            run, kinds = self.run_refusals(m, at), {k: self.qualification(m, k, at) for k in m.profile["tasks"]}
+            admission, reasons = self.admission(m, at)
+            run = [*self._document_problems(m), *self.file_problems(m), *reasons]
+            kinds = {k: self.qualification(m, k, at) for k in m.profile["tasks"]}
             rows.append({
                 "id": m.id, "kind": m.kind, **m.identity(), "synthetic": m.synthetic, "family": m.weights["family"], "dialect": m.runtime["dialect"],
                 "artifact_parts": m.evaluated_parts(),
-                "admitted_until": self._until(self.catalogue.admissions, m),
+                "admitted_until": admission["expires_at"] if admission is not None else None,
                 "qualifications": {
                     k: {"version": st["version"], "expires_at": st["expires_at"], "scope": st["scope"], "evidence": st["evidence"],
                         "candidate": st["binding"]["candidate"], "parts": st["binding"]["parts"], "mapping": st["binding"]["mapping"]}
