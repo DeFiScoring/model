@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any
 
+from ...core.canonical import digest
 from ...core.errors import fail
 from .features import Example
 
@@ -19,36 +20,72 @@ class Fold:
     start: int
     #: Examples that are in neither part, by reason.
     dropped: Json
+    embargo_ms: int = 0
+    predictions: list[Example] = field(default_factory=list)
+
+    @property
+    def known_at(self) -> int:
+        return self.start - self.embargo_ms
+
+    @property
+    def training_digest(self) -> str:
+        return digest({"known_at": self.known_at, "examples": [
+            [e.entity, e.at, e.sources, e.key, e.used, repr(e.last_label), repr(e.y), e.label_known] for e in self.train
+        ]})
 
 
 def known_before(examples: Sequence[Example], time: int, *, embargo_ms: int = 0) -> list[Example]:
     """Examples whose label was known at that time. An example from before it whose horizon reaches past it is not one of them."""
-    return [e for e in examples if e.label_known <= time - embargo_ms]
+    return [e for e in examples if e.at < time and e.y is not None and e.label_known <= time - embargo_ms]
 
 
-def walk_forward(examples: Sequence[Example], *, folds: int, min_train: int, embargo_ms: int = 0) -> list[Fold]:
-    """Test windows one after the other. Each trains only on labels that were known when its window starts.
-
-    A group stays on one side, and so do examples with equal features and label.
-    """
-    times = sorted({e.at for e in examples})
+def walk_forward(
+    examples: Sequence[Example], *, folds: int, min_train: int, embargo_ms: int = 0,
+    times: Sequence[int] | None = None, training_at: Callable[[int], Sequence[Example]] | None = None, decisions_only: bool = False,
+) -> list[Fold]:
+    """Freeze training and quarantine overlapping predictions. Without a resolver, past examples must be immutable."""
+    times = sorted(set(times) if times is not None else {e.at for e in examples})
     if folds < 2 or len(times) < 2 * (folds + 1):
         fail("usage", "too_few_times_for_folds")
+    if type(embargo_ms) is not int or embargo_ms < 0 or min_train < 1:
+        fail("usage", "bad_split_limits")
+    allowed = set(times)
+    if any(e.at not in allowed for e in examples):
+        fail("usage", "example_outside_split_calendar")
     size, out = len(times) // (folds + 1), []
     for n in range(1, folds + 1):
         start = times[n * size]
         end = times[(n + 1) * size] if n < folds else times[-1] + 1
-        test = [e for e in examples if start <= e.at < end]
-        ready = known_before(examples, start, embargo_ms=embargo_ms)
-        groups, same = {e.group for e in test}, {(e.key, str(e.y)) for e in test}
-        apart = [e for e in ready if e.group not in groups]
-        train = [e for e in apart if (e.key, str(e.y)) not in same]
+        known_at = start - embargo_ms
+        available = examples if training_at is None else training_at(known_at)
+        train = sorted(known_before(available, start, embargo_ms=embargo_ms), key=lambda e: (e.at, e.entity))
         if len(train) < min_train:
             fail("abstained", "too_few_examples_to_train")
+        predictions = sorted((e for e in examples if start <= e.at < end), key=lambda e: (e.at, e.entity))
+        groups = {g for e in train for g in e.sources}
+        apart = [e for e in predictions if groups.isdisjoint(e.sources)]
+        test = [e for e in apart if e.y is not None]
+        if not test and not decisions_only:
+            fail("abstained", "no_test_outcomes")
         dropped = {
-            "label_not_known": sum(e.at < start for e in examples) - len(ready), "group_in_test": len(ready) - len(apart),
-            "copy_in_test": len(apart) - len(train)}
-        out.append(Fold(train, test, start, dropped))
+            "label_not_known": sum(e.at < start for e in examples) - len(train), "test_source_overlap": len(predictions) - len(apart),
+            "test_label_unavailable": len(apart) - len(test)}
+        out.append(Fold(train, test, start, dropped, embargo_ms, apart))
+    return out
+
+
+def scoreable_folds(folds: Sequence[Fold], labelled: Sequence[Example]) -> list[Fold]:
+    """Attach observed outcomes after the calendar, membership and quarantine are fixed."""
+    outcomes = {(e.entity, e.at): e for e in labelled}
+    if len(outcomes) != len(labelled):
+        fail("refused", "duplicate_loss_observation")
+    out = []
+    for f in folds:
+        test = [replace(e, y=outcome.y, label_known=outcome.label_known)
+                for e in f.predictions if (outcome := outcomes.get((e.entity, e.at))) is not None]
+        if not test:
+            fail("abstained", "no_test_outcomes")
+        out.append(replace(f, test=test, dropped={**f.dropped, "test_label_unavailable": len(f.predictions) - len(test)}))
     return out
 
 
@@ -61,12 +98,12 @@ def leaks(folds: Sequence[Fold], *, proxy_limit: float = 0.98) -> list[Json]:
             out.append({"fold": n, "code": code, "count": count})
 
     for n, f in enumerate(folds):
-        both = [*f.train, *f.test]
+        held = f.predictions or f.test
+        both = [*f.train, *held]
         add(n, "feature_known_after_its_time", sum(e.newest > e.at for e in both))
-        add(n, "training_label_known_after_the_test_starts", sum(e.label_known > f.start for e in f.train))
+        add(n, "training_label_known_after_the_test_starts", sum(e.label_known > f.known_at for e in f.train))
         add(n, "training_example_from_the_test_time", sum(e.at >= f.start for e in f.train))
-        add(n, "group_on_both_sides", len({e.group for e in f.train} & {e.group for e in f.test}))
-        add(n, "copy_on_both_sides", len({(e.key, str(e.y)) for e in f.train} & {(e.key, str(e.y)) for e in f.test}))
+        add(n, "group_on_both_sides", len({g for e in f.train for g in e.sources} & {g for e in held for g in e.sources}))
         add(n, "example_twice", len(both) - len({(e.entity, e.at) for e in both}))
         for name in sorted(f.train[0].x):
             if separation(f.train, name) >= proxy_limit:

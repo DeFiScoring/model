@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.10;
 // Stand-ins for the tokens and prices around the published contracts. They answer with stored numbers and calculate nothing.
-// aave.py replaces the marks in comments, because v3.3 has other names for some fields.
+// aave.py fills the marks for the call parameters of each release.
 import {LiquidationLogic} from 'aave/src/contracts/protocol/libraries/logic/LiquidationLogic.sol';
 import {GenericLogic} from 'aave/src/contracts/protocol/libraries/logic/GenericLogic.sol';
 import {DataTypes} from 'aave/src/contracts/protocol/libraries/types/DataTypes.sol';
@@ -76,7 +76,7 @@ contract Harness {
     setUp(q);
     LiquidationLogic.executeLiquidationCall(reservesData, reservesList, usersConfig, eMode,
       DataTypes.ExecuteLiquidationCallParams({/*LIQUIDATOR*/debtToCover: q[10], collateralAsset: address(asset[0]), debtAsset: address(asset[1]),
-        /*BORROWER*/: BORROWER, receiveAToken: false, priceOracle: address(prices), /*EMODE*/: 0, priceOracleSentinel: address(0)/*LAST*/}));
+        /*BORROWER*/: BORROWER, receiveAToken: false, priceOracle: address(prices), /*EMODE*/: 0/*SENTINEL*//*LAST*/}));
     fee = a[0].last();
   }
   function rates(uint256 best, uint256 base, uint256 low, uint256 high, uint256 deficit, uint256 free, uint256 debt, uint256 factor)

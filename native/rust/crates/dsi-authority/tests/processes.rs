@@ -185,7 +185,7 @@ fn a_hundred_simultaneous_duplicates_have_exactly_one_recorded_effect() {
     let (r, e) = (request(), w.approve(&request()));
     let gate = Arc::new(Barrier::new(100));
     let log = w.path("effects.log");
-    let counts = thread::scope(|s| {
+    let (counts, mut timings) = thread::scope(|s| {
         let jobs: Vec<_> = (0..100)
             .map(|_| {
                 let (r, e, log, gate, trust) = (&r, &e, &log, Arc::clone(&gate), w.trust());
@@ -200,28 +200,34 @@ fn a_hundred_simultaneous_duplicates_have_exactly_one_recorded_effect() {
                         Ok(json!({}))
                     });
                     gate.wait();
+                    let start = Instant::now();
                     // On a busy machine the wait for the lock can reach its limit. That is a refusal without an effect,
                     // and the caller delivers again. Any other refusal is reported as it is.
                     loop {
                         let out = say(&l.run(e, Some(r), &mut x));
                         if out != "refused:authority_busy" {
-                            return out;
+                            return (out, start.elapsed());
                         }
                     }
                 })
             })
             .collect();
         let mut counts = BTreeMap::new();
+        let mut timings = Vec::with_capacity(jobs.len());
         for j in jobs {
-            *counts.entry(j.join().unwrap()).or_insert(0) += 1;
+            let (out, took) = j.join().unwrap();
+            *counts.entry(out).or_insert(0) += 1;
+            timings.push(took);
         }
-        counts
+        (counts, timings)
     });
     assert_eq!(std::fs::read_to_string(&log).unwrap_or_default(), "effect\n", "{counts:?}");
     assert_eq!((counts["done"], counts.values().sum::<i32>()), (1, 100), "{counts:?}");
     assert!(counts.keys().all(|k| ["done", "already_done", "in_progress"].contains(&k.as_str())), "every other delivery learns the state: {counts:?}");
     assert_eq!(w.ledger().report().unwrap()["counts"], json!({ "started": 0, "done": 1, "not_done": 0, "unknown": 0 }));
     assert!(w.ledger().verify_audit().unwrap().ok());
+    timings.sort_unstable();
+    println!("100 duplicate deliveries: p95 {:.2} ms, one effect", timings[94].as_secs_f64() * 1000.0);
 }
 
 #[test]

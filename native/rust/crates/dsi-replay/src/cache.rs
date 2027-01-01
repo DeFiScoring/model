@@ -65,11 +65,7 @@ fn time(reading: &Value, key: &str) -> Option<i64> {
     reading.get(key).and_then(Value::as_str).and_then(|s| instant(s).ok())
 }
 
-/// Stores a reading. `now` is the present moment.
-///
-/// # Errors
-/// The reason why it was not stored.
-pub fn put(store: &mut impl Store, id: &Id<'_>, reading: &Value, now: &str, fresh_seconds: u32, failure_seconds: u32) -> Result<()> {
+fn validate(reading: &Value) -> Result<(Status, i64, Option<i64>)> {
     let bad = |code| Err(Error::refused(code));
     let name = reading.get("status").and_then(Value::as_str).unwrap_or_default();
     let status = Status::stored(name).or((name == "stale").then_some(Status::Stale));
@@ -90,9 +86,21 @@ pub fn put(store: &mut impl Store, id: &Id<'_>, reading: &Value, now: &str, fres
     if reading.get("observed_at").is_some() && observed.is_none() {
         return bad("bad_observed_at");
     }
-    let now = instant(now)?;
-    if known > now || observed.is_some_and(|o| o > known) {
+    if observed.is_some_and(|o| o > known) {
         return bad("time_order");
+    }
+    Ok((status, known, observed))
+}
+
+/// Stores a reading. `now` is the present moment.
+///
+/// # Errors
+/// The reason why it was not stored.
+pub fn put(store: &mut impl Store, id: &Id<'_>, reading: &Value, now: &str, fresh_seconds: u32, failure_seconds: u32) -> Result<()> {
+    let (status, known, observed) = validate(reading)?;
+    let now = instant(now)?;
+    if known > now {
+        return Err(Error::refused("time_order"));
     }
     // A value ages from when it was observed. Caching it again does not renew it.
     let fresh_until = match observed {
@@ -107,9 +115,12 @@ pub fn put(store: &mut impl Store, id: &Id<'_>, reading: &Value, now: &str, fres
 /// Asks for a reading as it was known at `as_of`. `now` is the present moment.
 ///
 /// # Errors
-/// On malformed times.
+/// On malformed times or a query later than `now`.
 pub fn get(store: &impl Store, id: &Id<'_>, now: &str, as_of: &str) -> Result<Outcome> {
     let (now, as_of) = (instant(now)?, instant(as_of)?);
+    if as_of > now {
+        return Err(Error::refused("as_of_after_now"));
+    }
     let text = match store.get(&id.key()?) {
         Err(_) => return Ok(Outcome::Failed("store_error")),
         Ok(None) => return Ok(Outcome::Miss),
@@ -121,10 +132,14 @@ pub fn get(store: &impl Store, id: &Id<'_>, now: &str, as_of: &str) -> Result<Ou
         let ours = entry.get("id")?.as_str()? == canonical(&id.value()).ok()?;
         let until = entry.get("fresh_until")?.as_i64().filter(|t| is_safe(*t))?;
         let reading = entry.get("reading")?;
-        (sealed && ours).then(|| (reading.clone(), time(reading, "known_at"), until))
+        if !sealed || !ours || entry.get("v")?.as_u64() != Some(1) {
+            return None;
+        }
+        let (_, known, _) = validate(reading).ok()?;
+        Some((reading.clone(), known, until))
     });
     Ok(match entry {
-        Some((reading, Some(known), until)) => {
+        Some((reading, known, until)) => {
             if known > as_of {
                 Outcome::NotYetKnown
             } else if now >= until {

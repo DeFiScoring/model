@@ -7,13 +7,15 @@ exact financial figures stay with the Rust tools.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from ...core.canonical import digest
 from ...core.errors import fail
 from .cohort import UNCHECKED, compare, read_cohort
-from .features import Example, build, check_manifest
+from .comparison import MIN_EFFECTIVE_ENTITIES, Loss, Observation, by_observation, entity_clusters, observation, paired_gain
+from .features import Example, build, check_manifest, visible_rows
 from .metrics import (
     alarm,
     average_precision,
@@ -22,7 +24,6 @@ from .metrics import (
     conformal_width,
     cost_at,
     drift,
-    interval,
     log_loss,
     macro_f1,
     per_class,
@@ -31,10 +32,11 @@ from .metrics import (
     rounded,
 )
 from .models import ABOUT, classifiers, regressors
-from .splits import Fold, auc, known_before, leaks, walk_forward
+from .splits import Fold, auc, leaks, scoreable_folds, walk_forward
 
 Json = dict[str, Any]
-SCHEMA = "dsi.lab-experiment.v1"
+SCHEMA = "dsi.lab-experiment.v2"
+REFERENCE = {"class": "prior-rate", "number": "last-observation"}
 FOLDS, MIN_TRAIN, LEVEL = 4, 40, 0.8
 #: Below this chance for its best class, or outside of what it has seen, a classifier gives no class.
 MIN_CONFIDENCE, MAX_GAPS = 0.5, 0.5
@@ -62,29 +64,56 @@ def run_experiment(data: Mapping[str, Any], *, folds: int = FOLDS) -> Json:
     """
     manifest = check_manifest(data["manifest"])
     refuse_real_run(manifest)
-    examples, left_out = build(manifest, data["rows"], data["times"], until=data["until"])
-    cohort, survivorship, data = None, UNCHECKED, {**data, "ended": None}
-    if data.get("cohort") is not None:
-        cohort = read_cohort(data["cohort"])
-        span = manifest["label"]["horizon_seconds"] * 1000
-        examples, survivorship = compare(cohort, examples, {r["entity"] for r in data["rows"]}, data["times"], span=span, until=data["until"])
-        data["ended"] = cohort.ended(data["until"])
-    embargo = 0
-    parts = walk_forward(examples, folds=folds, min_train=MIN_TRAIN, embargo_ms=embargo)
+    label, until = manifest["label"], data["until"]
+    span = label["horizon_seconds"] * 1000
+    calendar = sorted({t for t in data["times"] if t <= until})
+    rows = visible_rows(data["rows"], until)
+    cohort = read_cohort(data["cohort"]) if data.get("cohort") is not None else None
+    eligibility = {t: cohort.at(t) for t in calendar} if cohort is not None else {}
+    decisions, _ = build(manifest, rows, calendar, until=until, decisions_only=True,
+                               entities=tuple(cohort.spells) if cohort is not None else ())
+    if cohort is not None:
+        decisions = [e for e in decisions if e.entity in eligibility[e.at]]
+
+    def training_at(cutoff: int) -> list[Example]:
+        known, _ = build(manifest, rows, [t for t in calendar if t + span <= cutoff], until=cutoff)
+        return [e for e in known if e.entity in eligibility[e.at]] if cohort is not None else known
+
+    embargo = data.get("embargo_ms", 0)
+    parts = walk_forward(decisions, folds=folds, min_train=MIN_TRAIN, embargo_ms=embargo, times=calendar, training_at=training_at, decisions_only=True)
     found = leaks(parts)
     if found:
         # A result with a leak looks good and means nothing, so there is none.
         fail("refused", "leakage_found", ", ".join(sorted({x["code"] for x in found})))
-    judge = _classes if manifest["label"]["kind"] == "class" else _numbers
-    results = judge(parts, manifest["label"], data)
+    reference = {"name": REFERENCE[label["kind"]], "policy": "fixed_by_label_kind", "label_kind": label["kind"],
+                 "horizon_seconds": label["horizon_seconds"], "embargo_ms": embargo, "frozen_at_ms": parts[0].known_at}
+    training_digests = [f.training_digest for f in parts]
+    observed, left_out = build(manifest, rows, calendar, until=until)
+    survivorship, ended = UNCHECKED, None
+    if cohort is not None:
+        observed, survivorship = compare(cohort, observed, {r["entity"] for r in rows}, calendar, span=span, until=until)
+        ended = cohort.ended(until)
+    parts = scoreable_folds(parts, observed)
+    split = {"kind": "walk_forward", "folds": [
+        {"train": len(f.train), "test": len(f.test), "predictions": len(f.predictions), "test_starts_at_ms": f.start,
+         "known_at_ms": f.known_at, "training_digest": training_digest, "dropped": f.dropped}
+        for f, training_digest in zip(parts, training_digests, strict=True)],
+        "calendar_digest": digest(calendar), "embargo_ms": embargo, "leaks": found}
+    if label["kind"] == "class":
+        runs, losses = _classes(parts, label, data["costs"])
+        measure = "brier"
+    else:
+        runs, losses = _numbers(parts, label, training_at)
+        measure = "mean_absolute_error"
+    results = _compared(runs, losses, measure, reference["name"], seed=f"{data['family']}/{data['seed']}",
+                        ended=ended, expected=_expected(parts, label["horizon_seconds"]))
+    if label["kind"] == "class":
+        results |= _alarm_totals(parts, label["classes"], data["costs"])
     body = {
         "schema": SCHEMA, "family": data["family"], "seed": data["seed"], "use": "research_only", "qualification": "unqualified", "notice": NOTICE,
         "synthetic": True, "manifest_digest": digest(manifest), "rows_digest": digest(data["rows"]),
-        "split": {
-            "kind": "walk_forward", "folds": [
-                {"train": len(f.train), "test": len(f.test), "test_starts_at_ms": f.start, "dropped": f.dropped} for f in parts],
-            "embargo_ms": embargo, "leaks": found},
-        "examples": len(examples), "left_out": left_out, "survivorship": survivorship, "missing": _gaps(examples), **results,
+        "split": split, "baseline_registration": {**reference, "digest": digest(reference)},
+        "examples": len(observed), "left_out": left_out, "survivorship": survivorship, "missing": _gaps(observed), **results,
         "drift": [drift(f.train, f.test) for f in parts],
     }
     body = rounded({**body, "model_card": _card(body, manifest, data)})
@@ -99,44 +128,74 @@ def _too_empty(e: Example) -> bool:
     return sum(v is None for v in e.x.values()) > MAX_GAPS * len(e.x)
 
 
-def _verdict(kind: str, name: str, best: str, gain: Json | None) -> str:
+def _verdict(kind: str, name: str, reference: str, gain: Json | None) -> str:
     if kind == "baseline":
-        return "is_the_reference" if name == best else "baseline"
+        return "is_the_reference" if name == reference else "baseline"
     if gain is None:
         return "not_compared"
-    return "better_than_the_best_baseline" if gain["low"] > 0 else "worse_than_the_best_baseline" if gain["high"] < 0 else "no_difference_shown"
+    if gain["status"] == "insufficient_evidence":
+        return "insufficient_evidence"
+    return "better_than_reference" if gain["low"] > 0 else "worse_than_reference" if gain["high"] < 0 else "no_difference_shown"
+
+
+def _predict_input(example: Example) -> Example:
+    return replace(example, y=None, label_known=example.at)
+
+
+def _expected(parts: Sequence[Fold], horizon: int) -> dict[Observation, Example]:
+    out = {}
+    for f in parts:
+        for e in f.test:
+            key = observation(f.start, e, horizon)
+            if key in out:
+                fail("refused", "duplicate_loss_observation")
+            out[key] = e
+    return out
 
 
 # --- classes --------------------------------------------------------------------------------------------------------------
 
 
-def _classes(parts: Sequence[Fold], label: Json, data: Mapping[str, Any]) -> Json:
+def _classes(parts: Sequence[Fold], label: Json, alarm_costs: Mapping[str, float]) -> tuple[dict[str, Json], dict[str, list[Loss]]]:
     classes = label["classes"]
     normal, runs, loss = classes[0], {}, {}
     for model in classifiers():
         said: list[tuple[Example, dict[str, float]]] = []
-        costs, thresholds = [], []
+        costs, thresholds, audit, scored = [], [], [], []
         for f in parts:
             model.fit(f.train, classes)
-            own = [alarm(model.predict(e), normal) for e in f.train]
-            cut = best_threshold(own, [e.y != normal for e in f.train], data["costs"])
-            now = [(e, model.predict(e)) for e in f.test]
-            costs.append(cost_at([alarm(p, normal) for _, p in now], [e.y != normal for e in f.test], cut, data["costs"]))
+            own = [alarm(model.predict(_predict_input(e)), normal) for e in f.train]
+            cut = best_threshold(own, [e.y != normal for e in f.train], alarm_costs)
+            predicted = [(e, model.predict(_predict_input(e))) for e in f.predictions]
+            by_decision = {(e.entity, e.at): p for e, p in predicted}
+            now = [(e, by_decision[e.entity, e.at]) for e in f.test]
+            costs.append(cost_at([alarm(p, normal) for _, p in now], [e.y != normal for e, _ in now], cut, alarm_costs))
             thresholds.append(cut)
+            audit.append({"fold": f.start, "digest": digest(rounded([[e.entity, e.at, p] for e, p in predicted]))})
+            scored.extend(Loss(observation(f.start, e, label["horizon_seconds"]), brier(p, e.y), _class_abstains(e, p)) for e, p in now)
             said += now
-        loss[model.name] = [(e.group, brier(p, e.y)) for e, p in said]
-        runs[model.name] = {**_class_report(said, classes), "steps": model.steps * len(parts), "alarms": _sum_costs(costs), "thresholds": thresholds}
-    never = _sum_costs([cost_at([0.0] * len(f.test), [e.y != normal for e in f.test], 1.1, data["costs"]) for f in parts])
-    return _compared(runs, loss, "brier", data, parts) | {
+        loss[model.name] = scored
+        runs[model.name] = {**_class_report(said, classes), "steps": model.steps * len(parts), "alarms": _sum_costs(costs),
+                            "thresholds": thresholds, "prediction_digests": audit}
+    return runs, loss
+
+
+def _alarm_totals(parts: Sequence[Fold], classes: Sequence[str], costs: Mapping[str, float]) -> Json:
+    never = _sum_costs([cost_at([0.0] * len(f.test), [e.y != classes[0] for e in f.test], 1.1, costs) for f in parts])
+    return {
         "class_share": {c: sum(e.y == c for f in parts for e in f.test) / sum(len(f.test) for f in parts) for c in classes},
-        "costs": data["costs"], "cost_without_any_alarm": never["cost"]}
+        "costs": costs, "cost_without_any_alarm": never["cost"]}
+
+
+def _class_abstains(e: Example, p: Mapping[str, float]) -> bool:
+    return max(p.values()) < MIN_CONFIDENCE or _too_empty(e)
 
 
 def _class_report(said: Sequence[tuple[Example, dict[str, float]]], classes: Sequence[str]) -> Json:
     normal = classes[0]
     scores, positive = [alarm(p, normal) for _, p in said], [e.y != normal for e, _ in said]
     # The class is given only when the model is sure enough and has data. The other cases are counted and shown.
-    given = [(max(classes, key=lambda c, p=p: p[c]), e.y) for e, p in said if max(p.values()) >= MIN_CONFIDENCE and not _too_empty(e)]
+    given = [(max(classes, key=lambda c, p=p: p[c]), e.y) for e, p in said if not _class_abstains(e, p)]
     table = per_class(given, classes)
     return {
         "n": len(said), "brier": math.fsum(brier(p, e.y) for e, p in said) / len(said), "log_loss": math.fsum(log_loss(p, e.y) for e, p in said) / len(said),
@@ -153,69 +212,85 @@ def _sum_costs(costs: Sequence[Json]) -> Json:
 # --- numbers --------------------------------------------------------------------------------------------------------------
 
 
-def _numbers(parts: Sequence[Fold], label: Json, data: Mapping[str, Any]) -> Json:
+def _numbers(parts: Sequence[Fold], label: Json, training_at: Callable[[int], list[Example]]) -> tuple[dict[str, Json], dict[str, list[Loss]]]:
     runs, loss = {}, {}
+    calibration = []
+    for f in parts:
+        times = sorted({e.at for e in f.train})
+        cut = times[len(times) * 2 // 3]
+        early = training_at(cut - f.embargo_ms)
+        sources = {g for e in early for g in e.sources}
+        late = [e for e in f.train if e.at >= cut and sources.isdisjoint(e.sources)]
+        calibration.append((early, late))
     for model in regressors():
         rows: list[tuple[Example, float, float | None]] = []
-        for f in parts:
+        audit, scored = [], []
+        for f, (early, late) in zip(parts, calibration, strict=True):
             # The width comes from rows that the model has not seen: the last third of the training time.
-            times = sorted({e.at for e in f.train})
-            cut = times[len(times) * 2 // 3]
-            early, late = known_before(f.train, cut), [e for e in f.train if e.at >= cut]
             width = None
             if len(early) >= MIN_TRAIN // 2 and late:
                 model.fit(early)
-                width = conformal_width([e.y - model.predict(e) for e in late], LEVEL)
+                width = conformal_width([e.y - model.predict(_predict_input(e)) for e in late], LEVEL)
             model.fit(f.train)
-            rows += [(e, model.predict(e), width) for e in f.test]
-        loss[model.name] = [(e.group, abs(e.y - q)) for e, q, _ in rows]
+            predicted = [(e, model.predict(_predict_input(e))) for e in f.predictions]
+            audit.append({"fold": f.start, "digest": digest(rounded([[e.entity, e.at, q] for e, q in predicted])), "half_width": width})
+            by_decision = {(e.entity, e.at): q for e, q in predicted}
+            now = [(e, by_decision[e.entity, e.at]) for e in f.test]
+            rows.extend((e, q, width) for e, q in now)
+            scored.extend(Loss(observation(f.start, e, label["horizon_seconds"]), abs(e.y - q), width is None or _too_empty(e)) for e, q in now)
+        loss[model.name] = scored
         known = [(e, q, w) for e, q, w in rows if w is not None and not _too_empty(e)]
         low, high = (1 - LEVEL) / 2, (1 + LEVEL) / 2
         runs[model.name] = {
-            "n": len(rows), "mean_absolute_error": math.fsum(x for _, x in loss[model.name]) / len(rows),
+            "n": len(rows), "mean_absolute_error": math.fsum(row.value for row in scored) / len(rows), "prediction_digests": audit,
             "bias": math.fsum(q - e.y for e, q, _ in rows) / len(rows), "steps": model.steps * len(parts), "abstained": len(rows) - len(known),
             "interval": None if not known else {
                 "level": LEVEL, "covered": sum(abs(e.y - q) <= w for e, q, w in known) / len(known),
                 "width": 2 * math.fsum(w for _, _, w in known) / len(known),
                 "pinball": math.fsum(pinball(e.y, q - w, low) + pinball(e.y, q + w, high) for e, q, w in known) / (2 * len(known))}}
-    return _compared(runs, loss, "mean_absolute_error", data, parts)
+    return runs, loss
 
 
 # --- comparison -----------------------------------------------------------------------------------------------------------
 
 
-def _compared(runs: dict[str, Json], loss: Mapping[str, Sequence[tuple[str, float]]], measure: str, data: Mapping[str, Any], parts: Sequence[Fold]) -> Json:
-    """Each model against the best baseline on the same test rows. The baselines are chosen by the test result, which favours them."""
-    best = min((n for n in runs if ABOUT[n] == "baseline"), key=lambda n: (runs[n][measure], n))
+def _compared(
+    runs: dict[str, Json], loss: Mapping[str, Sequence[Loss]], measure: str, reference: str, *,
+    seed: str, ended: set[str] | None, expected: Mapping[Observation, Example],
+) -> Json:
+    """Compare each candidate against the predeclared baseline on the identical outer decisions."""
+    joined = {name: by_observation(rows, expected) for name, rows in loss.items()}
+    clusters = entity_clusters(expected)
     for name, r in runs.items():
-        gain = None
-        if ABOUT[name] == "candidate":
-            pairs = zip(loss[best], loss[name], strict=True)
-            gain = interval([(g, b - a) for (g, b), (_, a) in pairs], seed=f"{data['family']}/{data['seed']}/{name}")
-        r |= {"kind": ABOUT[name], "gain_over_best_baseline": gain, "verdict": _verdict(ABOUT[name], name, best, gain),
-              "ended_and_living": _apart(loss[name], data["ended"], parts)}
-    return {"measure": measure, "best_baseline": best, "models": runs}
+        gain = paired_gain(joined[reference], joined[name], clusters, seed=f"{seed}/{name}") if ABOUT[name] == "candidate" else None
+        r |= {"kind": ABOUT[name], "gain_over_reference": gain, "verdict": _verdict(ABOUT[name], name, reference, gain),
+              "ended_and_living": _apart(joined[name], ended)}
+    best_test = min((n for n in runs if ABOUT[n] == "baseline"), key=lambda n: (runs[n][measure], n))
+    return {"measure": measure, "reference_baseline": reference, "models": runs,
+            "outer_test_diagnostic": {"lowest_loss_baseline": best_test, "use": "diagnostic_only"}}
 
 
-def _apart(loss: Sequence[tuple[str, float]], ended: set[str] | None, parts: Sequence[Fold]) -> Json | None:
+def _apart(loss: Mapping[Observation, Loss], ended: set[str] | None) -> Json | None:
     """The same measure for entities that ended and for the others. A mean over both can hide that a model fails on one side."""
     if ended is None:
         return None
     sides: dict[str, list[float]] = {"ended": [], "living": []}
-    for e, (_, x) in zip((e for f in parts for e in f.test), loss, strict=True):
-        sides["ended" if e.entity in ended else "living"].append(x)
+    for key, row in loss.items():
+        sides["ended" if key.entity in ended else "living"].append(row.value)
     return {k: {"n": len(v), "error": math.fsum(v) / len(v) if v else None} for k, v in sides.items()}
 
 
 def _card(body: Json, manifest: Json, data: Mapping[str, Any]) -> Json:
     moved = sorted({n for f in body.get("drift", []) for n, d in f.items() if d["moved"]})
     return {
+        "schema": "dsi.lab-prediction-card.v2", "baseline": body["baseline_registration"],
         "intended_use": "Trying out methods on made-up data", "not_for": ["scores", "grades", "advice", "alerts", "releases", "real protocols"],
         "data": {"id": manifest["id"], "version": manifest["version"], "rights": manifest["rights"], "seed": data["seed"], "synthetic": True},
         "label": manifest["label"], "features": [f["name"] for f in manifest["features"]], "features_that_moved": moved,
         "survivorship": body["survivorship"]["status"],
         "training": "Fits inside this run only. No weights are stored, and no pretrained model is used.",
         "limits": ["The data follows invented rules, so a good result says nothing about real data.",
-                   "Rows of one entity depend on each other. The interval draws whole groups and is still too narrow.",
+                   "Intervals condition on the synthetic calendar. They draw whole entity histories joined by shared source lineage.",
+                   f"Fewer than {MIN_EFFECTIVE_ENTITIES} effective clusters cannot support a comparison verdict. Shared calendar shocks are not estimated.",
                    "Costs are units for the comparison and no money."],
         "approved_by": None, "independent_evaluation": None}
