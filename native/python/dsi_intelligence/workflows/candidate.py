@@ -104,7 +104,8 @@ class Candidate:
         task = self.sessions.task_of(self.specialist["role"])
         if task is None:
             fail("refused", "candidate_session_missing")
-        if task["task_id"] != self.task_id or task["purpose"] != "answer":
+        # The worker authority checks the role's purpose against its current policy.
+        if task["task_id"] != self.task_id:
             fail("refused", "candidate_session_mismatch")
         return task
 
@@ -221,7 +222,7 @@ class Candidate:
             )
             if reply["ok"]:
                 if stop.cancelled:
-                    fail("failed", "candidate_cancelled")
+                    fail("failed", "candidate_server_ended" if stop.reason == "server_ended" else "candidate_cancelled")
                 if reply["run"]["model_digest"] != m.digest or self._standing(m) != qualified:
                     fail("drift", "candidate_identity_mismatch")
                 self._used = qualified
@@ -241,6 +242,9 @@ class Candidate:
                 history.close()
         if not cleaning.result()["prompts_erased"]:
             fail("failed", "candidate_server_not_ended")
+        exit_info = server.server.exited() if server.server is not None else None
+        if stop.reason == "server_ended" or (not reply["ok"] and exit_info is not None and exit_info["code"] not in (0, None)):
+            fail("failed", "candidate_server_ended")
         return reply
 
 

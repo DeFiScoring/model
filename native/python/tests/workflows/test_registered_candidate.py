@@ -8,6 +8,8 @@ import os
 import signal
 
 import pytest
+from approvals import test_sessions as worker_fixture
+from approvals.approval_support import BIN as DSI_AUTHORITY_BIN
 from inference.test_local import gone
 from inference.trials.trial_support import PROGRAM as TRIAL_PROGRAM
 from inference.trials.trial_support import Bench
@@ -18,6 +20,7 @@ from dsi_intelligence.approvals.adapters import request_of
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.times import iso
+from dsi_intelligence.inference.trials.trial import pin
 from dsi_intelligence.model_registry.decisions import ModelDecisions
 from dsi_intelligence.model_registry.registry import Model, Registry
 from dsi_intelligence.specialists.profiles.catalog import profile
@@ -183,6 +186,28 @@ def test_registered_replay_requires_current_worker_permission(ready, monkeypatch
     assert len(workflow.client.asked) == (1 if when == "before_replay" else 2)
 
 
+@pytest.mark.skipif(not DSI_AUTHORITY_BIN, reason="set DSI_AUTHORITY_BIN to the built dsi-authority")
+def test_installed_worker_authorizes_study_and_denies_its_replay_after_halt(ready, tmp_path, monkeypatch):
+    workflow, bench, run, authority, _ = ready
+    request = json.loads(workflow.base.joinpath("request.json").read_text())
+    task = {"actor": "analyst", "role": ROLE["role"], "purpose": "study", "task_id": f"task.workflow.{digest(request)}"}
+    monkeypatch.setattr(worker_fixture, "WHO", task)
+    home = tmp_path / "installed-worker"
+    home.mkdir()
+    worker = worker_fixture.Rust(home)
+    worker.pin(pin(bench.shelf.model()))
+    authority.write_bytes(worker.file().read_bytes())
+
+    original = run()
+    assert original["report"]["status"] == "answered", original["report"]["reason"]
+    assert worker.token not in str(original["files"])
+    assert workflow.replay(original["bundle"], *original["replay_options"])[1]["same"]
+    worker.halt()
+    with pytest.raises(DsiError, match="candidate_replay_authority_denied"):
+        workflow.replay(original["bundle"], *original["replay_options"])
+    assert len(bench.lines("asked")) == 1
+
+
 @pytest.mark.parametrize(("fault", "reason"), [
     ("profile", "candidate_identity_mismatch"),
     ("artifact", "candidate_artifacts_changed"),
@@ -262,8 +287,9 @@ def test_interrupted_model_leaves_one_terminal_receipt(ready):
     _, bench, run, _, _ = ready
     bench.mode("crash")
     result = run()
-    assert result["report"]["status"] == "failed"
+    assert (result["report"]["status"], result["report"]["reason"]) == ("failed", "candidate_server_ended")
     assert result["report"]["answer"] is None
+    assert json.loads(result["files"]["record.json"])["replies"] == []
     assert len(bench.lines("asked")) == len(bench.lines("pids")) == 1
 
 

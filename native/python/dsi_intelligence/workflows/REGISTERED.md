@@ -10,8 +10,9 @@ Use the following fields with the approved local operator configuration.
 | `system` | Exact registered system prompt or null when the profile has no system prompt |
 | `budget_bytes` | Positive integer local memory ceiling |
 
-The worker session must grant the specialist role for purpose `answer` and task ID `task.workflow.` followed by
-the complete canonical workflow request digest. The registry must carry a current admission and a separate
+The worker session must grant the specialist role for task ID `task.workflow.` followed by the complete canonical
+workflow request digest. Use the purpose allowed by the current worker policy, such as `study` for `quant-researcher`.
+The registry must carry a current admission and a separate
 qualification for the specialist profile ID with hyphens replaced by underscores. The qualification controls the context
 ceiling. This adapter dispatches public, low-risk requests to an approved local chat runtime.
 
