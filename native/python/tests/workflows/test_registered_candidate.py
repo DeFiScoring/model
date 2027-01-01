@@ -6,9 +6,10 @@ import asyncio
 import json
 import os
 import signal
-from dataclasses import replace
 
 import pytest
+from approvals import test_sessions as worker_fixture
+from approvals.approval_support import BIN as DSI_AUTHORITY_BIN
 from inference.test_local import gone
 from inference.trials.trial_support import PROGRAM as TRIAL_PROGRAM
 from inference.trials.trial_support import Bench
@@ -18,10 +19,13 @@ from workflows.test_domain import GAVE, Client, Domain
 from dsi_intelligence.approvals.adapters import request_of
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.core.times import iso
+from dsi_intelligence.inference.trials.trial import pin
 from dsi_intelligence.model_registry.decisions import ModelDecisions
-from dsi_intelligence.model_registry.registry import Registry
+from dsi_intelligence.model_registry.registry import Model, Registry
 from dsi_intelligence.specialists.profiles.catalog import profile
 from dsi_intelligence.workflows import bundle, candidate, running
+from dsi_intelligence.workflows.flow import Tape
 
 ROLE = profile("liquidity-liquidation")
 TASK = "liquidity_liquidation"
@@ -34,26 +38,24 @@ def workflow_answer(text):
 """
 PROGRAM = (TRIAL_PROGRAM.replace(b"def answer(c, body):", ANSWER.encode() + b"def answer(c, body):")
            .replace(b"if text in ANSWERS:", b"if True:")
+           .replace(b'if MODE == "crash" and len(asked) > 5:', b'if MODE == "crash":')
            .replace(b"json.dumps(ANSWERS[text])", b"json.dumps(workflow_answer(text))"))
 
 
-def sign_liquidity_qualification(bench, **over):
-    # The fixture has no real evaluation or model. Exercise the two separate capabilities required by the current mapping.
+def sign_qualification(bench, *, decision_time, expires_at, task=TASK):
+    """Sign both capability receipts for this fixture's exact specialist and artifact."""
     shelf = bench.shelf
-    receipts = [
-        shelf.receipt(capability=capability, measured_at="2019-12-31T00:00:00Z", expires_at="2099-01-02T00:00:00Z")
-        for capability in ("financial-reasoning", "deterministic-tools")
-    ]
-    statement = shelf.qualification(
-        **{"task_kind": TASK, "issued_at": "2020-01-01T00:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "max_context_tokens": 4096,
-           "evidence": [digest(r) for r in receipts], **over},
-    )
+    receipts = [shelf.receipt(capability=capability, measured_at=iso(decision_time - 1_000), expires_at=iso(expires_at + 1_000))
+                for capability in ("financial-reasoning", "deterministic-tools")]
+    statement = shelf.qualification(task_kind=task, issued_at=iso(decision_time), expires_at=iso(expires_at),
+                                    max_context_tokens=4096, evidence=[digest(r) for r in receipts])
     decisions = ModelDecisions(bench.world.service)
     context = context_for("qualification")
     request = decisions.request_for("qualification", statement, context, AUTHORS, receipts=receipts)
-    out = decisions.record("qualification", statement, bench.world.approve(request, statement={"authors": AUTHORS}), context, AUTHORS, receipts=receipts)
-    assert out["status"] == "done", out
-    shelf.qualifications.append({"statement": statement, "request": out["request"], "receipts": receipts})
+    signed = bench.world.approve(request, statement={"authors": AUTHORS})
+    recorded = decisions.record("qualification", statement, signed, context, AUTHORS, receipts=receipts)
+    assert recorded["status"] == "done"
+    shelf.qualifications.append({"statement": statement, "request": recorded["request"], "receipts": receipts})
     return statement
 
 
@@ -74,15 +76,21 @@ def ready(repo, tmp_path, monkeypatch):
         "tasks": [TASK, "triage"], "runtime": digest(shelf.runtime),
     })
     bench.admit()
-    statement = sign_liquidity_qualification(bench)
-    rejected, reasons = shelf.open(bench.world, verify=False).qualification(shelf.model(), TASK, "2026-12-27T12:00:00Z")
+    statement = sign_qualification(bench, decision_time=workflow.ch.time - 60_000, expires_at=workflow.ch.time + 60_000)
+
+    rejected, reasons = shelf.open(bench.world, verify=False).qualification(shelf.model(), TASK, iso(workflow.ch.time))
     assert rejected is None and "synthetic" in reasons
 
     # Exercise signed standing, task and scope against the local policy fixture. Real registry eligibility still rejects all synthetic candidates.
     qualification = Registry.qualification
 
+    class QualificationFixture(Model):
+        @property
+        def synthetic(self):
+            return False
+
     def testing_qualification(registry, model, task, at):
-        proxy = replace(model, weights={**model.weights, "synthetic": False}, runtime={**model.runtime, "synthetic": False})
+        proxy = QualificationFixture(model.digest, model.profile, model.weights, model.adapter, model.runtime, model.prompt)
         return qualification(registry, proxy, task, at)
 
     monkeypatch.setattr(Registry, "qualification", testing_qualification)
@@ -118,6 +126,7 @@ def ready(repo, tmp_path, monkeypatch):
         assert bench.office.token not in str(result["files"])
         receipts = json.loads(result["files"]["receipts.json"])
         assert [r["id"].startswith("receipt.workflow.") for r in receipts].count(True) == 1
+        result["replay_options"] = ("--backend", str(config), "--authority", str(authority))
         return result
 
     return workflow, bench, run, authority, statement
@@ -139,7 +148,9 @@ def test_registered_workflow_binds_the_answer_to_the_served_candidate_and_replay
     assert report["registered_candidate"]["used"] == receipt
     assert len(bench.lines("asked")) == len(workflow.client.asked) == 1
     bench.mode("other-build")
-    assert workflow.replay(result["bundle"])[1]["same"]
+    with pytest.raises(DsiError, match="candidate_replay_authority_required"):
+        workflow.replay(result["bundle"])
+    assert workflow.replay(result["bundle"], *result["replay_options"])[1]["same"]
     assert len(bench.lines("asked")) == 1
     assert run()["report"]["reason"] == "backend_identity_mismatch"
     assert len(bench.lines("asked")) == 1
@@ -148,8 +159,53 @@ def test_registered_workflow_binds_the_answer_to_the_served_candidate_and_replay
     files = {k: v for k, v in result["files"].items() if k != "manifest.json"}
     files["record.json"] = bundle.as_bytes(recorded)
     changed = bundle.save(result["dir"].parent, files)
-    code, replay = workflow.replay(changed)
+    code, replay = workflow.replay(changed, *result["replay_options"])
     assert code == 4 and replay["reason"] == "model_receipt_identity_changed"
+
+
+@pytest.mark.parametrize("when", ["before_replay", "before_output"])
+def test_registered_replay_requires_current_worker_permission(ready, monkeypatch, when):
+    workflow, bench, run, _, _ = ready
+    result = run()
+    assert result["report"]["status"] == "answered"
+    if when == "before_replay":
+        bench.office.halt()
+    else:
+        calculate = workflow.client.calculate
+
+        def halt_after_calculation(*args, **kwargs):
+            output = calculate(*args, **kwargs)
+            bench.office.halt()
+            return output
+
+        monkeypatch.setattr(workflow.client, "calculate", halt_after_calculation)
+
+    with pytest.raises(DsiError, match="candidate_replay_authority_denied"):
+        workflow.replay(result["bundle"], *result["replay_options"])
+    assert len(bench.lines("asked")) == 1
+    assert len(workflow.client.asked) == (1 if when == "before_replay" else 2)
+
+
+@pytest.mark.skipif(not DSI_AUTHORITY_BIN, reason="set DSI_AUTHORITY_BIN to the built dsi-authority")
+def test_installed_worker_authorizes_study_and_denies_its_replay_after_halt(ready, tmp_path, monkeypatch):
+    workflow, bench, run, authority, _ = ready
+    request = json.loads(workflow.base.joinpath("request.json").read_text())
+    task = {"actor": "analyst", "role": ROLE["role"], "purpose": "study", "task_id": f"task.workflow.{digest(request)}"}
+    monkeypatch.setattr(worker_fixture, "WHO", task)
+    home = tmp_path / "installed-worker"
+    home.mkdir()
+    worker = worker_fixture.Rust(home)
+    worker.pin(pin(bench.shelf.model()))
+    authority.write_bytes(worker.file().read_bytes())
+
+    original = run()
+    assert original["report"]["status"] == "answered", original["report"]["reason"]
+    assert worker.token not in str(original["files"])
+    assert workflow.replay(original["bundle"], *original["replay_options"])[1]["same"]
+    worker.halt()
+    with pytest.raises(DsiError, match="candidate_replay_authority_denied"):
+        workflow.replay(original["bundle"], *original["replay_options"])
+    assert len(bench.lines("asked")) == 1
 
 
 @pytest.mark.parametrize(("fault", "reason"), [
@@ -162,7 +218,7 @@ def test_registered_workflow_binds_the_answer_to_the_served_candidate_and_replay
     ("expired", "candidate_not_qualified"),
 ])
 def test_registered_workflow_refuses_substitution_before_inference(ready, fault, reason):
-    _, bench, run, authority, qualification = ready
+    workflow, bench, run, authority, qualification = ready
     override = {}
     if fault == "profile":
         override["profile_digest"] = "0" * 64
@@ -180,15 +236,15 @@ def test_registered_workflow_refuses_substitution_before_inference(ready, fault,
     else:
         bench.shelf.qualifications.clear()
         if fault == "unrelated":
-            # Current policy will not issue a qualification for triage under this specialist.
             statement = {**qualification, "task_kind": "triage"}
             context = context_for("qualification")
             with pytest.raises(DsiError, match="unsupported_qualification_scope"):
                 ModelDecisions(bench.world.service).request_for("qualification", statement, context, AUTHORS)
-            # An old catalogue entry for another task must not be borrowed by the workflow.
-            bench.shelf.qualifications.append({"statement": statement, "request": request_of("model_qualify", "models", context, statement, AUTHORS)})
+            # A stale catalogue entry for another task must not be borrowed by the workflow.
+            request = request_of("model_qualify", "models", context, statement, AUTHORS)
+            bench.shelf.qualifications.append({"statement": statement, "request": request})
         else:
-            sign_liquidity_qualification(bench, expires_at="2021-01-01T00:00:00Z")
+            sign_qualification(bench, decision_time=workflow.ch.time - 120_000, expires_at=workflow.ch.time - 60_000)
     result = run(**override)
     assert result["report"]["reason"] == reason, (result["report"], result["err"])
     assert bench.lines("asked") == [] and bench.lines("pids") == []
@@ -201,3 +257,109 @@ def test_registered_cancellation_yields_one_terminal_receipt_and_ends_the_server
     assert result["report"]["status"] == "cancelled", (result["report"], result["err"])
     assert result["report"]["answer"] is None
     assert len(bench.lines("asked")) == len(bench.lines("pids")) == 1
+
+
+def test_worker_revocation_prevents_model_start(ready):
+    _, bench, run, _, _ = ready
+    bench.office.halt()
+    result = run()
+    assert (result["report"]["status"], result["report"]["reason"]) == ("refused", "candidate_authority_denied")
+    assert bench.lines("asked") == bench.lines("pids") == []
+
+
+def test_worker_revocation_after_model_response_redacts_the_answer(ready, monkeypatch):
+    _, bench, run, _, _ = ready
+    verify = Tape._candidate_reply
+
+    def halt_after_recording(tape, response):
+        verify(tape, response)
+        bench.office.halt()
+
+    monkeypatch.setattr(Tape, "_candidate_reply", halt_after_recording)
+    result = run()
+    assert (result["report"]["status"], result["report"]["reason"]) == ("refused", "candidate_authority_denied")
+    assert result["report"]["answer"] is None
+    assert json.loads(result["files"]["record.json"])["replies"] == []
+    assert len(bench.lines("asked")) == len(bench.lines("pids")) == 1
+
+
+def test_cancellation_during_final_authority_check_redacts_the_answer(ready, monkeypatch):
+    _, bench, run, _, _ = ready
+
+    async def cancel_before_confirmation(_candidate, _replies):
+        os.kill(os.getpid(), signal.SIGINT)
+        await asyncio.Future()
+
+    monkeypatch.setattr(candidate.Candidate, "confirm", cancel_before_confirmation)
+    result = run()
+    assert (result["report"]["status"], result["report"]["reason"]) == ("cancelled", "cancelled")
+    assert result["report"]["answer"] is None
+    assert json.loads(result["files"]["record.json"])["replies"] == []
+    assert len(bench.lines("asked")) == len(bench.lines("pids")) == 1
+
+
+def test_interrupted_model_leaves_one_terminal_receipt(ready):
+    _, bench, run, _, _ = ready
+    bench.mode("crash")
+    result = run()
+    assert (result["report"]["status"], result["report"]["reason"]) == ("failed", "candidate_server_ended")
+    assert result["report"]["answer"] is None
+    assert json.loads(result["files"]["record.json"])["replies"] == []
+    assert len(bench.lines("asked")) == len(bench.lines("pids")) == 1
+
+
+@pytest.mark.parametrize(("field", "reason"), [
+    ("parsed", "model_receipt_output_changed"),
+    ("artifact_profile", "model_receipt_identity_changed"),
+    ("runtime", "model_receipt_identity_changed"),
+])
+def test_registered_replay_refuses_changed_receipt_fields(ready, field, reason):
+    workflow, bench, run, _, _ = ready
+    original = run()
+    assert original["report"]["status"] == "answered"
+    files = {k: v for k, v in original["files"].items() if k != bundle.MANIFEST}
+    recorded = json.loads(files["record.json"])
+    [call] = recorded["replies"]
+    if field == "parsed":
+        call["reply"]["json"]["uncertainty"] = ["substituted parsed content"]
+    elif field == "artifact_profile":
+        call["reply"]["run"]["workflow_candidate"]["parts"]["profile"] = "0" * 64
+    else:
+        call["reply"]["run"]["workflow_candidate"]["runtime"]["version"] = "substituted-runtime"
+    files["record.json"] = bundle.as_bytes(recorded)
+    altered = bundle.save(original["dir"].parent, files)
+    code, result = workflow.replay(altered, *original["replay_options"])
+    assert (code, result["same"], result["reason"]) == (4, False, reason)
+    assert len(bench.lines("asked")) == 1
+
+
+def test_registered_receipt_cannot_be_replayed_as_an_unregistered_record(ready):
+    workflow, bench, run, _, _ = ready
+    original = run()
+    assert original["report"]["status"] == "answered"
+    files = {k: v for k, v in original["files"].items() if k != bundle.MANIFEST}
+    record = json.loads(files["record.json"])
+    del record["candidate"]
+    record["schema"] = "dsi.workflow-record.v1"
+    files["record.json"] = bundle.as_bytes(record)
+    altered = bundle.save(original["dir"].parent, files)
+    with pytest.raises(DsiError, match="record_malformed"):
+        workflow.replay(altered)
+    assert len(bench.lines("asked")) == len(workflow.client.asked) == 1
+
+
+def test_replay_preserves_the_order_of_repeated_requests():
+    from dsi_intelligence.workflows.flow import Replay, Tape
+
+    async def rehearse():
+        response = iter([{"ok": False, "error": {"code": "unavailable"}}, {"ok": False, "error": {"code": "cancelled"}}])
+        captured = Tape(lambda: "2026-02-01T00:00:00.000Z", lambda **_: next(response))
+        captured.now()
+        request = {"messages": []}
+        first, second = await captured.infer(**request), await captured.infer(**request)
+        replay = Replay(captured.record())
+        assert (await replay.infer(**request), await replay.infer(**request)) == (first, second)
+        with pytest.raises(DsiError, match="model_request_changed"):
+            await replay.infer(**request)
+
+    asyncio.run(rehearse())

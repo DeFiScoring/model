@@ -79,6 +79,8 @@ def _calls(data: bytes, request: Json, items: Mapping[str, Json], materials: Map
     cutoff = utc_ms(request["as_of"]) or 0
     age = request["input"]["max_age_seconds"] * 1000
     subject = request["subject"]
+    if not all(isinstance(subject[k], str) and subject[k].strip() for k in ("protocol", "deployment", "version")):
+        refuse("cohort_deployment_unpinned")
     used: set[str] = set()
     for call in supplied["calls"]:
         if not isinstance(call, dict) or not isinstance(call.get("inputs"), dict) or not isinstance(call.get("evidence"), list) or not call["evidence"]:
@@ -96,15 +98,15 @@ def _calls(data: bytes, request: Json, items: Mapping[str, Json], materials: Map
             if (
                 verified.get("chain_id") != scope["network"]
                 or scope["network"] not in subject["chain_ids"]
-                or call.get("chain_id") not in (None, scope["network"])
+                or call.get("chain_id") != scope["network"]
             ):
                 refuse("cohort_wrong_chain")
-            if any(subject[k] is not None and scope[k] != subject[k] for k in ("protocol", "deployment", "version")):
+            if any(scope[k] != subject[k] for k in ("protocol", "deployment", "version")):
                 refuse("cohort_wrong_deployment")
             if verified.get("finality") != "final" or verified.get("block") is None or verified.get("basis") != "observed":
                 refuse("cohort_unfinalized")
             as_given = {k: v for k, v in verified.items() if k != "published_at"}
-            if ref != as_given or ref["digest"] != item["digest"]:
+            if digest(ref) != digest(as_given) or ref.get("digest") != item["digest"]:
                 refuse("cohort_evidence_changed")
             values = material["values"]["values"]
             if digest(values) != item["digest"]:
@@ -113,7 +115,7 @@ def _calls(data: bytes, request: Json, items: Mapping[str, Json], materials: Map
                 if value is None or pinned.setdefault(key, value) != value:
                     refuse("cohort_incomplete")
             used.add(id)
-        if pinned != call["inputs"]:
+        if digest(pinned) != digest(call["inputs"]):
             refuse("cohort_inputs_changed")
     if used != items.keys():
         refuse("cohort_incomplete")
@@ -151,6 +153,8 @@ class HistoricalCohorts:
         if any(m.get("correction_of") in ids and (utc_ms(m.get("known_at")) or cut + 1) <= cut for m in state.materials):
             refuse("cohort_corrected")
         permit = approve_use(manifest, checked, review.decision, at=at, built_by=review.built_by, authenticate=self.authenticate)
+        if permit.get("authenticated") is not True:
+            refuse("cohort_authority_required")
         return manifest, permit
 
     def resolve(self, request: Json, data: bytes, *, model: bool) -> Json:
@@ -161,8 +165,16 @@ class HistoricalCohorts:
         if request["input"]["sha256"] != sha256(data):
             refuse("cohort_changed")
         at = self.now()
-        state = self.current(at)
-        view = state.store.view(use="indexing", purpose="research", audience=ref["audience"])
+        started = utc_ms(at)
+        if started is None:
+            refuse("cohort_clock_invalid")
+        try:
+            state = self.current(at)
+            if not isinstance(state, HistoricalState):
+                refuse("cohort_state_unavailable")
+            view = state.store.view(use="indexing", purpose="research", audience=ref["audience"])
+        except (OSError, ValueError):
+            refuse("cohort_state_unavailable")
         live, notice = view["release"], view["notice"]
         if live["generation"] < ref["generation"] or notice["sequence"] < ref["notice_sequence"]:
             refuse("cohort_generation_rollback")
@@ -192,6 +204,26 @@ class HistoricalCohorts:
             granted = {m["id"]: m["digest"] for m in context_manifest["items"]}
             if granted != {k: v["digest"] for k, v in items.items()}:
                 refuse("cohort_model_context_mismatch")
+        # A release or notice can change while the provider checks the decision.
+        current_notice = state.store.notice_state()
+        mark = {k: live[k] for k in ("generation", "manifest_sha256")}
+        standing = state.store.status()
+        if standing["active"] != mark or standing["notice"] != notice or current_notice["sequence"] != notice["sequence"]:
+            refuse("cohort_release_changed")
+        if standing["high"] != mark:
+            refuse("cohort_generation_rollback")
+        ended = utc_ms(self.now())
+        if ended is None or ended < started:
+            refuse("cohort_clock_invalid")
+        expiry = [live["expires_at"], current_notice["expires_at"], computation["expires_at"]]
+        if context is not None:
+            expiry.append(context["expires_at"])
+        for id in items:
+            expiry.append(materials[id]["grant"]["expires_at"])
+            if materials[id]["review_expires_at"] is not None:
+                expiry.append(materials[id]["review_expires_at"])
+        if any((utc_ms(value) or 0) <= ended for value in expiry):
+            refuse("cohort_rights_expired")
         return {
             "dataset": manifest["digest"],
             "chain_evidence": chain_evidence,

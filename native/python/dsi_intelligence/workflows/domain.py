@@ -32,6 +32,7 @@ from .request import MAX_COHORT, check_common
 
 Json = dict[str, Any]
 SCHEMA, INPUT, REPORT = "dsi.workflow-request.v2", "dsi.workflow-input.v1", "dsi.workflow-report.v2"
+REDACTED_REQUEST = "dsi.workflow-request-redacted.v1"
 TOOL = "domain-tools"
 MAX_CALLS = 16
 _FIELDS = (
@@ -140,7 +141,8 @@ class DomainRun(Run):
 
     schema, pinned = REPORT, "input"
 
-    def __init__(self, request: Json, *rest: Any, historical: HistoricalCohorts | None = None) -> None:
+    def __init__(self, request: Json, *rest: Any, historical: HistoricalCohorts | None = None,
+                 expected_admission: Json | None = None) -> None:
         super().__init__(request, *rest)
         self.profile = profile(request["specialist"])
         self.role = self.profile["role"]
@@ -149,13 +151,18 @@ class DomainRun(Run):
         self._historical = historical
         self._private = request["input"]["data"] == "historical"
         self._admission: Json | None = None
+        self._expected_admission = expected_admission
+        self._rights_denied = False
 
     async def _cohort(self, _: CancelToken) -> None:
         if self._private:
             if self._historical is None or "reference" not in self.request["input"]:
                 fail("refused", "cohort_rights_not_checked")
-            self._admission = self._historical.resolve(self.request, self.data, model=self.tape.has_model)
-            self.cohort = _parse_input(self.data, self.request)
+            admitted = await asyncio.to_thread(self._historical.resolve, self.request, self.data, model=self.tape.has_model)
+            if self._expected_admission is not None and admitted != self._expected_admission:
+                fail("refused", "cohort_admission_changed")
+            self._admission = admitted
+            self.cohort = await asyncio.to_thread(_parse_input, self.data, self.request)
         else:
             self.cohort = check_input(self.data, self.request)
         r = self.request
@@ -167,17 +174,25 @@ class DomainRun(Run):
         if why := method_problem([c["method"] for c in self.cohort.calls], self.profile["families"][r["family"]]):
             fail("refused", why)
 
+    async def _retrieval(self, token: CancelToken) -> None:
+        await self._live_rights()
+        await super()._retrieval(token)
+
     async def _calculate(self, token: CancelToken) -> None:
-        self._rights_still_stand()
         t, ms = self.request["calculation"], self.request["limits"]["calculation_ms"]
         if t["tool"] != TOOL:
             fail("refused", "calculation_not_offered")
 
         def work() -> list[tuple[Json, Json]]:
             out = []
+            self._rights_still_stand()
+            if token.cancelled:
+                return out
             client = self.parts.calculator.connect(self.role, ms)
-            tools = rust_tools(client, admitted=self.cohort.admitted, max_age_seconds=self.request["input"]["max_age_seconds"], synthetic=not self._private)
+            tools = rust_tools(client, admitted=self.cohort.admitted, max_age_seconds=self.request["input"]["max_age_seconds"],
+                               synthetic=not self._private)
             for asked in self.cohort.calls:
+                self._rights_still_stand()
                 if token.cancelled:
                     break
                 request = domain_request(asked, self.task)
@@ -196,25 +211,38 @@ class DomainRun(Run):
 
     def _rights_still_stand(self) -> None:
         if self._admission is not None and self._historical is not None:
-            current = self._historical.resolve(self.request, self.data, model=self.tape.has_model)
-            if current != self._admission:
-                fail("refused", "cohort_admission_changed")
+            try:
+                current = self._historical.resolve(self.request, self.data, model=self.tape.has_model)
+                if current != self._admission:
+                    fail("refused", "cohort_admission_changed")
+            except DsiError:
+                self._rights_denied = True
+                raise
+
+    async def _live_rights(self) -> None:
+        if self._private:
+            await asyncio.to_thread(self._rights_still_stand)
+
+    async def _before_inference(self) -> None:
+        await self._live_rights()
 
     async def _answer(self, token: CancelToken) -> None:
-        self._rights_still_stand()
+        await self._live_rights()
         await super()._answer(token)
 
-    def redact_on_denial(self) -> None:
+    async def redact_on_denial(self) -> None:
         """Perform the final rights check even if a calculation failed or no model answered."""
         if not self._private:
             return
         try:
-            self._rights_still_stand()
-            if self._admission is not None and self.reason != "evidence_withdrawn":
+            await self._live_rights()
+            if not self._rights_denied and self._admission is not None and self.cohort is not None and self.reason != "evidence_withdrawn":
                 return
         except DsiError as error:
             self._end("evidence_still_stands", "refused", error.code)
         self._forget()
+        self._redacted = True
+        self.gaps = []
         self._admission, self.cohort, self.calculation = None, None, None
         self.items, self.receipts, self.data = [], {}, b""
 
@@ -243,7 +271,8 @@ class DomainRun(Run):
         r, x = self.request, self.result
         return {
             **({"cohort_admission": self._admission} if self._private else {}),
-            "profile": {k: self.profile[k] for k in ("id", "version", "digest")}, "family": r["family"], "subject": r["subject"],
+            "profile": {k: self.profile[k] for k in ("id", "version", "digest")}, "family": r["family"],
+            "subject": None if self._redacted else r["subject"],
             "claim_types": [c["type"] for c in x["claims"]] if x else [], "uncertainty": x["uncertainty"] if x else [],
             "escalation": x["escalation"] if x else None, "evidence_left_out": x["evidence_left_out"] if x else [],
             "calculations": [{k: c[k] for k in ("method", "status", "reason", "basis", "output_digest")} for c in self.receipts.values()]}
@@ -259,6 +288,11 @@ class DomainRun(Run):
         existing = super()._limitations()
         return ("The cohort is historical and its admission is limited to this workflow.", *existing[1:]) if self._private else existing
 
+    def _request_file(self) -> Json:
+        if self._redacted:
+            return {"schema": REDACTED_REQUEST, "request": digest(self.request)}
+        return super()._request_file()
+
     def files(self) -> dict[str, bytes]:
         out = super().files()
         return out if self.result is None else {**out, "specialist.json": as_bytes(self.result)}
@@ -272,10 +306,11 @@ async def run_domain(
     tape: Any,
     signal: CancelToken | None = None,
     historical: HistoricalCohorts | None = None,
+    expected_admission: Json | None = None,
 ) -> dict[str, bytes]:
     """The files of one report, as run_workflow() gives them."""
     r = check_domain_request(parse(canonical(request).encode()))
-    run = DomainRun(r, data, parts, tape, signal or CancelToken(), historical=historical)
+    run = DomainRun(r, data, parts, tape, signal or CancelToken(), historical=historical, expected_admission=expected_admission)
     await run.go()
-    run.redact_on_denial()
+    await run.redact_on_denial()
     return run.files()

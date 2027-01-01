@@ -2,7 +2,7 @@
 
 Answers one protocol question from approved research and one exact calculation, and leaves a report that can be checked and repeated. Issue [#218](https://github.com/DeFiScoring/model/issues/218).
 
-**This is for development only.** No model is qualified, only synthetic cohorts are accepted, and a report authorizes nothing.
+**This is for development only.** No model is qualified, the public command accepts synthetic cohorts, and a report authorizes nothing.
 
 ## Commands
 
@@ -51,7 +51,7 @@ The cohort is a tape of `dsi-anomaly replay` without `labels`, because labels sa
 
 ## The report
 
-It lies under `receipts/workflows/ID` of the private store. The ID is the SHA-256 of `manifest.json`, which lists the digest of every other file.
+It lies under `receipts/workflows/ID` of the private store. The ID is the SHA-256 of the canonical `manifest.json`, which lists the digest of every other file. Status verification checks the member names, sizes and digests before showing the report. It streams the unrequested payloads in bounded blocks.
 
 | File | Content |
 |---|---|
@@ -100,7 +100,7 @@ A request of version 2 asks one of the [specialist profiles](../specialists/prof
 - A partial result has to be called one in each claim, an assumption makes a scenario, and `escalation` says why a person has to look.
 - The platform contract has no form for these reports yet and gives `not_available`.
 
-Nothing checks `about`, `basis` or the observations in the input file against a chain. They are what the caller says, and that is one reason why only synthetic data is accepted.
+Synthetic fixtures may set `about`, `basis` and observations directly. The [historical operator path](HISTORICAL.md) requires verified chain evidence and live dataset permissions. [Registered local candidates](REGISTERED.md) use the signed model registry and worker authority for their public specialist calls.
 
 ## Borders
 

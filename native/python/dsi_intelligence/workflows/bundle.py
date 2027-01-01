@@ -146,6 +146,8 @@ def _manifest(dirfd: int, id: str, info: os.stat_result, signal: CancelToken | N
             fail("drift", "bundle_changed", "manifest_member")
         if e["bytes"] > _LIMITS[name]:
             fail("refused", "bundle_too_large", "member")
+    if listed != as_bytes(m):
+        fail("drift", "bundle_changed", "manifest_noncanonical")
     return entries
 
 
@@ -187,6 +189,8 @@ def read_selected(root: Path, id: str, names: Collection[str], *, signal: Cancel
             _signature(info) != _signature(_member(fd, name)) for name, info in marks.items()
         ):
             fail("drift", "bundle_changed", "snapshot_changed")
+    except MemoryError:
+        fail("unavailable", "bundle_memory_exhausted")
     except FileNotFoundError:
         fail("drift", "bundle_changed", "missing_member")
     except OSError:

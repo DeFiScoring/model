@@ -288,3 +288,17 @@ def test_the_real_rust_program_calculates_under_the_authority(repo: Repo, tmp_pa
     assert ended(alone) == (5, "abstained", "no_model_available") and alone["files"]["calculation.ndjson"] == r["files"]["calculation.ndjson"]
     w.halt()
     assert ended(c.go(good)) == (3, "refused", "halted")
+
+
+def test_replay_does_not_dispatch_tools_for_an_unrelated_report(case):
+    from dsi_intelligence.workflows import bundle
+
+    original = case.go(good)
+    files = {k: v for k, v in original["files"].items() if k != bundle.MANIFEST}
+    report = json.loads(files["report.json"])
+    report["request"] = "0" * 64
+    files["report.json"] = bundle.as_bytes(report)
+    altered = bundle.save(original["dir"].parent, files)
+    with pytest.raises(DsiError, match="report_request_changed"):
+        case.replay(altered)
+    assert len(case.client.asked) == 1
