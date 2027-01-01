@@ -435,6 +435,17 @@ def test_a_source_below_an_archive_member_reaches_the_archive_and_a_withheld_par
     assert resolve_citation(store, child_candidate["citation"]) is None
 
 
+def test_a_child_inherits_parent_classification_and_hold(store: Store) -> None:
+    parent = {"path": "parent.md", "data": "Parent data", "access_class": "restricted"}
+    child = {"path": "child.md", "data": "Derived text", "access_class": "public", "parent_key": key("parent.md")}
+    load(store, [parent, child], **at(12))
+    derived = next(c for c in list_candidates(store) if c["text"] == "Derived text")
+    assert derived["access_class"] == "restricted"
+    load(store, [{**parent, "disposition": "hold"}], **at(13))
+    assert list_candidates(store) == []
+    assert resolve_citation(store, derived["citation"]) is None
+
+
 @pytest.mark.parametrize("title", ["coverage intelligence", "Coverage\u00a0Intelligence", " COVERAGE  INTELLIGENCE"])
 def test_a_public_hold_covers_every_spelling_of_its_tab_title(store: Store, title: str) -> None:
     load(store, one("r.xlsx", make_xlsx([{"title": title, "rows": [["A"], ["policy"]]}]), tabs={title: {"disposition": "import"}}))

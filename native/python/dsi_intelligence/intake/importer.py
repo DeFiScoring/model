@@ -21,6 +21,7 @@ from ..core.errors import refuse
 from ..core.jsre import js
 from ..core.kit import NORMALIZATION_VERSION, evaluation_path, normalize_text, secret_kind, short_id
 from ..core.times import utc_ms
+from .catalog.observations import FolderStanding
 from .jstext import narrow, stringify, trim, truthy, wide
 from .manifest import check_manifest, source_state
 from .parsers.index import PARSER_VERSION
@@ -289,6 +290,7 @@ class _Import:
         self._aliases = {a["id"]: a for a in index["aliases"]}
         self._place = {id: i for i, id in enumerate(self._records)}
         self._holders: dict[str, set[str]] = defaultdict(set)
+        self._folder = FolderStanding(store.root / "drive-folder-catalog.json")
         for id, r in self._records.items():
             for v in r["versions"]:
                 self._holders[v["object_digest"]].add(id)
@@ -392,6 +394,7 @@ class _Import:
             "normalization": NORMALIZATION_VERSION,
             **({"family": m["family"]} if truthy(m.get("family")) else {}),
             **({"attribution": m["attribution"]} if "attribution" in m else {}),
+            **({"catalogue_bound": True} if self._folder.known(m["source_key"]) else {}),
             **({"eval_holdout": True} if eval_holdout else {}),
             **({"open_tabs": _open_tabs(m)} if "tabs" in m else {}),
         }
@@ -437,9 +440,10 @@ def _wide_text(store: Store, d: Record) -> str:
 class _Ancestry:
     """Every source above another one. Revoking any of them has to reach the passages below."""
 
-    def __init__(self, records: Record) -> None:
+    def __init__(self, records: Record, folder: FolderStanding) -> None:
         self.current = {r["versions"][-1]["source_key"]: r["versions"][-1] for r in records.values()}
         self._container = {k: v["source_key"] for r in records.values() for v in r["versions"] for k in v.get("member_keys", ())}
+        self.folder = folder
 
     def above(self, v: Record) -> list[str]:
         """The source itself first."""
@@ -449,8 +453,8 @@ class _Ancestry:
             parent = self._container.get(parent) or self.current.get(parent, {}).get("parent_key")
         return list(keys)
 
-    def withheld(self, keys: list[str]) -> bool:
-        return any(self.current.get(k, {}).get("outcome") == "withheld" for k in keys)
+    def unavailable(self, keys: list[str]) -> bool:
+        return any(v["outcome"] in ("held", "withheld") or not self.folder.permits(v) for key in keys if (v := self.current.get(key)) is not None)
 
 
 def list_candidates(store: Store, *, candidate_id: str | None = None) -> list[Record]:
@@ -459,7 +463,7 @@ def list_candidates(store: Store, *, candidate_id: str | None = None) -> list[Re
     The latest version decides: when it is withheld, held or corrupt, an older one does not stand in.
     """
     records, out = store.load_index()["records"], []
-    ancestry = _Ancestry(records)
+    ancestry = _Ancestry(records, FolderStanding(store.root / "drive-folder-catalog.json"))
     # The same bytes are the same answers under every name. This is decided here and not stored, so a later mark and a corrected one both count.
     marked = {x["object_digest"] for r in records.values() if (x := r["versions"][-1]).get("eval_holdout")} - {sha256(b"")}
     for r in records.values() if candidate_id is None else filter(None, [records.get(candidate_id)]):
@@ -469,12 +473,13 @@ def list_candidates(store: Store, *, candidate_id: str | None = None) -> list[Re
         ancestors = ancestry.above(v)
         parents = [ancestry.current[k] for k in ancestors if k in ancestry.current]
         # What was derived from a withheld source is withheld with it.
-        if ancestry.withheld(ancestors):
+        if ancestry.unavailable(ancestors):
             continue
+        version = {**v, "access_class": max((x["access_class"] for x in parents), key=_ACCESS_ORDER.index)}
         holdout = v["object_digest"] in marked or any(x.get("eval_holdout") for x in parents)
         for d in _documents_of(store, v):
             text = _wide_text(store, d)
-            out += [_candidate(r["candidate_id"], v, d, s, narrow(text[s["start"] : s["end"]]), ancestors, holdout) for s in d["segments"]]
+            out += [_candidate(r["candidate_id"], version, d, s, narrow(text[s["start"] : s["end"]]), ancestors, holdout) for s in d["segments"]]
     return out
 
 
@@ -515,13 +520,14 @@ def resolve_citation(store: Store, citation: Record) -> str | None:
         refuse("citation_not_a_document")
     want, locator = (c["source_id"], c["object_digest"], c["text_digest"]), c["locator"]
     records = store.load_index()["records"]
-    ancestry = _Ancestry(records)
+    folder = FolderStanding(store.root / "drive-folder-catalog.json")
+    ancestry = _Ancestry(records, folder)
     for r in records.values():
         current = r["versions"][-1]
-        if current["outcome"] == "held" or ancestry.withheld(ancestry.above(current)):
+        if ancestry.unavailable(ancestry.above(current)):
             continue
         for v in r["versions"]:
-            if v["revision"] != c["revision"] or ancestry.withheld(ancestry.above(v)):
+            if v["revision"] != c["revision"] or not folder.permits(v, historical=True) or ancestry.unavailable(ancestry.above(v)):
                 continue
             d = next((d for d in _documents_of(store, v) if (d["source_key"], d["object_digest"], d["text_digest"]) == want), None)
             if d is None:

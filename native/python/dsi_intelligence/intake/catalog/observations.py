@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
+from pathlib import Path
 from typing import Any
 
 from ...core.canonical import sha256
 from ...core.errors import refuse
 from ...core.kit import has_exactly
 from ...core.times import is_utc, utc_ms
+from ..jstext import parse_json
 from .catalog import current_of, history_of, record_capture
-from .snapshot import MAX_FOLDER_ITEMS, Record, _folder_metadata, _label, capture_folder
+from .snapshot import MAX_FOLDER_ITEMS, Record, _folder_metadata, _label, capture_folder, export_revision
 
 EXPORT_SCHEMA = "dsi.drive-folder-export.v1"
 MAX_EXPORT_BYTES = 16 * 1024 * 1024
@@ -101,3 +103,45 @@ def record_folder(catalog: Record, snapshot: Record) -> Record:
         "duplicate_content_groups": sum(n > 1 for n in same_bytes.values()),
         "unversioned_files": sum(f["kind"] == "file" and not (f["revision"] or f["sha256"]) for f in files),
     }
+
+
+class FolderStanding:
+    """Bind reads to the current complete observation and retain withdrawals across reappearance."""
+
+    def __init__(self, path: Path) -> None:
+        self._current: dict[str, Record] = {}
+        self._known: set[str] = set()
+        self._retired: set[tuple[str, str | None]] = set()
+        try:
+            data = path.read_text("utf-8")
+        except FileNotFoundError:
+            return
+        try:
+            catalog = parse_json(data)
+            observed: dict[str, set[str | None]] = defaultdict(set)
+            for entry in catalog["log"]:
+                if entry["type"] != "revision":
+                    continue
+                files = {f["source_key"]: f for f in entry["snapshot"]["files"] if f["kind"] == "file"}
+                for key in observed.keys() - files.keys():
+                    self._retired.update((key, version) for version in observed.pop(key))
+                for key, file in files.items():
+                    observed[key].add(export_revision(file))
+                self._known.update(files)
+                self._current = files
+        except (ValueError, KeyError, TypeError):
+            refuse("drive_catalogue_corrupt")
+
+    def known(self, source: str) -> bool:
+        return source in self._known
+
+    def permits(self, version: Record, *, historical: bool = False) -> bool:
+        source, revision = version["source_key"], version["revision"]
+        if not self.known(source):
+            return not version.get("catalogue_bound", False)
+        file = self._current.get(source)
+        if file is None or (source, revision) in self._retired:
+            return False
+        return historical or (
+            revision == export_revision(file) and version["object_digest"] == file["sha256"] and version["parent_key"] == file["parent_key"]
+        )

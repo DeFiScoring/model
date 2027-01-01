@@ -19,7 +19,7 @@ from ...core.times import is_utc
 from ..jstext import stringify, trim
 from ..manifest import MANIFEST_SCHEMA, check_manifest
 from ..zip import unsafe_path
-from .snapshot import source_key
+from .snapshot import export_revision, source_key
 
 Record = dict[str, Any]
 _NOT_LETTERS = regex.compile(r"[^\p{L}\p{N}]+")
@@ -159,6 +159,5 @@ def _bind_inventory(inventory: Record, snapshot: Record) -> dict[str, Record]:
         f = by_path[path]
         if f["bytes"] != e["bytes"] or f["sha256"] != e["sha256"]:
             refuse("catalogue_export_bytes")
-        revision = e["sha256"] if f["revision"] is None else digest({"source_key": f["source_key"], "revision": f["revision"]})
-        origins[path] = {k: f[k] for k in ("source_key", "parent_key", "modified_at")} | {"revision": revision}
+        origins[path] = {k: f[k] for k in ("source_key", "parent_key", "modified_at")} | {"revision": export_revision(f)}
     return origins

@@ -27,6 +27,13 @@ MAX_FOLDER_ITEMS = 10_000
 Record = dict[str, Any]
 
 
+def export_revision(file: Record) -> str | None:
+    """The provider revision stays private. Use the export digest only when the provider has no revision."""
+    if file["revision"] is None:
+        return file["sha256"]
+    return digest_of({"source_key": file["source_key"], "revision": file["revision"]})
+
+
 class WorkbookPort(Protocol):
     async def revision(self) -> str: ...
     async def modified_at(self) -> str | None: ...

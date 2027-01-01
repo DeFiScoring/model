@@ -8,10 +8,12 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
-from intake.intake_support import command, refused
+from intake.intake_support import command, load, refused
 
 from dsi_intelligence.core.canonical import sha256
 from dsi_intelligence.core.times import iso
+from dsi_intelligence.intake.importer import list_candidates, resolve_citation
+from dsi_intelligence.intake.store import open_store
 
 ROOT, SUB, FIRST, COPY = "fixture-root", "fixture-subtree", "fixture-item-a", "fixture-item-b"
 AT = "2026-01-03T00:00:00Z"
@@ -115,6 +117,9 @@ def test_bound_import_requires_a_review_of_the_current_revision_even_with_equal_
     review.write_text(json.dumps({**template, "reviewer": "reviewer", "decided_at": stamp, "items": [reviewed]}), "utf-8")
     assert command(home, "decide", review)[2]["open_for_import"] == 1
     assert command(home, "import", download, "--approved")[2]["counts"]["candidate"] == 1
+    store = open_store(home / "research")
+    [original] = list_candidates(store)
+    assert resolve_citation(store, original["citation"]) == "synthetic"
 
     capture["captured_at"] = "2026-01-04T00:00:00Z"
     for observation in (capture["before"], capture["after"]):
@@ -123,6 +128,8 @@ def test_bound_import_requires_a_review_of_the_current_revision_even_with_equal_
                 if item["kind"] == "file":
                     item["revision"] = "fixture-generation-2"
     assert _run(home, capture)[0] == 0
+    assert list_candidates(store) == []
+    assert resolve_citation(store, original["citation"]) is None
     with refused("catalogue_changed_since_inventory"):
         command(home, "import", download, "--approved")
     command(home, "inventory", download, "--exported-by", "operator", "--bind-catalog")
@@ -136,3 +143,30 @@ def test_bound_import_requires_a_review_of_the_current_revision_even_with_equal_
     with refused("catalogue_export_membership"):
         command(home, "inventory", download, "--exported-by", "operator", "--bind-catalog")
     assert draft.read_bytes() == before
+
+
+def test_missing_catalogued_source_and_its_old_revision_stay_closed_after_reappearance(tmp_path: Path) -> None:
+    home, capture = tmp_path / "home", _export()
+    assert _run(home, capture)[0] == 0
+    history = json.loads((home / "research" / "drive-folder-catalog.json").read_bytes())["log"]
+    source = next(f for f in history[0]["snapshot"]["files"] if f["name"] == "Private fixture A.md")
+    revision = sha256(json.dumps({"revision": source["revision"], "source_key": source["source_key"]}, separators=(",", ":")))
+    store = open_store(home / "research")
+    load(store, [
+        {"path": "a.md", "data": "synthetic", "source_key": source["source_key"], "revision": revision, "parent_key": source["parent_key"]},
+        {"path": "other.md", "data": "Unrelated."},
+    ])
+    original = next(c for c in list_candidates(store) if c["text"] == "synthetic")
+    missing = deepcopy(capture)
+    missing["captured_at"] = "2026-01-04T00:00:00Z"
+    for obs in (missing["before"], missing["after"]):
+        obs[ROOT]["items"].pop()
+        obs[ROOT]["child_count"] -= 1
+    assert _run(home, missing)[2]["changes"]["missing"] == 1
+    assert [c["text"] for c in list_candidates(store)] == ["Unrelated."]
+    assert resolve_citation(store, original["citation"]) is None
+
+    capture["captured_at"] = "2026-01-05T00:00:00Z"
+    assert _run(home, capture)[0] == 0
+    assert [c["text"] for c in list_candidates(store)] == ["Unrelated."]
+    assert resolve_citation(store, original["citation"]) is None
