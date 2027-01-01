@@ -45,6 +45,24 @@ def test_cancelled_verification_of_an_unrequested_member_returns_no_report(tmp_p
         bundle.read_selected(tmp_path, id, {"report.json"}, signal=token)
 
 
+def test_status_refuses_a_selected_file_replaced_after_it_was_read(tmp_path, monkeypatch):
+    files = fixture_files()
+    id = bundle.save(tmp_path, files)
+    replacement = tmp_path / "replacement"
+    replacement.write_bytes(files["report.json"])
+    stream = bundle._stream
+
+    def replace_before_finishing(dirfd, name, *args, **kwargs):
+        found = stream(dirfd, name, *args, **kwargs)
+        if name == "request.json":
+            os.replace(replacement, tmp_path / id / "report.json")
+        return found
+
+    monkeypatch.setattr(bundle, "_stream", replace_before_finishing)
+    with pytest.raises(DsiError, match="snapshot_changed"):
+        bundle.read_selected(tmp_path, id, {"report.json"})
+
+
 @pytest.mark.parametrize(("damage", "reason"), [
     ("corrupt", "member_digest"),
     ("missing", "missing_member"),

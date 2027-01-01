@@ -59,7 +59,8 @@ class Parts:
 class Tape:
     """Every reading of the clock and every reply of a model, so that a run can be repeated without either. infer: None without a model."""
 
-    def __init__(self, clock: Callable[[], str], infer: Any, *, candidate: Json | None = None, confirm: Callable[[], None] | None = None) -> None:
+    def __init__(self, clock: Callable[[], str], infer: Any, *, candidate: Json | None = None,
+                 confirm: Callable[[Sequence[Json]], Awaitable[None]] | None = None) -> None:
         self._clock, self._infer, self.has_model = clock, infer, infer is not None
         self.candidate, self.confirm = candidate, confirm
         self.times: list[str] = []
@@ -113,6 +114,7 @@ class Replay(Tape):
     """Gives the recorded times and replies again. Another question to the model finds no reply."""
 
     def __init__(self, record: Any) -> None:
+        self.check_candidate: Callable[[Json], None] | None = None
         keys = ["schema", "has_model", "times", "replies"]
         bound = isinstance(record, dict) and record.get("schema") == "dsi.workflow-record.v2"
         if (
@@ -131,6 +133,10 @@ class Replay(Tape):
             or not all(isinstance(candidate[k], str) and candidate[k] for k in ("task", "model_id"))
         ):
             fail("drift", "record_malformed")
+        if not bound and any(
+            isinstance(row["reply"].get("run"), dict) and "workflow_candidate" in row["reply"]["run"] for row in record["replies"]
+        ):
+            fail("drift", "record_malformed")
         times, replies = iter(record["times"]), iter(record["replies"])
         self.start = record["times"][0]
 
@@ -141,6 +147,11 @@ class Replay(Tape):
             return said["reply"]
 
         super().__init__(lambda: next(times, None) or fail("drift", "more_steps_than_recorded"), reply if record["has_model"] else None, candidate=candidate)
+
+    def _candidate_reply(self, r: Json) -> None:
+        super()._candidate_reply(r)
+        if self.check_candidate is not None:
+            self.check_candidate(r["run"]["workflow_candidate"])
 
 
 class Source:
@@ -287,7 +298,7 @@ class Run:
     async def _candidate_still_stands(self) -> None:
         if self.tape.confirm is not None:
             try:
-                await asyncio.to_thread(self.tape.confirm)
+                await self.tape.confirm(self.tape.replies)
             except DsiError:
                 self._forget()
                 raise

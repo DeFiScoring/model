@@ -22,6 +22,7 @@ from dsi_intelligence.model_registry.decisions import ModelDecisions
 from dsi_intelligence.model_registry.registry import Model, Registry
 from dsi_intelligence.specialists.profiles.catalog import profile
 from dsi_intelligence.workflows import bundle, candidate, running
+from dsi_intelligence.workflows.flow import Tape
 
 ROLE = profile("liquidity-liquidation")
 TASK = "liquidity_liquidation"
@@ -34,6 +35,7 @@ def workflow_answer(text):
 """
 PROGRAM = (TRIAL_PROGRAM.replace(b"def answer(c, body):", ANSWER.encode() + b"def answer(c, body):")
            .replace(b"if text in ANSWERS:", b"if True:")
+           .replace(b'if MODE == "crash" and len(asked) > 5:', b'if MODE == "crash":')
            .replace(b"json.dumps(ANSWERS[text])", b"json.dumps(workflow_answer(text))"))
 
 
@@ -121,6 +123,7 @@ def ready(repo, tmp_path, monkeypatch):
         assert bench.office.token not in str(result["files"])
         receipts = json.loads(result["files"]["receipts.json"])
         assert [r["id"].startswith("receipt.workflow.") for r in receipts].count(True) == 1
+        result["replay_options"] = ("--backend", str(config), "--authority", str(authority))
         return result
 
     return workflow, bench, run, authority, statement
@@ -142,7 +145,9 @@ def test_registered_workflow_binds_the_answer_to_the_served_candidate_and_replay
     assert report["registered_candidate"]["used"] == receipt
     assert len(bench.lines("asked")) == len(workflow.client.asked) == 1
     bench.mode("other-build")
-    assert workflow.replay(result["bundle"])[1]["same"]
+    with pytest.raises(DsiError, match="candidate_replay_authority_required"):
+        workflow.replay(result["bundle"])
+    assert workflow.replay(result["bundle"], *result["replay_options"])[1]["same"]
     assert len(bench.lines("asked")) == 1
     assert run()["report"]["reason"] == "backend_identity_mismatch"
     assert len(bench.lines("asked")) == 1
@@ -151,8 +156,31 @@ def test_registered_workflow_binds_the_answer_to_the_served_candidate_and_replay
     files = {k: v for k, v in result["files"].items() if k != "manifest.json"}
     files["record.json"] = bundle.as_bytes(recorded)
     changed = bundle.save(result["dir"].parent, files)
-    code, replay = workflow.replay(changed)
+    code, replay = workflow.replay(changed, *result["replay_options"])
     assert code == 4 and replay["reason"] == "model_receipt_identity_changed"
+
+
+@pytest.mark.parametrize("when", ["before_replay", "before_output"])
+def test_registered_replay_requires_current_worker_permission(ready, monkeypatch, when):
+    workflow, bench, run, _, _ = ready
+    result = run()
+    assert result["report"]["status"] == "answered"
+    if when == "before_replay":
+        bench.office.halt()
+    else:
+        calculate = workflow.client.calculate
+
+        def halt_after_calculation(*args, **kwargs):
+            output = calculate(*args, **kwargs)
+            bench.office.halt()
+            return output
+
+        monkeypatch.setattr(workflow.client, "calculate", halt_after_calculation)
+
+    with pytest.raises(DsiError, match="candidate_replay_authority_denied"):
+        workflow.replay(result["bundle"], *result["replay_options"])
+    assert len(bench.lines("asked")) == 1
+    assert len(workflow.client.asked) == (1 if when == "before_replay" else 2)
 
 
 @pytest.mark.parametrize(("fault", "reason"), [
@@ -206,9 +234,43 @@ def test_registered_cancellation_yields_one_terminal_receipt_and_ends_the_server
     assert len(bench.lines("asked")) == len(bench.lines("pids")) == 1
 
 
+def test_worker_revocation_prevents_model_start(ready):
+    _, bench, run, _, _ = ready
+    bench.office.halt()
+    result = run()
+    assert (result["report"]["status"], result["report"]["reason"]) == ("refused", "candidate_authority_denied")
+    assert bench.lines("asked") == bench.lines("pids") == []
+
+
+def test_worker_revocation_after_model_response_redacts_the_answer(ready, monkeypatch):
+    _, bench, run, _, _ = ready
+    verify = Tape._candidate_reply
+
+    def halt_after_recording(tape, response):
+        verify(tape, response)
+        bench.office.halt()
+
+    monkeypatch.setattr(Tape, "_candidate_reply", halt_after_recording)
+    result = run()
+    assert (result["report"]["status"], result["report"]["reason"]) == ("refused", "candidate_authority_denied")
+    assert result["report"]["answer"] is None
+    assert json.loads(result["files"]["record.json"])["replies"] == []
+    assert len(bench.lines("asked")) == len(bench.lines("pids")) == 1
+
+
+def test_interrupted_model_leaves_one_terminal_receipt(ready):
+    _, bench, run, _, _ = ready
+    bench.mode("crash")
+    result = run()
+    assert result["report"]["status"] == "failed"
+    assert result["report"]["answer"] is None
+    assert len(bench.lines("asked")) == len(bench.lines("pids")) == 1
+
+
 @pytest.mark.parametrize(("field", "reason"), [
     ("parsed", "model_receipt_output_changed"),
     ("artifact_profile", "model_receipt_identity_changed"),
+    ("runtime", "model_receipt_identity_changed"),
 ])
 def test_registered_replay_refuses_changed_receipt_fields(ready, field, reason):
     workflow, bench, run, _, _ = ready
@@ -219,13 +281,30 @@ def test_registered_replay_refuses_changed_receipt_fields(ready, field, reason):
     [call] = recorded["replies"]
     if field == "parsed":
         call["reply"]["json"]["uncertainty"] = ["substituted parsed content"]
-    else:
+    elif field == "artifact_profile":
         call["reply"]["run"]["workflow_candidate"]["parts"]["profile"] = "0" * 64
+    else:
+        call["reply"]["run"]["workflow_candidate"]["runtime"]["version"] = "substituted-runtime"
     files["record.json"] = bundle.as_bytes(recorded)
     altered = bundle.save(original["dir"].parent, files)
-    code, result = workflow.replay(altered)
+    code, result = workflow.replay(altered, *original["replay_options"])
     assert (code, result["same"], result["reason"]) == (4, False, reason)
     assert len(bench.lines("asked")) == 1
+
+
+def test_registered_receipt_cannot_be_replayed_as_an_unregistered_record(ready):
+    workflow, bench, run, _, _ = ready
+    original = run()
+    assert original["report"]["status"] == "answered"
+    files = {k: v for k, v in original["files"].items() if k != bundle.MANIFEST}
+    record = json.loads(files["record.json"])
+    del record["candidate"]
+    record["schema"] = "dsi.workflow-record.v1"
+    files["record.json"] = bundle.as_bytes(record)
+    altered = bundle.save(original["dir"].parent, files)
+    with pytest.raises(DsiError, match="record_malformed"):
+        workflow.replay(altered)
+    assert len(bench.lines("asked")) == len(workflow.client.asked) == 1
 
 
 def test_replay_preserves_the_order_of_repeated_requests():

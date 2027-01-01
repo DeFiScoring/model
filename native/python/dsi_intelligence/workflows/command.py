@@ -19,13 +19,14 @@ SUMMARY = (
     "workflow run REQUEST.json --cohort FILE (--calculator FILE | --domain-tools FILE) [--website DIR] [--knowledge FILE] [--exclusion FILE] "
     "[--backend FILE] [--authority FILE] [--json]"
     " | workflow verify ID [--json]"
-    " | workflow replay ID (--calculator FILE | --domain-tools FILE) [--website DIR] [--knowledge FILE] [--exclusion FILE] [--json]"
+    " | workflow replay ID (--calculator FILE | --domain-tools FILE) [--website DIR] [--knowledge FILE] [--exclusion FILE] "
+    "[--backend FILE --authority FILE] [--json]"
 )
 _SOURCES = ("website", "knowledge", "exclusion")
 _PROGRAMS = ("calculator", "domain-tools")
 _OPTIONS = {
     "run": ({"cohort"}, {*_SOURCES, *_PROGRAMS, "backend", "authority", "json"}), "verify": (set(), {"json"}),
-    "replay": (set(), {*_SOURCES, *_PROGRAMS, "json"}),
+    "replay": (set(), {*_SOURCES, *_PROGRAMS, "backend", "authority", "json"}),
 }
 
 

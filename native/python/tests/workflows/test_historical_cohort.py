@@ -27,6 +27,10 @@ class PrivateClient(Client):
         return super().calculate(question, classification="public")
 
 
+DEPLOYMENT = "heron-v1-mainnet"
+VERSION = "1.0"
+
+
 @pytest.fixture
 def historical(repo, tmp_path, monkeypatch):
     case = Domain(repo, tmp_path)
@@ -36,7 +40,8 @@ def historical(repo, tmp_path, monkeypatch):
     current, seen = iso(case.ch.time), iso(case.ch.time - 60_000)
     observed, published = iso(case.ch.time - 62_000), iso(case.ch.time - 61_000)
     view = case.store.view(use="indexing", purpose="research", audience="programme")
-    observation = row("0", seen, event=observed, fetched_at=current, values=SWAP, scope=scope(network=ONE, protocol="Heron"))
+    observation = row("0", seen, event=observed, fetched_at=current, values=SWAP,
+                      scope=scope(network=ONE, protocol="Heron", deployment=DEPLOYMENT, version=VERSION))
     materials = from_observations([observation], grants=[grant("feed", issued_at=seen, expires_at=iso(case.ch.time + 60_000))], role="quantitative-risk")
     [material] = materials
     evidence = {
@@ -65,7 +70,8 @@ def historical(repo, tmp_path, monkeypatch):
         "chain_evidence": digest(chain_evidence),
     }
     case.cohort.write_bytes(data)
-    request = case.request(input={"data": "historical", "sha256": sha256(data), "reference": reference})
+    request = case.request(input={"data": "historical", "sha256": sha256(data), "reference": reference},
+                           subject={"protocol": "Heron", "chain_ids": [ONE], "deployment": DEPLOYMENT, "version": VERSION})
     decision = decision_for(use_subject(manifest), decided_at=seen, expires_at=iso(case.ch.time + 60_000))
     state = HistoricalState(
         case.store, materials, NONE, Review(manifest, decision, "builder-1"), chain_evidence, frozenset()
@@ -125,6 +131,32 @@ def test_pinned_rights_and_source_identity_mismatches_refuse(historical):
             HistoricalCohorts(current=lambda _: found, authenticate=authenticate, now=lambda: iso(case.ch.time)).resolve(request, data, model=False)
     with pytest.raises(DsiError, match="cohort_changed"):
         HistoricalCohorts(current=lambda _: state, authenticate=authenticate, now=lambda: iso(case.ch.time)).resolve(request, data + b" ", model=False)
+
+
+@pytest.mark.parametrize(("field", "substituted", "reason"), [
+    ("deployment", None, "cohort_deployment_unpinned"),
+    ("deployment", "heron-other-market", "cohort_wrong_deployment"),
+    ("version", "2.0", "cohort_wrong_deployment"),
+])
+def test_historical_request_must_pin_the_admitted_deployment(historical, field, substituted, reason):
+    case, request, data, _, state, authenticate = historical
+    request["subject"][field] = substituted
+    resolver = HistoricalCohorts(current=lambda _: state, authenticate=authenticate, now=lambda: iso(case.ch.time))
+    with pytest.raises(DsiError, match=reason):
+        resolver.resolve(request, data, model=False)
+
+
+def test_notice_change_during_authentication_cannot_publish_an_admission(historical):
+    case, request, data, _, state, authenticate = historical
+
+    def changed(decision, standing):
+        checked = authenticate(decision, standing)
+        state.store.apply_notice(case.ch.notice())
+        return checked
+
+    resolver = HistoricalCohorts(current=lambda _: state, authenticate=changed, now=lambda: iso(case.ch.time))
+    with pytest.raises(DsiError, match="cohort_release_changed"):
+        resolver.resolve(request, data, model=False)
 
 
 def test_late_revocation_discards_the_calculation_and_the_private_input(historical):

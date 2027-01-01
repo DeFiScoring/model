@@ -14,7 +14,8 @@ decision's current standing for the named purpose and digest. Use a live clock i
 `input.sha256` pins the exact input bytes. The `dsi.workflow-cohort-reference.v1` reference pins the compute dataset
 manifest, optional context dataset manifest, audience, signed release digest and generation, signed revocation notice
 digest and sequence, and the digest of verified chain metadata keyed by admitted evidence ID. Each historical calculation
-must name the chain of its evidence. Calculations require a research decision. A trusted internal model port would also
+must name the chain of its evidence. The request names the exact protocol, deployment and version of the admitted
+observations. Calculations require a research decision. A trusted internal model port would also
 require a distinct retrieval decision for the same evidence. The registered workflow backend serves public inputs.
 Private execution through the operator command currently supports computation and replay.
 
@@ -23,7 +24,8 @@ Private execution through the operator command currently supports computation an
 Admission is checked before retrieval, before opening the calculator, before each calculator call, before each inference
 dispatch through a trusted port, and before returning the report. Replay checks these permissions against live state and
 requires the same admission identity recorded on the original report. The recorded clock and model responses are evidence
-for reproducibility.
+for reproducibility. Admission compares the release watermark and notice again after reviewing the decisions, so a change
+during review cannot publish an admission from the older snapshot.
 
 Expiry, withdrawal, changed evidence or loss of the authority produces a redacted terminal attempt. A later successful
 check cannot clear an earlier denial. The attempt retains a request digest, exit reason and receipt. Its question, subject,

@@ -15,8 +15,14 @@ the complete canonical workflow request digest. The registry must carry a curren
 qualification for the specialist profile ID with hyphens replaced by underscores. The qualification controls the context
 ceiling. This adapter dispatches public, low-risk requests to an approved local chat runtime.
 
-The workflow checks the signed records, hashes the configured artifacts, verifies the acquired runtime against its pins, and
-rechecks standing before attaching the answer. The model run and replay record bind the exact profile, artifact identities,
-prompt and context digests, and output. Replay consumes responses in their recorded order and checks that the structured answer decodes from the receipted model text.
-It makes no inference call. A new invocation resolves and checks the current model artifacts and qualification again. The report
-continues to require independent evaluation and human review. Omit the registered backend file to use the offline workflow.
+The workflow checks signed model admission and qualification, hashes the configured artifacts, and verifies a current worker grant
+before starting the model. The gateway still authorizes the inference call. The workflow rechecks registry and worker standing
+before attaching the answer. The run receipt binds the profile, artifacts, prompt and context digests, and output.
+
+Pass `--backend FILE --authority FILE` to replay a registered bundle. The command checks the same model and task under
+current registry and worker authority before the workflow and again before returning the replay result. Each check
+settles its worker grant with zero inference usage. Replay consumes saved responses in order, compares their artifact
+and qualification fields with the live registry, and checks that the structured answer decodes from the saved model text.
+Replay starts no model process. A denied replay leaves the original bundle in place under the operator's retention policy.
+
+The report still requires independent evaluation and human review. An unregistered development workflow uses its existing replay options.

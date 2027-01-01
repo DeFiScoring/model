@@ -168,6 +168,24 @@ async def _replay(
     if private and not isinstance(admission, dict):
         fail("refused", "cohort_admission_not_recorded")
     tape = Replay(parse(old["record.json"]))
+    candidate = None
+    backend_file, authority_file = given.get("backend"), given.get("authority")
+    if tape.candidate is not None:
+        bound = prior.get("registered_candidate")
+        if not isinstance(bound, dict) or bound.get("requested") != tape.candidate:
+            fail("drift", "report_candidate_changed")
+        if r["schema"] != DOMAIN or private or not backend_file or not authority_file:
+            fail("refused", "candidate_replay_authority_required")
+        config = read_json(backend_file, "bad_backend_file")
+        candidate = open_candidate(config, r, authority_file, open_sessions(authority_file), switch=switch_file(env), clock=clock)
+        record = {"record_digest": snapshot.entries["record.json"]["sha256"], "record_bytes": len(old["record.json"])}
+        await candidate.authorize_replay(tape.candidate, **record)
+        tape.check_candidate = candidate.check_replay_receipt
+    else:
+        if "registered_candidate" in prior:
+            fail("drift", "report_candidate_changed")
+        if backend_file or authority_file:
+            fail("usage", "unregistered_replay_has_no_backend")
     parts = _parts(r, given, env=env, clock=clock)
     if r["schema"] == DOMAIN:
         files = await run_domain(r, old["cohort.json"], parts=parts, tape=tape, historical=historical, expected_admission=admission if private else None)
@@ -177,6 +195,8 @@ async def _replay(
     after = {name: sha256(value) for name, value in files.items()}
     report, differs = loads(files["report.json"]), sorted(n for n in before.keys() | after.keys() if before.get(n) != after.get(n))
     result = {"bundle": id, "same": not differs, "differs": differs, "status": report["status"], "reason": report["reason"]}
+    if candidate is not None:
+        await candidate.authorize_replay(tape.candidate, **record)
     if given.get("json"):
         io.out(pretty(result))
     else:
