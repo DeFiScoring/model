@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from dsi_intelligence.core.canonical import digest, sha256
-from dsi_intelligence.model_registry.qualification import MAPPING_DIGEST
+from dsi_intelligence.model_registry.qualification import MAPPING_DIGEST, RECEIPT_V1, RECEIPT_V2
 from dsi_intelligence.specialists.profiles.catalog import profile as specialist_profile
 
 Json = dict[str, Any]
@@ -84,10 +84,10 @@ def seal(body: Json) -> Json:
     return {**rest, "digest": digest(rest)}
 
 
-def evaluation(**o: Any) -> Json:
+def evaluation(*, schema: str = RECEIPT_V2, **o: Any) -> Json:
     names = ("template", "tokenizer", "quantization", "profile", "tools", "policy")
-    return seal({
-        "schema": "dsi.portfolio-receipt/1", "profile": d("profile"), "synthetic": False, "identity": "verified", "result": "completed",
+    body = {
+        "schema": schema, "profile": d("profile"), "synthetic": False, "identity": "verified", "result": "completed",
         "capability": "protocol-intelligence", "candidate": d("candidate"),
         "parts": {"weights": d("weights"), "adapter": None, "runtime": d("runtime"), "prompt": d("prompt"), "corpus": d("corpus"), **{n: d(n) for n in names}, "profile": SPECIALIST["digest"]},
         "cohort": {"digest": d("cohort"), "split": "heldout", "cases": 160, "families": 160, "repeats": 2},
@@ -98,6 +98,18 @@ def evaluation(**o: Any) -> Json:
                 "cost_usd_per_accepted_case": 0.01, "wall_ms_per_accepted_case": 1600},
         "measured_at": "2026-12-21T00:00:00Z", "expires_at": "2027-03-21T00:00:00Z",
         "evidence": {n: d(n) for n in ("plan", "report", "verdict", "run", "criteria")}, "verdict": "go", "open": [], "against": [], "qualified": False, **o,
+    }
+    if schema == RECEIPT_V1:
+        return seal({k: v for k, v in body.items() if k not in ("task_kind", "specialist_role")})
+    return seal({
+        **body, "linkage": "bound_references", "task_kind": o.get("task_kind", TASK), "specialist_role": o.get("specialist_role", "protocol-specialist"),
+        "evaluator_profile": body["parts"].get("profile"), "arm": d("arm"), "arm_kind": "single-model",
+        "cohort": {"partition": d("evaluation partition"), **body["cohort"]},
+        "evidence": {
+            **{k: d(k) for k in ("plan", "report", "verdict", "run", "criteria", "environment", "outcomes", "scan", "corpus_partition", "development",
+                                  "conduct_criteria", "identity_proof")},
+            "evaluator": "dsi.portfolio-evaluator/2", "judged_at": body["measured_at"] or AT, "reproduction": None, "conduct": d("conduct"), **body["evidence"],
+        },
     })
 
 
