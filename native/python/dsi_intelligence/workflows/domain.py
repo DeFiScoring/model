@@ -14,7 +14,7 @@ from typing import Any
 from ..assistant.ask import build_messages, output_schema
 from ..core.cancel import CancelToken
 from ..core.canonical import canonical, digest, sha256
-from ..core.errors import fail
+from ..core.errors import DsiError, fail
 from ..core.kit import has_exactly, is_digest, is_int
 from ..core.strict import parse
 from ..core.times import utc_ms
@@ -26,6 +26,7 @@ from ..specialists.profiles.rust import rust_tools
 from ..specialists.profiles.tools import as_evidence, check_receipt, domain_request, method_problem, request_problem
 from .bundle import as_bytes
 from .calculation import Calculation
+from .cohort import HistoricalCohorts, check_reference
 from .flow import Run, Source
 from .request import MAX_COHORT, check_common
 
@@ -52,7 +53,13 @@ def check_domain_request(r: Any) -> Json:
         fail("usage", "invalid_workflow_request")
     check_common(r)
     i, s = r["input"], r["subject"]
-    if not has_exactly(i, ["data", "sha256", "max_age_seconds"]) or not is_digest(i["sha256"]) or not is_int(i["max_age_seconds"], 1):
+    fields = ["data", "sha256", "max_age_seconds"]
+    if isinstance(i, dict) and "reference" in i:
+        fields.append("reference")
+        if i.get("data") != "historical":
+            fail("usage", "invalid_workflow_request", "input")
+        check_reference(i["reference"])
+    if not has_exactly(i, fields) or not is_digest(i["sha256"]) or not is_int(i["max_age_seconds"], 1):
         fail("usage", "invalid_workflow_request", "input")
     if not isinstance(i["data"], str) or not isinstance(r["specialist"], str) or not isinstance(r["family"], str):
         fail("usage", "invalid_workflow_request", "input, specialist or family")
@@ -89,9 +96,13 @@ def _evidence(e: Any) -> Evidence:
 
 def check_input(data: bytes, r: Json) -> DomainInput:
     """Refuses an input that the question must not see. The ages and the chains are for Rust to judge."""
-    pinned = r["input"]
-    if pinned["data"] != "synthetic":
+    if r["input"]["data"] != "synthetic":
         fail("refused", "cohort_rights_not_checked")
+    return _parse_input(data, r)
+
+
+def _parse_input(data: bytes, r: Json) -> DomainInput:
+    pinned = r["input"]
     if len(data) > MAX_COHORT:
         fail("refused", "cohort_too_large")
     if sha256(data) != pinned["sha256"]:
@@ -129,25 +140,35 @@ class DomainRun(Run):
 
     schema, pinned = REPORT, "input"
 
-    def __init__(self, request: Json, *rest: Any) -> None:
+    def __init__(self, request: Json, *rest: Any, historical: HistoricalCohorts | None = None) -> None:
         super().__init__(request, *rest)
         self.profile = profile(request["specialist"])
         self.role = self.profile["role"]
         self.receipts: dict[str, Json] = {}
         self.result: Json | None = None
+        self._historical = historical
+        self._private = request["input"]["data"] == "historical"
+        self._admission: Json | None = None
 
     async def _cohort(self, _: CancelToken) -> None:
-        self.cohort = check_input(self.data, self.request)
+        if self._private:
+            if self._historical is None or "reference" not in self.request["input"]:
+                fail("refused", "cohort_rights_not_checked")
+            self._admission = self._historical.resolve(self.request, self.data, model=self.tape.has_model)
+            self.cohort = _parse_input(self.data, self.request)
+        else:
+            self.cohort = check_input(self.data, self.request)
         r = self.request
         self.task = {
             "schema": "dsi.specialist-task.v1", "id": f"task.workflow.{digest(r)[:16]}", "profile": r["specialist"],
             **{k: r[k] for k in ("family", "question", "subject", "as_of", "repo", "revision", "release")},
             # A passage that is not public is left out, and named in the report.
-            "max_age_seconds": r["input"]["max_age_seconds"], "classification": "public", "tools": self.cohort.calls}
+            "max_age_seconds": r["input"]["max_age_seconds"], "classification": "internal" if self._private else "public", "tools": self.cohort.calls}
         if why := method_problem([c["method"] for c in self.cohort.calls], self.profile["families"][r["family"]]):
             fail("refused", why)
 
     async def _calculate(self, token: CancelToken) -> None:
+        self._rights_still_stand()
         t, ms = self.request["calculation"], self.request["limits"]["calculation_ms"]
         if t["tool"] != TOOL:
             fail("refused", "calculation_not_offered")
@@ -155,7 +176,8 @@ class DomainRun(Run):
         def work() -> list[tuple[Json, Json]]:
             out = []
             client = self.parts.calculator.connect(self.role, ms)
-            tools = rust_tools(client, admitted=self.cohort.admitted, max_age_seconds=self.request["input"]["max_age_seconds"], synthetic=True)
+            synthetic = not self._private or (self._admission or {}).get("synthetic") is True
+            tools = rust_tools(client, admitted=self.cohort.admitted, max_age_seconds=self.request["input"]["max_age_seconds"], synthetic=synthetic)
             for asked in self.cohort.calls:
                 if token.cancelled:
                     break
@@ -171,7 +193,31 @@ class DomainRun(Run):
         self.receipts = {digest(q): r for q, r in done}
         whole = [r for _, r in done]
         self.calculation = Calculation(TOOL, t["program_sha256"], b"".join(map(as_bytes, whole)), digest(whole), whole)
-        self.items = [as_evidence(r, q, classification="public") for q, r in done if r["output"] is not None]
+        self.items = [as_evidence(r, q, classification=self.task["classification"]) for q, r in done if r["output"] is not None]
+
+    def _rights_still_stand(self) -> None:
+        if self._admission is not None and self._historical is not None:
+            current = self._historical.resolve(self.request, self.data, model=self.tape.has_model)
+            if current != self._admission:
+                fail("refused", "cohort_admission_changed")
+
+    async def _answer(self, token: CancelToken) -> None:
+        self._rights_still_stand()
+        await super()._answer(token)
+
+    def redact_on_denial(self) -> None:
+        """Perform the final rights check even if a calculation failed or no model answered."""
+        if not self._private:
+            return
+        try:
+            self._rights_still_stand()
+            if self._admission is not None and self.reason != "evidence_withdrawn":
+                return
+        except DsiError as error:
+            self._end("evidence_still_stands", "refused", error.code)
+        self._forget()
+        self._admission, self.cohort, self.calculation = None, None, None
+        self.items, self.receipts, self.data = [], {}, b""
 
     def _about(self, item: Json) -> Json:
         """What the input file says about the source. A source that it does not name stays unknown, and is then left out."""
@@ -197,6 +243,7 @@ class DomainRun(Run):
     def _more(self) -> Json:
         r, x = self.request, self.result
         return {
+            **({"cohort_admission": self._admission} if self._private else {}),
             "profile": {k: self.profile[k] for k in ("id", "version", "digest")}, "family": r["family"], "subject": r["subject"],
             "claim_types": [c["type"] for c in x["claims"]] if x else [], "uncertainty": x["uncertainty"] if x else [],
             "escalation": x["escalation"] if x else None, "evidence_left_out": x["evidence_left_out"] if x else [],
@@ -209,14 +256,29 @@ class DomainRun(Run):
         p = self.profile
         return digest([p["digest"], self.request["family"], build_messages("", [], p["answers_as"]), output_schema()])
 
+    def _limitations(self) -> tuple[str, ...]:
+        existing = super()._limitations()
+        if self._private and (self._admission or {}).get("synthetic") is True:
+            return ("Historical workflow rehearsal only: the cohort and its admission are synthetic.", *existing[1:])
+        return ("The cohort is historical and its admission is limited to this workflow.", *existing[1:]) if self._private else existing
+
     def files(self) -> dict[str, bytes]:
         out = super().files()
         return out if self.result is None else {**out, "specialist.json": as_bytes(self.result)}
 
 
-async def run_domain(request: Any, data: bytes, *, parts: Any, tape: Any, signal: CancelToken | None = None) -> dict[str, bytes]:
+async def run_domain(
+    request: Any,
+    data: bytes,
+    *,
+    parts: Any,
+    tape: Any,
+    signal: CancelToken | None = None,
+    historical: HistoricalCohorts | None = None,
+) -> dict[str, bytes]:
     """The files of one report, as run_workflow() gives them."""
     r = check_domain_request(parse(canonical(request).encode()))
-    run = DomainRun(r, data, parts, tape, signal or CancelToken())
+    run = DomainRun(r, data, parts, tape, signal or CancelToken(), historical=historical)
     await run.go()
+    run.redact_on_denial()
     return run.files()

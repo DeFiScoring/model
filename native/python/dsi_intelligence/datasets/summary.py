@@ -12,6 +12,7 @@ from ..core.kit import Authenticate, has_exactly, is_digest, is_int
 from ..core.times import iso, utc_ms
 from ..knowledge.release.exclusion import ExclusionList
 from ..knowledge.release.store import ReleaseStore
+from .authority import DatasetDecisions
 from .build import PURPOSES, Record, check_dataset, corrections_of
 from .materials import from_view
 from .use import approve_use, recheck_dataset
@@ -36,7 +37,7 @@ def _generation(store: ReleaseStore, view: Record, manifest: Record) -> Record:
 
 def summarize(
     manifest: Any, *, store: ReleaseStore, facts: Sequence[Any], exclusion: ExclusionList | None, decision: Any, built_by: str,
-    purpose: str, now: Callable[[], float], authenticate: Authenticate | None = None, simulated: bool = False,
+    purpose: str, now: Callable[[], float], authenticate: Authenticate | None = None, simulated: bool = False, authority: DatasetDecisions | None = None,
 ) -> Record:
     """Summarize one exact manifest, with a second view of current standing before returning anything."""
     m = check_dataset(manifest)
@@ -45,6 +46,8 @@ def summarize(
     bound = m["release"]
     if not has_exactly(bound, _RELEASE) or not is_int(bound["generation"], 1) or not is_digest(bound["manifest_sha256"]):
         refuse("corpus_release_required")
+    if bound["channel"] != "synthetic":
+        refuse("test_authority_only")
     if not isinstance(m["separate_from"], list) or not all(is_digest(item) for item in m["separate_from"]):
         refuse("corpus_separation_malformed")
     if exclusion is None or not is_digest(exclusion.digest) or exclusion.digest != m["exclusion"]:
@@ -53,7 +56,9 @@ def summarize(
         refuse("corpus_empty")
     if any(x["kind"] != "passage" for x in m["items"]):
         refuse("corpus_source_unverified")
-    if authenticate is None and not simulated:
+    if authority is not None and (simulated or authenticate is not None):
+        refuse("dataset_authority_ambiguous")
+    if authority is None and not simulated:
         refuse("authentication_required")
 
     at = iso(now())
@@ -76,12 +81,11 @@ def summarize(
     if purpose != "research" and any(old in ids and utc_ms(when) <= cutoff for old, when in corrections_of(facts)):
         refuse("corpus_corrected")
 
-    permit = approve_use(m, recheck, decision, at=at, built_by=built_by, authenticate=authenticate, simulated=simulated)
     found = {x["id"]: x for x in materials}
     sources = set()
     claims: dict[str, set[str]] = {}
     provenance = []
-    ends = [view["release"]["expires_at"], notice["expires_at"], permit["expires_at"]]
+    ends = [view["release"]["expires_at"], notice["expires_at"]]
     for item in m["items"]:
         live = found[item["id"]]
         sources.add(item["source_id"])
@@ -91,13 +95,18 @@ def summarize(
         ends.append(live["grant"]["expires_at"])
         if live["review_expires_at"] is not None:
             ends.append(live["review_expires_at"])
-    expires = min(ends, key=utc_ms)
+    rights_expire_at = min(ends, key=utc_ms)
+    if authority is None:
+        permit = approve_use(m, recheck, decision, at=at, built_by=built_by, authenticate=authenticate, simulated=simulated)
+    else:
+        permit = authority.record(m, recheck, decision, at=at, built_by=built_by, notice=view["notice"], rights_expire_at=rights_expire_at)
+    expires = min(rights_expire_at, permit["expires_at"], key=utc_ms)
     body = {
         "schema": SCHEMA, "producer": PRODUCER, "id": f"corpus.{m['digest']}", "digest": m["digest"],
-        "synthetic": simulated or release["channel"] == "synthetic", "items": len(ids),
+        "synthetic": True, "items": len(ids),
         "purpose": purpose, "grant_purpose": m["grant_purpose"], "audience": m["audience"], "as_of": m["as_of"],
         "rights_checked_at": at, "rights_expire_at": expires, "withdrawn": False,
-        "permit": permit["decision_digest"], "authority": "authenticated" if permit["authenticated"] else "simulated",
+        "permit": permit["decision_digest"], "authority": "authenticated" if authority is not None else "simulated",
         "release": {k: release[k] for k in _RELEASE if k != "channel"},
         "notice": view["notice"], "exclusion": exclusion.digest, "separate_from": m["separate_from"],
         "provenance": {"digest": digest(provenance), "sources": len(sources)},
@@ -105,6 +114,8 @@ def summarize(
         "excluded": dict(Counter(x["reason"] for x in view["excluded"])),
     }
     seal = digest(body)
+    if authority is not None:
+        authority.require_current(m, at=iso(now()), built_by=built_by, notice=view["notice"], rights_expire_at=rights_expire_at)
     standing = store.recheck(view, ids)
     _generation(store, view, m)
     if not standing["same_state"] or len(standing["live"]) != len(ids):

@@ -36,6 +36,18 @@ fn positions_that_share_a_feed_fail_together() {
 }
 
 #[test]
+fn correlated_exposures_cannot_net_negative_values_or_merge_distinct_holders() {
+    let b = |holder: &str, value: &str| json!({"position_id": "same", "holder": holder, "value": value, "source_id": "feed-b"});
+    let a = json!({"position_id": "same", "holder": "owner-a", "value": "30", "source_id": "feed-a"});
+    let q = |second: Value| json!({"exposures": [a, second], "upstreams": {"feed-a": "shared", "feed-b": "shared"}});
+    let same = result("exposure.common_oracle", q(b("owner-a", "30")));
+    let group = &same["groups"][0];
+    assert_eq!((&group["value"], &group["share"], &group["sources"]), (&json!("30"), &json!("1"), &json!(["feed-a", "feed-b"])));
+    assert_eq!(run("exposure.common_oracle", q(b("owner-b", "30"))).unwrap_err(), "position_holder_conflict");
+    assert_eq!(run("exposure.common_oracle", q(b("owner-a", "-30"))).unwrap_err(), "negative_exposure");
+}
+
+#[test]
 fn a_reserve_that_nobody_checked_gives_a_range() {
     let one =
         |id: &str, value: &str, haircut: &str, verified: bool| json!({ "id": id, "value": value, "haircut": haircut, "verified": verified, "liquid": true });
@@ -427,6 +439,19 @@ fn a_provider_loses_against_holding_when_the_price_moves() {
 }
 
 #[test]
+fn a_portfolio_receipt_requires_evidence_at_the_portfolio_block() {
+    let q = json!({"block": 100, "max_price_age_seconds": 3600, "comet": [], "morpho": [], "searched": [{"place": "comet", "answered": true}]});
+    let matching = call("exposure.positions", q);
+    assert_eq!(ask(&matching).unwrap().state, "calculated");
+    let wrong = put(matching.clone(), "evidence.0.block.position", json!(99));
+    let a = ask(&wrong).unwrap();
+    assert_eq!((a.state, a.reason, a.result), ("abstained", Some("evidence_block_mismatch"), Value::Null));
+    let unpinned = put(put(matching, "evidence.0.block", Value::Null), "evidence.0.finality", Value::Null);
+    let a = ask(&unpinned).unwrap();
+    assert_eq!((a.state, a.reason, a.result), ("abstained", Some("evidence_block_required"), Value::Null));
+}
+
+#[test]
 fn an_unread_price_decides_nothing_and_an_old_one_only_for_the_contract() {
     let value = |v: &str, at: Value| json!({ "value": { "value": v, "block": 100, "updated_at": at } });
     let q = |price: Value| {
@@ -453,6 +478,13 @@ fn an_unread_price_decides_nothing_and_an_old_one_only_for_the_contract() {
     let mut silent = q(value("125000000000", json!(T - 10)));
     silent["searched"][0]["answered"] = json!(false);
     assert_eq!(partial("exposure.positions", silent, "values_not_read")["current"]["unanswered"], json!(["comet"]));
+
+    // The block observation is only 60 seconds old. It does not refresh its older price.
+    let requested = put(call("exposure.positions", q(value("125000000000", json!(T - 61)))), "max_age_seconds", json!(60));
+    let a = ask(&requested).unwrap();
+    assert_eq!((a.state, a.reason), ("partial", Some("values_not_read")));
+    assert_eq!(a.result["positions"][0]["contract"], sure);
+    assert!(a.result["positions"][0]["current"]["liquidatable"].is_null());
 }
 
 #[test]

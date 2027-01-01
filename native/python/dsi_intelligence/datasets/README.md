@@ -32,32 +32,37 @@ Each purpose needs its own rights. A right for one purpose is never read as a ri
 ## Time
 
 - `event_at`: when it happened. `known_at`: when anyone could first know it. `fetched_at`: when we got it.
-- Only `known_at` decides. A time that nobody recorded stays null with its reason, and the item is left out.
+- A passage becomes eligible at the later of `known_at` and its release `valid_from`. An unknown `known_at` leaves the item out.
 - What became known after `as_of` leaves no trace in the manifest. Only the report counts it.
+- A version can inherit split history only from a manifest with the same or earlier cutoff.
 - A correction is a new item. The old one is left out from the day on which the correction was known. A `research` dataset keeps both and gives the date in `corrected_at`.
 - A withdrawn correction does not bring the wrong text back.
 - Rights, reviews and withdrawals are checked for today (`rights_checked_at`), also in a dataset about the past.
+- A build withholds descendants when any explicit dependency is missing, denied or outside the cutoff.
 
 ## Groups and splits
 
-Items stay on one side when they share a source or an ancestor, a text, a family, a claim or a group, when one depends on or replaces the other, or when they are near duplicates. A near duplicate shares at least 60% of the five-word runs of the shorter text, and numbers count as equal. The limit was set on invented text.
+Passages stay on one side when they share a source or an ancestor, a source object digest, a text, a family, a claim or a group, when one depends on or replaces the other, or when they are near duplicates. Distinct extractions from the same object stay together even if their source IDs, revisions and text differ. A near duplicate shares at least 60% of the five-word runs of the shorter text, and numbers count as equal. The limit was set on invented text.
 
 - `group`: a digest of the salt and the group decides the split. A group keeps its split in every later version.
-- `time`: a group goes to the period of its latest member. Rows can only be split this way. An old and a corrected value may fall into two periods.
+- `time`: a group goes to the period of its latest member. Rows can only be split this way. Mirrored readings with the same entity, scope, event time and value digest stay together across sources. Uncorrected observations of that point also stay together within a role when feeds disagree. A documented correction with changed values may fall into a later period.
 - A new item that connects two sides removes both groups (`split_conflict`).
 - `separate_from` removes everything that another dataset holds, with near duplicates.
+- An evaluation exclusion follows both descendant links and exact copies until no further passages or source objects are affected. The evaluator supplies exclusions without sharing its evaluation content.
 - A split cannot be named holdout, blind or sealed. The evaluator owns that set.
 
 ## Use
 
-`recheck_dataset()` compares a manifest with the stores of today. One bad item makes the dataset unusable. `approve_use()` needs a decision of another person for exactly this manifest, purpose and audience. `take_snapshot()` does both itself and then writes the content, with the same bytes every time. `check_snapshot()` refuses a snapshot from a simulated approval, unless a test asks for one.
+`recheck_dataset()` compares a manifest with the stores of today. One bad item makes the dataset unusable. For partitioned datasets it checks passage bytes, reconstructs the related groups and verifies temporal split assignments. `approve_use()` is fixture-only: it requires explicit simulation and a decision of another person for exactly this manifest, purpose and audience. Signed research-use rehearsals use `DatasetDecisions`. `take_snapshot()` is fixture-only and writes the same bytes every time. `check_snapshot()` checks integrity only when a test explicitly requests simulation; a version 1 permit never authorizes access.
+
+Previously generated splits with mirrored readings, source-object copies or near-duplicate passages on different sides fail validation. Rebuild under the current exclusion policy and have the new manifest reviewed before using it.
 
 After a withdrawal, `dataset_impact()` lists what ends. An index, a feature table, an adapter and a reranker are purged. An evaluation result, a threshold and a report become stale. It only names them: the owner of each store removes them.
 
 ## Limits
 
 - `near.py` finds copies and excerpts. It does not find a paraphrase or a translation. A reviewer sets `family` or `group` for those.
-- Its cost grows with the text. For many copies of one template it grows with the square of their number.
+- Identical text shares tokenization. A dense collection of distinct templates can require quadratic comparison or output, so the scan refuses at its work or result ceiling. See [Bounded scan](BOUNDED-SCAN.md).
 - Facts are what a person recorded. The code checks their form and order, not whether they are true.
 - A digest shows a change. It does not show who made a manifest.
 - `overlap()` compares labels and digests. Near duplicates between two datasets need `separate_from`, which has the texts.

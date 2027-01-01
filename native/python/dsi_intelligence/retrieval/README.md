@@ -45,7 +45,7 @@ All but `scale` need a checkout. An installed package has no questions. It reads
 - It also has to have the form of the answer: a number for "how many", a date for "when", an actor for "who", and the same ordinal for "the second audit". These rules can only cause an abstention.
 - "What does X charge, and who can change it?" is searched as two questions. `parts` then lists each one as `supported`, `insufficient_evidence`, or `not_shown` when `k` was too small for its passage. A passage that supports one part does not support the other. A part without a name takes the names of the part next to it.
 - With `demands: true` a passage must also state what was asked for: a cause, an amount, a duration, a name, the property or the right month. `gaps` then says what no passage stated. **It is off by default, because it missed its gate** ([ABSTENTION.md](ABSTENTION.md)).
-- With `min_rerank`, the reranker alone decides what supports an answer. A passage that it did not score supports nothing.
+- With `min_rerank`, support requires a qualifying score. With `demands` also enabled, the passage must meet the existing subject, answer-form and exact-literal checks. A high score cannot qualify evidence about a different version.
 - A passage that this reader may not see counts only from its own `valid_from` date.
 - Text whose correction was revoked stays superseded.
 - A document passage carries the `access_class` of its record, or `null` when the record has none. A code passage has no such field. The consumer decides what a class permits, and must treat `null` as restricted.

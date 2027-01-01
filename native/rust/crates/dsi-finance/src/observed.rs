@@ -334,13 +334,22 @@ pub struct Portfolio {
 /// Sums up verdicts. `searched` lists every place that was asked for positions, and whether it answered.
 ///
 /// # Errors
-/// On a position that is listed twice, and when no place was asked.
+/// On a repeated position, an unnamed or repeated search, or when no place was asked.
 pub fn positions(list: &[(&str, &Verdict)], searched: &[(&str, bool)]) -> Result<Portfolio> {
     if list.iter().map(|p| p.0).collect::<HashSet<_>>().len() != list.len() {
         return Err(Error::usage("position_listed_twice"));
     }
     if searched.is_empty() {
         return Err(Error::usage("search_result_required"));
+    }
+    let mut places = HashSet::with_capacity(searched.len());
+    for (place, _) in searched {
+        if place.trim().is_empty() {
+            return Err(Error::usage("search_place_required"));
+        }
+        if !places.insert(*place) {
+            return Err(Error::usage("search_place_listed_twice"));
+        }
     }
     let sorted = |ids: &mut dyn Iterator<Item = &str>| {
         let mut v: Vec<String> = ids.map(String::from).collect();
