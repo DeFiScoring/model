@@ -24,7 +24,7 @@ from dsi_intelligence.specialists.quant_lab.synthetic import DAY, factor_history
 from dsi_intelligence.specialists.quant_lab.tool import lab_tool
 
 Json = dict[str, Any]
-LOCK = Path(__file__).parent / "result-lock.json"
+LOCK = Path(__file__).parent / "scoped-result-lock.v3.json"
 
 
 @cache
@@ -242,13 +242,14 @@ def test_a_plan_that_cannot_hold_is_refused(change: Any, want: tuple[str, str]) 
     assert code_of(lambda: frozen(d, plan)) == want
 
 
-def test_a_late_factor_and_a_late_outcome_are_not_used_early() -> None:
+def test_a_late_factor_and_a_late_outcome_are_not_used_early(reidentify_rows) -> None:
     d, plan = history()
     s = frozen(d, plan)
     first = d["times"][0]
     for r in d["rows"]:
         if utc_ms(r["event_at"]) <= first:
             r["known_at"] = r["fetched_at"] = iso(first + DAY)
+    reidentify_rows(d["rows"])
     late = run_study(d, s, frozen_digest=s["digest"])["factors"]["pull"]
     assert late["skipped"]["too_few_entities"] == 1 and late["each_date"][1:] == result()["factors"]["pull"]["each_date"][2:]
     d, plan = history()
@@ -256,7 +257,9 @@ def test_a_late_factor_and_a_late_outcome_are_not_used_early() -> None:
     for r in d["rows"]:
         if utc_ms(r["event_at"]) > d["times"][-1]:
             r["known_at"] = r["fetched_at"] = iso(d["until"] + 1)
-    assert code_of(lambda: run_study(d, s, frozen_digest=s["digest"])) == ("refused", "cohort_entity_without_rows")
+    updated = run_study(d, s, frozen_digest=s["digest"])
+    assert updated["left_out"]["label_missing"] > 0
+    assert {g["reason"] for g in updated["survivorship"]["gaps"]} >= {"censored"}
 
 
 # --- the result and its reader --------------------------------------------------------------------------------------------
