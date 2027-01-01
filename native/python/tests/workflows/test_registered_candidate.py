@@ -283,6 +283,21 @@ def test_worker_revocation_after_model_response_redacts_the_answer(ready, monkey
     assert len(bench.lines("asked")) == len(bench.lines("pids")) == 1
 
 
+def test_cancellation_during_final_authority_check_redacts_the_answer(ready, monkeypatch):
+    _, bench, run, _, _ = ready
+
+    async def cancel_before_confirmation(_candidate, _replies):
+        os.kill(os.getpid(), signal.SIGINT)
+        await asyncio.Future()
+
+    monkeypatch.setattr(candidate.Candidate, "confirm", cancel_before_confirmation)
+    result = run()
+    assert (result["report"]["status"], result["report"]["reason"]) == ("cancelled", "cancelled")
+    assert result["report"]["answer"] is None
+    assert json.loads(result["files"]["record.json"])["replies"] == []
+    assert len(bench.lines("asked")) == len(bench.lines("pids")) == 1
+
+
 def test_interrupted_model_leaves_one_terminal_receipt(ready):
     _, bench, run, _, _ = ready
     bench.mode("crash")

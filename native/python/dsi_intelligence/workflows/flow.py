@@ -200,6 +200,8 @@ class Run:
         self.role = SPECIALISTS[request["specialist"]]["profile"] if request["specialist"] in SPECIALISTS else ""
 
     def _end(self, step: str, status: str, code: str | None) -> None:
+        if self.tape.candidate is not None and (step == "evidence_still_stands" or code in ("cancelled", "deadline_exceeded")):
+            self._forget()
         self.steps[step].update(status=status, code=code)
         self.status, self.reason = status, code or ""
 
