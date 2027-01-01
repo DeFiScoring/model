@@ -171,6 +171,46 @@
    "pretty": "[\n  0.000001,\n  0.0000012,\n  1e-7,\n  1.5e-7,\n  5e-324,\n  2.2250738585072014e-308\n]\n"
   },
   {
+   "name": "nested-wire-identity",
+   "text": "{\"\\uffff\":{\"amount\":\"9007199254740993\"},\"\\ud83d\\ude80\":[1e-7,-0,null],\"v\":\"a\\/b\"}",
+   "strict": null,
+   "canonical": "{\"v\":\"a/b\",\"\ud83d\ude80\":[1e-7,0,null],\"\uffff\":{\"amount\":\"9007199254740993\"}}",
+   "digest": "92995ecc12ec95ed966681435dd2aa8e119b77ec458e730c61d411172291ed8a",
+   "pretty": "{\n  \"v\": \"a/b\",\n  \"\ud83d\ude80\": [\n    1e-7,\n    0,\n    null\n  ],\n  \"\uffff\": {\n    \"amount\": \"9007199254740993\"\n  }\n}\n"
+  },
+  {
+   "name": "nested-wire-identity-equivalent",
+   "text": "{\"v\":\"a/b\",\"\ud83d\ude80\":[0.00000010,0,null],\"\uffff\":{\"amount\":\"9007199254740993\"}}",
+   "strict": null,
+   "canonical": "{\"v\":\"a/b\",\"\ud83d\ude80\":[1e-7,0,null],\"\uffff\":{\"amount\":\"9007199254740993\"}}",
+   "digest": "92995ecc12ec95ed966681435dd2aa8e119b77ec458e730c61d411172291ed8a",
+   "pretty": "{\n  \"v\": \"a/b\",\n  \"\ud83d\ude80\": [\n    1e-7,\n    0,\n    null\n  ],\n  \"\uffff\": {\n    \"amount\": \"9007199254740993\"\n  }\n}\n"
+  },
+  {
+   "name": "distinct-composed-names",
+   "text": "{\"\\u00e9\":1,\"e\\u0301\":2}",
+   "strict": null,
+   "canonical": "{\"e\u0301\":2,\"\u00e9\":1}",
+   "digest": "a7962fb10dc1255be368ece9c22b2256605921dc6d0a8c9409d3ee406bcb86e5",
+   "pretty": "{\n  \"e\u0301\": 2,\n  \"\u00e9\": 1\n}\n"
+  },
+  {
+   "name": "decimal-integer-maximum",
+   "text": "9007199254740991.0",
+   "strict": null,
+   "canonical": "9007199254740991",
+   "digest": "f40b423c2dd95ff2b2f027e22208f438cf7242862e5e746860e697308c9add26",
+   "pretty": "9007199254740991\n"
+  },
+  {
+   "name": "signed-fraction-at-decimal-cutovers",
+   "text": "[-0.000001,-0.0000001,-5e-324]",
+   "strict": null,
+   "canonical": "[-0.000001,-1e-7,-5e-324]",
+   "digest": "89c496eec6311c66c78d93008b915d8cf3208ecba71b2b7fd4811c463de9fb37",
+   "pretty": "[\n  -0.000001,\n  -1e-7,\n  -5e-324\n]\n"
+  },
+  {
    "name": "integer-above-safe",
    "text": "9007199254740992",
    "strict": "unsafe_integer",
@@ -265,6 +305,14 @@
    "canonical": "{\"a\":2}",
    "digest": "7e8059f495589fcd981232cc11d00b00da3802c01d688fa1cf1f6bed6e5bb33c",
    "pretty": "{\n  \"a\": 2\n}\n"
+  },
+  {
+   "name": "nested-supplementary-name-twice",
+   "text": "{\"scope\":{\"\\ud83d\\ude80\":1,\"\ud83d\ude80\":2}}",
+   "strict": "duplicate_name",
+   "canonical": "{\"scope\":{\"\ud83d\ude80\":2}}",
+   "digest": "649b0410a7ad2399c8a94bab97aeb9415d907c65e3fe7f0f942ed9e9485780d9",
+   "pretty": "{\n  \"scope\": {\n    \"\ud83d\ude80\": 2\n  }\n}\n"
   },
   {
    "name": "surrogate-high",
@@ -460,6 +508,26 @@
    "name": "cut-character",
    "base64": "IuKC",
    "strict": "invalid_utf8"
+  },
+  {
+   "name": "beyond-unicode-range",
+   "base64": "IvSQgIAi",
+   "strict": "invalid_utf8"
+  },
+  {
+   "name": "null-after-document",
+   "base64": "bnVsbAA=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "stray-colon",
+   "base64": "eyJhIjo6MX0=",
+   "strict": "malformed_json"
+  },
+  {
+   "name": "truncated-signed-exponent",
+   "base64": "MWUt",
+   "strict": "malformed_json"
   }
  ]
 }

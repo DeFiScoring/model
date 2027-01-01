@@ -36,6 +36,92 @@
   },
   {
    "message": "process-request",
+   "name": "longest-id-and-command",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "command": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": []
+  },
+  {
+   "message": "process-request",
+   "name": "identifier-separators",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "job.part_1:Ab-2",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": []
+  },
+  {
+   "message": "process-request",
+   "name": "id-too-long",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": [
+    "schema:/id:maxLength"
+   ]
+  },
+  {
+   "message": "process-request",
+   "name": "id-empty-segment",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "a..b",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": [
+    "schema:/id:pattern"
+   ]
+  },
+  {
+   "message": "process-request",
+   "name": "command-too-long",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": [
+    "schema:/command:maxLength"
+   ]
+  },
+  {
+   "message": "process-request",
    "name": "input-null",
    "value": {
     "schema": "dsi.process-request.v1",
@@ -56,6 +142,23 @@
     "id": "request.one",
     "command": "canonical.digest",
     "revision": null,
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 5000
+   },
+   "problems": [
+    "schema:/:required"
+   ]
+  },
+  {
+   "message": "process-request",
+   "name": "revision-missing",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "input": {
+     "text": "[1, 2]"
+    },
     "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
     "deadline_ms": 5000
    },
@@ -138,6 +241,74 @@
   },
   {
    "message": "process-request",
+   "name": "shortest-deadline",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 1
+   },
+   "problems": []
+  },
+  {
+   "message": "process-request",
+   "name": "longest-deadline",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 3600000
+   },
+   "problems": []
+  },
+  {
+   "message": "process-request",
+   "name": "fractional-deadline",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": 1.5
+   },
+   "problems": [
+    "schema:/deadline_ms:type"
+   ]
+  },
+  {
+   "message": "process-request",
+   "name": "boolean-deadline",
+   "value": {
+    "schema": "dsi.process-request.v1",
+    "id": "request.one",
+    "command": "canonical.digest",
+    "revision": null,
+    "input": {
+     "text": "[1, 2]"
+    },
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "deadline_ms": true
+   },
+   "problems": [
+    "schema:/deadline_ms:type"
+   ]
+  },
+  {
+   "message": "process-request",
    "name": "deadline-too-long",
    "value": {
     "schema": "dsi.process-request.v1",
@@ -207,6 +378,41 @@
     "error": null
    },
    "problems": []
+  },
+  {
+   "message": "process-response",
+   "name": "uppercase-input-digest",
+   "value": {
+    "schema": "dsi.process-response.v1",
+    "id": "request.one",
+    "input_digest": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "output": [
+     1,
+     2
+    ],
+    "output_digest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684",
+    "error": null
+   },
+   "problems": [
+    "schema:/input_digest:pattern"
+   ]
+  },
+  {
+   "message": "process-response",
+   "name": "error-missing",
+   "value": {
+    "schema": "dsi.process-response.v1",
+    "id": "request.one",
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "output": [
+     1,
+     2
+    ],
+    "output_digest": "49a64717d5d4cb19952e6eac2946415cf6879adacf9908e7d872332d32c6e684"
+   },
+   "problems": [
+    "schema:/:required"
+   ]
   },
   {
    "message": "process-response",
@@ -282,6 +488,24 @@
     "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
     "output": 1,
     "output_digest": null,
+    "error": {
+     "kind": "refused",
+     "code": "not_allowed"
+    }
+   },
+   "problems": [
+    "rule:error_with_output"
+   ]
+  },
+  {
+   "message": "process-response",
+   "name": "failure-with-output-digest",
+   "value": {
+    "schema": "dsi.process-response.v1",
+    "id": "request.one",
+    "input_digest": "bd83900f4e1a096d1dca54c658ada6bfd1f7c7d63e65c518020b69057cb3cb15",
+    "output": null,
+    "output_digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
     "error": {
      "kind": "refused",
      "code": "not_allowed"
