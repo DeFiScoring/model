@@ -159,3 +159,27 @@ async def test_fallback_does_not_repeat_the_same_artifact_under_another_route():
     r = await f.go(router=router)
     assert f.calls == [f"model:{Q27}", f"model:{OTHER['model_id']}"]
     assert r["outcome"] == "answered"
+
+
+@in_loop
+async def test_cancellation_before_the_scheduled_callback_never_charges_a_model_attempt():
+    import asyncio
+
+    from routing.routing_support import POLICY
+
+    from dsi_intelligence.core.cancel import CancelToken
+    from dsi_intelligence.routing.router import create_router
+
+    token = CancelToken()
+    router = create_router(policy=POLICY, registry=[SMALL], tools=[])
+    choose = router.choose
+
+    def before_callback(*args, **kwargs):
+        asyncio.get_running_loop().call_soon(token.cancel)
+        return choose(*args, **kwargs)
+
+    router.choose = before_callback
+    f = setup([SMALL])
+    r = await f.go(router=router, signal=token)
+    assert f.calls == []
+    assert (r["outcome"], r["reason"], r["used"]["tokens"]) == ("abstained", "cancelled", 0)

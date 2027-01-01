@@ -65,15 +65,17 @@ class RunBudget:
     async def step(self, kind: str, decision: Json, allowed: int, work: Callable[[], Any], *, authorize: Callable[[], str | None]) -> Json:
         t0 = self.now()
         boundary_refusal = None
+        started = False
 
         async def execute() -> Any:
-            nonlocal boundary_refusal
+            nonlocal boundary_refusal, started
             try:
                 boundary_refusal = authorize()
             except Exception:
                 boundary_refusal = "dispatch_check_failed"
             if boundary_refusal is not None:
                 return {}
+            started = True
             return await value_of(work())
 
         try:
@@ -86,7 +88,7 @@ class RunBudget:
             r = {"status": "failed", "reason": "step_threw"}
         if boundary_refusal is not None:
             return {"status": "refused", "reason": boundary_refusal}
-        tokens = r["tokens"] if is_int(r.get("tokens"), 0) else 0 if kind == "tool" else allowed
+        tokens = r["tokens"] if is_int(r.get("tokens"), 0) else 0 if kind == "tool" or not started else allowed
         reported = r.get("wall_ms")
         wall = max(self.now() - t0, reported if finite(reported) and reported >= 0 else 0)
         self.tokens += tokens
