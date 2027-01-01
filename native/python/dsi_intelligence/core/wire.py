@@ -157,7 +157,7 @@ def call(
         fail("usage", "answer_repeated")
     if message["id"] != request["id"] or message["input_digest"] != request["input_digest"]:
         fail("usage", "answer_for_another_request")
-    _check_cancelled(cancelled)
+    _time_left(until, cancelled)
     if child.returncode != 0:
         fail("unavailable", "peer_failed")
     if message["error"] is not None:
@@ -192,7 +192,7 @@ def _exchange(child: subprocess.Popen[bytes], data: bytes, until: float, cancell
             events = ready.select(left if cancelled is None else min(left, 0.02))
             for key, _ in events:
                 if key.fileobj is stdout:
-                    part = os.read(stdout.fileno(), 65536)
+                    part = os.read(stdout.fileno(), min(65536, MAX_LINE + 1 - len(out)))
                     out += part
                     reading = bool(part) and len(out) <= MAX_LINE
                     continue
