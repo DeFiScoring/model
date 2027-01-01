@@ -17,12 +17,12 @@ from types import MappingProxyType
 from typing import Any
 
 from ..core.canonical import digest, sha256, u16
-from ..core.errors import fail
+from ..core.errors import DsiError, fail
 from ..core.git import git_read, is_ancestor, list_tree, read_blobs
 from ..core.times import iso
 from ..knowledge.release.exclusion import excluded
-from .code_index import Index, impact, key_of
-from .evidence import citation_problem, evaluation_blobs, git_citation, held_out_path, source_evidence
+from .code_index import Index, held_blobs, impact, key_of
+from .evidence import citation_problem, git_citation, held_out_path, source_evidence
 from .patterns import rx, units
 from .plain_text import shown_text
 from .question import interpret
@@ -32,6 +32,7 @@ _TOOL = MappingProxyType({"id": "tool.repository-facts", "role": "repository-ana
 _LOW = frozenset(("test", "fixture", "test-support"))
 #: A name with more definitions than this is too vague to follow links from.
 _MAX_DEFINITIONS = 3
+_COMMIT = rx(r"[0-9a-f]{40}")
 _VALUE_NAME = rx(r"^[\w$.]+$")
 _VALUE_FILE = rx(r"\.(?:m?js|cjs|ts|tsx|json|jsonc|md|sql|toml|ya?ml|py|rs)$")
 _LINKED = {
@@ -113,7 +114,20 @@ class RepositoryFacts:
         return citation["commit"] != self.commit and is_ancestor(self._clone, citation["commit"], self.commit)
 
     def verify(self, citation: Mapping[str, Any], text: str, *, as_of: str | None = None) -> str | None:
-        return citation_problem(self._clone, citation, text) if citation["kind"] == "git" else "document_not_verifiable"
+        if citation["kind"] != "git":
+            return "document_not_verifiable"
+        commit = citation["commit"]
+        if not isinstance(commit, str) or _COMMIT.fullmatch(commit) is None:
+            return "citation_unreadable"
+        try:
+            if self._protected(citation["path"], citation["blob"], commit):
+                return "evaluation_material"
+        except DsiError:
+            return "citation_unreadable"
+        return citation_problem(self._clone, citation, text)
+
+    def _protected(self, path: str, blob: str, commit: str) -> bool:
+        return held_out_path(path) or blob in held_blobs(self._clone, self.commit) or blob in held_blobs(self._clone, commit)
 
     def answer(self, question: str, *, as_of: str | None = None) -> dict[str, Any] | None:
         q = interpret(question, self._index)
@@ -182,10 +196,13 @@ class RepositoryFacts:
         **more: Any,
     ) -> dict[str, Any]:
         found, items, facts, seen = set(gaps), {}, [], set()
-        visible = [r for r in rows if not held_out_path(r["at"]["path"])]
-        if len(visible) != len(rows):
-            found.add("evaluation_material_left_out")
-        order = self._ordered(visible)
+        order = []
+        for r in self._ordered(rows):
+            at = r["at"]
+            if held_out_path(at["path"]) or self._protected(at["path"], self._blob_of(at), at.get("commit", self.commit)):
+                found.add("evaluation_material_left_out")
+            else:
+                order.append(r)
         self._load(self._blob_of(r["at"]) for r in order[: self._limit])
         for r in order:
             if r["text"] in seen:
@@ -340,7 +357,7 @@ class RepositoryFacts:
         for c in log:
             tree = list_tree(self._clone, c["sha"])
             entry = next((f for f in tree if f.valid_path and f.path == path and f.mode in ("100644", "100755")), None)
-            if entry is not None and entry.oid in evaluation_blobs(tree):
+            if entry is not None and self._protected(path, entry.oid, c["sha"]):
                 gaps["evaluation_material_left_out"] = None
                 continue
             visible.append({**c, "blob": entry.oid if entry is not None else None})

@@ -83,6 +83,15 @@ node benchmarks/hardware/cli.mjs plan
 
 Needs = all weights + (cache per token x context + fixed cache) x requests + 1 GB + 5% of weights. The fixed cache applies to sliding-window layers. The last two terms are an assumption until a trial measures them. A file smaller than the total parameter count allows is rejected as sized from active parameters. Memory of separate machines is never added together.
 
+The native `models plan` command reports the GGUF architecture and sizes the full named shard set for one host. Its default buffer allowance is 512 MiB. An explicit `--memory-bytes` is an estimate envelope for comparing machines. A native trial checks the actual host's available memory and the operator budget before loading. Run the synthetic exact-fit, over-budget, missing-metadata and incomplete-shard cases from `native/python`:
+
+```sh
+uv run --locked pytest -q tests/model_registry/test_discover_plan.py tests/inference/trials/test_trial.py -k 'plan or sizing or context_cap or host_memory or gguf_shard'
+uv run --locked pytest -q tests/inference/trials/test_trial_command.py -k 'check_and_run or without_a_model'
+```
+
+The second command exercises cold load, matched request groups and cleanup through the installed command interface with a synthetic server. The result labels the run synthetic and leaves energy and accepted-task cost unknown.
+
 ## Harness check
 
 The runner was used once with `synthetic_gguf.py` output, a 0.5 MB model with random weights, on a 4-core cloud container. Load, two parallel requests, cold and warm timing and peak memory were all recorded. It shows that the harness works. Its speed is meaningless and is not reported as a result.
