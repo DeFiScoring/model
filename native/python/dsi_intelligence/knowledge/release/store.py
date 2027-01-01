@@ -352,9 +352,15 @@ class ReleaseStore:
     def recheck(self, view: Mapping[str, Any], ids: Iterable[str]) -> dict[str, Any]:
         """IDs from an earlier view that may still be shown. It fails when nothing may be shown at all."""
         now = self.view(use=view["use"], purpose=view["purpose"], audience=view["audience"])
-        live, was = ({p["id"]: p["digest"] for p in v["passages"]} for v in (now, view))
+        was = {p["id"]: p for p in view["passages"]}
+        current = {p["id"]: p for p in now["passages"]}
+        changed = {i for i, p in current.items() if was.get(i) != p}
+        unavailable = set()
+        if changed:
+            items = [{"record": {"record_id": i, "depends_on": p["depends_on"]}, "digest": p["digest"]} for i, p in current.items()]
+            unavailable = dead_records(items, {"revoked_records": []}, changed)
         same = _same(now["release"], view["release"]) and now["notice"]["sha256"] == view["notice"]["sha256"]
-        return {"same_state": same, "live": [i for i in ids if i in live and live[i] == was.get(i)]}
+        return {"same_state": same, "live": [i for i in ids if i in current and i not in unavailable]}
 
     def revoked(self) -> list[str]:
         """Records that were released once and may not be used now. Feed the list to the impact map.

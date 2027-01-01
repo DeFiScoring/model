@@ -59,8 +59,9 @@ Manifests, notices, envelopes and records have the website's wire format. The we
 - `outdated()` lists released records whose source was corrected or withheld, or has other labels or parents now. For new labels, only that version of the record is revoked, so it can be admitted again. Nothing revokes them automatically: put them in the next notice. After the notice, give `revoked()` to the impact map before you activate the new version, because the list no longer has the ID after that.
 - `admit()` compares the candidate with the source store as it is now.
 - After a revoked key, apply the next notice and a new release with the new key. Text stays blocked in between.
-- Callers run `recheck()` after they compute an answer and before they show it.
+- Callers run `recheck()` after they compute an answer and before they show it. When a passage's grant, classification, or other returned evidence changes, rebuild answers that used that passage or any descendant. Matching text alone does not carry its earlier approval forward.
 - The watermark names the active generation. A restored release store cannot serve an older release. It refuses until the current notice and generation are there again. The same signed files repair a damaged notice, also after it expired, and a damaged or lost generation of any age. Back up the store and the watermark separately.
+- During recovery, keep retrieval offline until the current signed notice and generation both verify against the separate watermark. Replay `revoked()` through the impact map before reopening retrieval. Recompute approved caches from the current `view()` and recheck any pending answer.
 - A generation number is used up as soon as a correctly signed manifest arrives, also when the release is then refused.
 - A source that says `verified`, `rejected` or `superseded` keeps that label in `source_state`. Admission does not change it.
 

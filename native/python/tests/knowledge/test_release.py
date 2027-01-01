@@ -37,7 +37,7 @@ from knowledge.knowledge_support import (
     texts,
 )
 
-from dsi_intelligence.core.canonical import digest, sha256
+from dsi_intelligence.core.canonical import canonical, digest, sha256
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.core.lock import store_lock
 from dsi_intelligence.intake.importer import list_candidates, resolve_citation
@@ -177,6 +177,23 @@ def test_a_revocation_during_a_query_is_seen_before_the_answer_is_shown(tmp_path
     ch.revoke(store, revoked(records[0]["record_id"], "poisoned"))
     r = store.recheck(view, ids)
     assert r["same_state"] is False and r["live"] == [i for i in ids if i != records[0]["record_id"]]
+
+
+def test_recheck_refuses_changed_parent_rights_even_with_the_same_passage_text(tmp_path: Path) -> None:
+    ch = Channel(tmp_path)
+    records, parent, child, unrelated = family(ch)
+    store = ch.start(records)
+    before = store.view(**USE)
+    ids = [r["record_id"] for r in (parent, child, unrelated)]
+    revised = deepcopy(records)
+    changed = next(r for r in revised if r["record_id"] == ids[0])
+    grant = json.loads(changed["data"]["grant"])
+    grant["expires_at"] = "2026-02-02T00:00:00Z"
+    changed["data"]["grant"] = canonical(grant)
+    store.activate(**ch.release(revised))
+    reopened = ch.open()
+    assert texts(reopened) == texts(store) and len(texts(reopened)) == 3
+    assert reopened.recheck(before, ids) == {"same_state": False, "live": [ids[-1]]}
 
 
 def test_older_equivocating_and_expired_releases_and_notices_are_refused(tmp_path: Path) -> None:
