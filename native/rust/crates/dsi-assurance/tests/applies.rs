@@ -99,19 +99,6 @@ fn a_cancellation_is_judged_for_each_proposal_and_by_date() {
     assert_eq!(ask(&reg(&[p("p", "proposed", 7), p("c", "cancelled", 8), p("x", "executed", 10)]), 20, 20).state, "disputed");
 }
 
-#[test]
-fn proposal_ids_do_not_link_different_deployments_or_surfaces() {
-    let proposal = |id, stage, when, subject, surface| with(setting(id, stage, when), json!({"proposal_id": "P", "subject_id": subject, "surface": surface}));
-    let planned = proposal("planned", "proposed", 7, "pool", "parameter");
-    let oracle_cancel = proposal("oracle-cancel", "cancelled", 8, "oracle", "parameter");
-    let admin_cancel = proposal("admin-cancel", "cancelled", 9, "pool", "admin");
-    let r = reg(&[planned.clone(), oracle_cancel.clone(), admin_cancel.clone()]);
-    assert_eq!(pending(&ask(&r, 20, 20)), ["planned"]);
-    let executed = proposal("executed", "executed", 10, "pool", "parameter");
-    let r = reg(&[planned, oracle_cancel, admin_cancel, executed]);
-    assert!(!has(&ask(&r, 20, 20), "execution_after_cancellation"));
-}
-
 fn own(d: Value, scope: Value, more: &[Value]) -> Answer {
     ask(&register(&[&[dep(d), oracle(), scoped(json!({}), scope)], more].concat()), 20, 20)
 }

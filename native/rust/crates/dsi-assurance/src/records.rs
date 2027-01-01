@@ -206,11 +206,6 @@ pub struct Change {
     /// The code after an upgrade.
     pub new_code: Code,
 }
-impl Change {
-    pub(crate) fn proposal_key(&self) -> Option<(&str, Surface, &str)> {
-        self.proposal_id.as_deref().map(|id| (self.subject_id.as_str(), self.surface, id))
-    }
-}
 /// One finding of a review.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {

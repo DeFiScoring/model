@@ -70,8 +70,13 @@ fn a_governance_timeline_cites_dated_stages_within_one_deployment_and_surface() 
     assert_eq!((lost.status, lost.reason, stages(&lost)), ("withheld", Some("evidence_withdrawn"), vec!["proposed", "queued"]));
     assert_eq!(lost.withdrawn_evidence[0].record_id, "execution");
 
+    r.add(&step("actual-cancellation", "cancelled", 11, json!({"known_at": day(21)}))).unwrap();
+    let conflict = query(&r, CHAIN, 15, 21, &[]);
+    assert_eq!((conflict.status, conflict.reason), ("withheld", Some("execution_after_cancellation")));
+    assert_eq!(stages(&conflict), ["proposed", "queued", "cancelled", "executed"]);
+
     r.add(&with(executed, json!({"revision": 2, "known_at": day(22), "confidence": "retracted"}))).unwrap();
-    assert_eq!(stages(&query(&r, CHAIN, 18, 22, &[])), ["proposed", "queued", "paused"]);
+    assert_eq!(stages(&query(&r, CHAIN, 18, 22, &[])), ["proposed", "queued", "cancelled", "paused"]);
     assert_eq!(query(&r, CHAIN, 15, 20, &[]), current, "a later correction preserves the historical answer");
 }
 

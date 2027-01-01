@@ -330,7 +330,7 @@ impl<'a> View<'a> {
         let mut excluded: BTreeSet<_> = lost(target, &gone).collect();
         let mut effective = self.changes_of(&[deployment]);
         effective.retain(|(r, c)| {
-            if r.effective > cut || c.confidence == Confidence::Retracted || c.proposal_key() != Some((deployment, surface, proposal)) {
+            if r.effective > cut || c.confidence == Confidence::Retracted || c.surface != surface || c.proposal_id.as_deref() != Some(proposal) {
                 return false;
             }
             let record_lost: Vec<_> = lost(r, &gone).collect();

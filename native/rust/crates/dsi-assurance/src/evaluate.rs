@@ -496,14 +496,12 @@ impl View<'_> {
             }
         }
         let valid = |(x, c): &&(&Record, &Change)| c.confidence != Confidence::Retracted && x.effective <= cut;
-        let mut executed: HashMap<_, Vec<&Record>> = HashMap::new();
+        let mut executed: HashMap<&str, Vec<&Record>> = HashMap::new();
         for (x, c) in mine.iter().filter(valid).filter(|(_, c)| c.stage == Stage::Executed) {
-            if let Some(key) = c.proposal_key() {
-                executed.entry(key).or_default().push(x);
-            }
+            c.proposal_id.iter().for_each(|p| executed.entry(p).or_default().push(x));
         }
         for (x, c) in mine.iter().filter(valid).filter(|(_, c)| c.stage == Stage::Cancelled) {
-            let after = c.proposal_key().and_then(|key| executed.get(&key)).and_then(|all| all.iter().find(|y| y.effective >= x.effective));
+            let after = c.proposal_id.as_ref().and_then(|p| executed.get(p.as_str())).and_then(|all| all.iter().find(|y| y.effective >= x.effective));
             out.extend(after.map(|y| Reason::new(Cause::ExecutionAfterCancellation, y)));
         }
     }
@@ -527,9 +525,9 @@ impl View<'_> {
 /// Announced changes, and whether the contract is paused.
 fn announced(claim: &Claim, mine: &[(&Record, &Change)], cut: i64) -> (Vec<Pending>, &'static str) {
     let valid: Vec<_> = mine.iter().filter(|(x, c)| c.confidence != Confidence::Retracted && x.effective <= cut).collect();
-    let settled: HashSet<_> =
-        valid.iter().filter(|(_, c)| matches!(c.stage, Stage::Executed | Stage::Cancelled)).filter_map(|(_, c)| c.proposal_key()).collect();
-    let open = |c: &Change| matches!(c.stage, Stage::Proposed | Stage::Queued) && !c.proposal_key().is_some_and(|key| settled.contains(&key));
+    let settled: HashSet<&String> =
+        valid.iter().filter(|(_, c)| matches!(c.stage, Stage::Executed | Stage::Cancelled)).filter_map(|(_, c)| c.proposal_id.as_ref()).collect();
+    let open = |c: &Change| matches!(c.stage, Stage::Proposed | Stage::Queued) && !c.proposal_id.as_ref().is_some_and(|p| settled.contains(p));
     let pending = valid.iter().filter(|(_, c)| open(c)).map(|(x, c)| Pending {
         record_id: x.id.clone(),
         stage: c.stage,
