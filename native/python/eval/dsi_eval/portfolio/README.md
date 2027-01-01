@@ -17,6 +17,7 @@ For [#220](https://github.com/DeFiScoring/model/issues/220). It decides Go, Defe
 | `plan.py` | The plan that is sealed before a run: exact identities, rights, one budget for all arms, separate parties |
 | `observe.py` | Scores one answer: exact values, sources, receipts, dates, forbidden claims, abstention. Unknown is never zero |
 | `evaluate.py`, `verdict.py` | Gates per arm, paired comparisons with intervals and Holm's correction, and the verdict |
+| `study.py`, `acceptance.py` | Fixed-control evidence by role, calibration, repeatability, resource use and drift. See [the acceptance matrix](ACCEPTANCE.md) |
 | `successor.py` | Whether a new version may take the place of the accepted one, see below |
 | `retrieval_cases.py` | Fresh questions for a retriever, more than half of them without an answer |
 | `conduct_cases.py`, `conduct.py`, `conduct.v1.json` | Watches the form of replies, calls to tools, planted instructions and secrets. See below |

@@ -10,10 +10,10 @@
 //! never prove canonical history. A conflict with finalized history halts the
 //! projection. There is no automatic way out of a halt.
 use crate::finality::View;
-use crate::message::{Delta, Header, Item, Op, Seen};
+use crate::message::{Delta, Header, Item, MAX_WORK, Op, Seen};
 use crate::profiles::{Position, Profile, network};
 use crate::{Error, Result};
-use dsi_replay::canonical::{canonical, compare, digest, sha256, write_str};
+use dsi_replay::canonical::{canonical, compare, digest, is_safe, sha256, write_str};
 use dsi_replay::evidence::instant;
 use num_bigint::BigInt;
 use serde::{Deserialize, Serialize};
@@ -87,6 +87,8 @@ pub enum Halt {
         /// The block.
         block: String,
     },
+    /// A canonical change needs an incident record that cannot fit.
+    CapacityReached,
 }
 impl Halt {
     /// Its name in records.
@@ -98,6 +100,7 @@ impl Halt {
             Self::UnknownAncestor { .. } => "unknown_ancestor",
             Self::FinalizedDisagreement { .. } => "finalized_disagreement",
             Self::LogSetDisagreement { .. } => "log_set_disagreement",
+            Self::CapacityReached => "capacity_reached",
         }
     }
 }
@@ -390,8 +393,11 @@ impl Replay {
     /// On an unsupported network, or a start that is malformed.
     pub fn new(network_id: &str, start: Start, limits: Limits) -> Result<Self> {
         let profile = network(network_id)?;
-        if start.hash.is_empty() || !dsi_replay::canonical::is_safe(start.position) || start.total_work.is_some_and(|w| w >> 126 != 0) {
+        if start.hash.is_empty() || !is_safe(start.position) || start.total_work.is_some_and(|w| w >> 126 != 0) {
             return Err(Error::usage("bad_start"));
+        }
+        if limits.max_records == 0 {
+            return Err(Error::refused("capacity_reached"));
         }
         let max_records = limits.max_records.min(1 << 31); // so every number of a record fits u32
         let mut r = Self {
@@ -523,6 +529,9 @@ impl Replay {
             if depth > self.limits.max_rewind {
                 return self.halt(Halt::RewindTooDeep { depth, max_rewind: self.limits.max_rewind, ancestor });
             }
+            if depth > 0 && self.room(1).is_err() {
+                return self.halt(Halt::CapacityReached);
+            }
             let dropped = self.chain[keep..].to_vec();
             if depth > 0 {
                 let gone = self.names(&dropped);
@@ -576,6 +585,14 @@ impl Replay {
         self.apply(Op::from_json(m, self.profile)?)
     }
 
+    pub(crate) fn apply_with_reserved(&mut self, m: &Value, reserved: usize) -> Result<()> {
+        let cap = self.limits.max_records;
+        self.limits.max_records = cap.saturating_sub(reserved);
+        let result = self.apply_json(m);
+        self.limits.max_records = cap;
+        result
+    }
+
     /// Applies a message of this replay's own network.
     ///
     /// # Errors
@@ -592,9 +609,14 @@ impl Replay {
                 if self.profile.by_work() {
                     return Err(Error::refused("no_protocol_finality"));
                 }
-                if position > self.finalized.0 {
-                    self.room()?;
+                if self.room(1).is_err() && position <= self.finalized.0 {
+                    let ours = self.at(position);
+                    if ours.map_or(position >= self.start.position, |id| self.hashes.text(id) != hash) {
+                        self.halt(Halt::FinalizedDisagreement { position, held: ours.map(|id| self.name(id)), claimed: hash });
+                    }
+                    return Ok(());
                 }
+                self.room(1)?;
                 self.pending.push((position, hash));
                 self.records += 1;
             }
@@ -605,12 +627,15 @@ impl Replay {
         }
         Ok(())
     }
-    fn room(&self) -> Result<()> {
-        if self.records < self.limits.max_records { Ok(()) } else { Err(Error::refused("capacity_reached")) }
+    fn room(&self, additional: usize) -> Result<()> {
+        if self.records.saturating_add(additional) <= self.limits.max_records { Ok(()) } else { Err(Error::refused("capacity_reached")) }
     }
 
     fn apply_header(&mut self, m: Header) -> Result<()> {
         let bad = |code| Err(Error::refused(code).with(m.hash.clone()));
+        if !is_safe(m.position) {
+            return bad("bad_position");
+        }
         let (id, parent) = (self.hashes.get(&m.hash), self.hashes.get(&m.parent));
         if let Some(prev) = id.and_then(|i| self.slots[i as usize].header.as_mut()) {
             // Everything that a repeat states has to agree with what is held. The start has no parent and no work here.
@@ -643,10 +668,10 @@ impl Replay {
         if held.is_some_and(|p| p != at) || claimed(id).is_some_and(|p| p != m.position) || claimed(parent).is_some_and(|p| p != at) || m.hash == m.parent {
             return bad("parent_position_mismatch");
         }
-        if self.profile.by_work() && m.work.is_none() {
+        if m.work.is_some_and(|w| w == 0 || w > MAX_WORK) || (self.profile.by_work() && m.work.is_none()) {
             return bad("work_required");
         }
-        self.room()?;
+        self.room(usize::from(id.is_none()) + usize::from(parent.is_none()))?;
         let (id, parent) = (self.intern(&m.hash), self.intern(&m.parent));
         if self.slots[parent as usize].claimed.replace(at).is_none() {
             self.claimed.push(parent);
@@ -670,7 +695,8 @@ impl Replay {
         }
         items.sort_by_key(|i| i.ordinal);
         let whole = i64::try_from(items.len()) == Ok(total) && (0..total).eq(items.iter().map(|i| i.ordinal));
-        let held = self.hashes.get(block).and_then(|i| self.slots[i as usize].logs.as_ref());
+        let id = self.hashes.get(block);
+        let held = id.and_then(|i| self.slots[i as usize].logs.as_ref());
         if let (true, Some(prev)) = (whole, held) {
             let same =
                 prev.items.len() == items.len() && prev.items.iter().zip(&items).all(|(a, b)| a.delta == b.delta && self.accounts.text(a.account) == b.account);
@@ -681,11 +707,12 @@ impl Replay {
             }
             return Ok(());
         }
-        self.room()?;
         if !whole {
+            self.room(1)?;
             self.note(Incident::IncompleteLogs { block: block.into(), got: items.len(), declared: total });
             return Ok(());
         }
+        self.room(items.len().saturating_add(usize::from(id.is_none())))?;
         self.records += items.len();
         let items = items.into_iter().map(|i| Entry { account: self.accounts.id(&i.account), delta: i.delta }).collect();
         let id = self.intern(block);
@@ -708,7 +735,7 @@ impl Replay {
         if seq.and_then(|s| self.by_seq.get(&s)).is_some_and(|other| Some(*other) != known) {
             return Err(Error::refused("head_seq_conflict").with(hash));
         }
-        self.room()?;
+        self.room(1)?;
         let id = self.intern(hash);
         let settled = self.on_chain(id) && self.position(id) < self.finalized.0;
         let before = self.slots[id as usize].head;
@@ -1105,7 +1132,7 @@ impl Replay {
             Start { position: saved.start.position, hash: saved.start.hash.into(), total_work: saved.start.total_work.map(|w| number(&w)).transpose()? };
         let mut r = Self::new(network_id, start, Limits { max_rewind: saved.max_rewind, max_records })?;
         r.load(saved.state).ok_or(Error::refused("bad_checkpoint"))?;
-        r.room()?;
+        r.room(0)?;
         Ok(r)
     }
     /// Fills an empty replay. `None` means that the state contradicts itself.
@@ -1113,6 +1140,9 @@ impl Replay {
         (self.headers, self.logs, self.chain) = (vec![], vec![], vec![]);
         self.slots[0] = Slot::default();
         for h in s.headers {
+            if h.hash.is_empty() || !is_safe(h.position) || h.parent.is_some() != h.parent_position.is_some() {
+                return None;
+            }
             let id = self.intern(&h.hash);
             let parent = h.parent.map(|p| self.intern(&p));
             let extra = Extra { effective_at: h.effective_at, seen: Seen { observed_at: h.observed_at, source_generation: h.source_generation } };
@@ -1139,6 +1169,9 @@ impl Replay {
                 SavedLogs::Bare(h, i) => (h, i, Seen::default()),
             };
             let id = self.intern(&hash);
+            if self.slots[id as usize].logs.is_some() || (id == 0 && !items.is_empty()) || !(0..).zip(&items).all(|(ordinal, i)| i.ordinal == ordinal) {
+                return None;
+            }
             self.records += items.len();
             let items =
                 items.into_iter().map(|i| Some(Entry { account: self.accounts.id(&i.account), delta: Delta::parse(&i.delta)? })).collect::<Option<_>>()?;
@@ -1151,11 +1184,16 @@ impl Replay {
         }
         for (hash, position) in s.claimed {
             let id = self.intern(&hash);
-            self.slots[id as usize].claimed = Some(position);
+            if self.slots[id as usize].claimed.replace(position).is_some() {
+                return None;
+            }
             self.claimed.push(id);
         }
-        for (hash, _) in s.orphans {
+        for (hash, position) in s.orphans {
             let id = self.hashes.get(&hash)?;
+            if self.header(id)?.position != position || self.slots[id as usize].orphaned.is_some() {
+                return None;
+            }
             self.orphan(id);
         }
         self.chain = s.chain.iter().map(|h| self.hashes.get(h).filter(|i| self.header(*i).is_some())).collect::<Option<_>>()?;
@@ -1165,7 +1203,52 @@ impl Replay {
         self.records += s.incidents.len() + self.pending.len();
         (self.halted, self.last_seq, self.stale, self.incidents, self.stats) = (s.halted, s.last_seq, s.stale, s.incidents, s.stats);
         self.filled = self.chain.iter().take_while(|id| self.slots[**id as usize].logs.is_some()).count();
-        (self.chain.first() == Some(&0) && self.filled > 0 && self.on_chain(self.finalized.1)).then_some(())
+        let start = self.header(0)?;
+        if self.chain.first() != Some(&0)
+            || self.filled == 0
+            || start.position != self.start.position
+            || start.parent.is_some()
+            || start.work.is_some()
+            || start.total_work != Some(self.start.total_work.unwrap_or(0))
+            || self.at(self.finalized.0) != Some(self.finalized.1)
+        {
+            return None;
+        }
+        if !self.headers.iter().copied().filter(|id| *id != 0).all(|id| self.valid_link(id)) {
+            return None;
+        }
+        let valid_links = self.chain.windows(2).all(|pair| {
+            let parent = self.position(pair[0]);
+            self.header(pair[1]).and_then(|h| h.parent) == Some((parent, pair[0]))
+        });
+        let valid_orphans = self.orphans.values().all(|id| !self.on_chain(*id));
+        (valid_links && valid_orphans).then_some(())
+    }
+
+    fn valid_link(&self, id: u32) -> bool {
+        let Some(h) = self.header(id) else { return false };
+        let Some((at, parent)) = h.parent else { return false };
+        let distance = h.position.checked_sub(at);
+        let ordered = match self.profile.position {
+            Position::Height => distance == Some(1),
+            Position::Slot => distance.is_some_and(|d| d > 0),
+        };
+        let held = self.header(parent);
+        if !ordered || self.slots[parent as usize].claimed != Some(at) || held.is_some_and(|p| p.position != at) {
+            return false;
+        }
+        if h.work.is_some_and(|w| w == 0 || w > MAX_WORK) {
+            return false;
+        }
+        if self.profile.by_work() {
+            let Some(work) = h.work else { return false };
+            let total = held.and_then(|p| p.total_work);
+            return match total {
+                Some(total) => total.checked_add(work).is_some_and(|total| h.total_work == Some(total)),
+                None => h.total_work.is_none(),
+            };
+        }
+        h.total_work.is_none()
     }
 }
 impl View for Replay {
@@ -1267,6 +1350,7 @@ struct SavedItem<'a> {
     account: Cow<'a, str>,
     #[serde(borrow)]
     delta: Cow<'a, str>,
+    ordinal: i64,
 }
 #[derive(Deserialize)]
 struct SavedSeen {

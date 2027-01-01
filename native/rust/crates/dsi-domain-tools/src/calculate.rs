@@ -66,7 +66,7 @@ fn sources(m: &Method, chain: Option<&str>) -> Result<Vec<Value>> {
 /// When an engine refuses the input. Evidence that is too weak, or a missing number, is an abstention and no error.
 pub fn calculate(raw: &Value, x: &Checked, build: &Build) -> Result<Calculated> {
     let Checked { call, method, now, abstain } = x;
-    let c = Context { as_of: call.as_of.clone(), now: *now, chain_id: call.chain_id.clone() };
+    let c = Context { as_of: call.as_of.clone(), now: *now, chain_id: call.chain_id.clone(), max_age_seconds: call.max_age_seconds, evidence: &call.evidence };
     let outcome = match abstain {
         Some(why) => Outcome::Abstained(why),
         None => match (method.run)(&c, &call.input) {

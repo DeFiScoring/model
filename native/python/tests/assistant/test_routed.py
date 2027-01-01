@@ -383,3 +383,26 @@ def test_a_live_citation_is_rechecked_before_sending_the_draft_to_review(f: Fixt
     assert calls == {"one": 1}
     assert r["route"]["steps"][-1]["reason"] == "review_evidence_revoked"
     assert r["answer"]["claims"] == []
+
+
+def test_revocation_during_review_withholds_claims_and_unchecked_notes(f: Fixture) -> None:
+    verify = f.source.verify
+    live = True
+
+    def standing(*args, **kwargs):
+        return verify(*args, **kwargs) if live else "citation_not_released"
+
+    async def review(**request):
+        nonlocal live
+        live = False
+        return await verdicts("allow", "allow")(**request)
+
+    f.source.verify = standing
+    author = said({"claims": CLAIMS, "uncertainty": ["private draft note"], "missing": []})
+    result, calls = f.go({"one": author, "two": review})
+    assert calls == {"one": 1, "two": 1}
+    assert (result["route"]["outcome"], result["route"]["reason"]) == ("abstained", "answer_evidence_revoked")
+    answer = result["answer"]
+    assert answer["claims"] == [] and answer["facts"] == []
+    assert answer["unchecked_model_notes"] == {"uncertainty": [], "missing": []}
+    assert "private draft note" not in json.dumps(result)
