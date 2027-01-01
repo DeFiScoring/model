@@ -68,10 +68,11 @@ def handover(receipt: Mapping[str, Any]) -> Evidence:
         fail("refused", "upstream_result_without_origin")
     if origin.get("state") in ("partial", "abstained"):
         fail("refused", "upstream_result_incomplete")
-    engine = receipt.get("engine", {})
+    engine, method = receipt.get("engine"), origin.get("method")
     if (
-        origin.get("schema") != NATIVE_RECEIPT or origin.get("state") != "calculated" or origin.get("reason") is not None
-        or (origin.get("method") or {}).get("id") != receipt["method"] or origin.get("result_digest") != receipt["output_digest"]
+        not isinstance(engine, Mapping) or not isinstance(method, Mapping)
+        or origin.get("schema") != NATIVE_RECEIPT or origin.get("state") != "calculated" or origin.get("reason") is not None
+        or method.get("id") != receipt["method"] or origin.get("result_digest") != receipt["output_digest"]
         or origin.get("basis") != receipt["basis"]
         or origin.get("tool") != {"name": engine.get("name"), "version": engine.get("version"), "digest": engine.get("build_digest")}
     ):

@@ -114,7 +114,7 @@ def test_a_partial_native_result_cannot_be_promoted_by_its_outer_receipt() -> No
 
 
 @pytest.mark.parametrize("change", [
-    {"method": {"id": "lending.health"}}, {"result_digest": "0" * 64}, {"basis": "scenario"}, {"tool": {}},
+    {"method": {"id": "lending.health"}}, {"result_digest": "0" * 64}, {"basis": "scenario"}, {"tool": {}}, {"method": "exposure.loan_to_value"},
 ])
 def test_rewrapped_results_must_match_their_native_receipt(change: Json) -> None:
     r = receipt()
