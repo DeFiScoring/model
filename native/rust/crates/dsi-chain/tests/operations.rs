@@ -88,7 +88,7 @@ fn a_replay_that_stops_anywhere_ends_in_the_same_state() {
 
 #[test]
 fn a_checkpoint_needs_the_digest_that_was_recorded_for_it() {
-    let r = run_with(&cat(&[&line("a", 101, 3, "g100"), &[head("a103")]]), 4);
+    let r = run_with(&cat(&[&line("a", 101, 3, "g100"), &[h("shadow", 102, "a101"), head("a103")]]), 4);
     let c = r.checkpoint();
     let restore = |text: &str, digest: &str, net| Replay::restore(text, digest, net, MANY).map(|r| r.checkpoint());
     assert_eq!(restore(&c.text, &c.digest, ETH), Ok(c.clone()));
@@ -116,9 +116,16 @@ fn a_checkpoint_needs_the_digest_that_was_recorded_for_it() {
         ("/state/chain", json!([])),
         ("/state/chain", json!(["a101"])),
         ("/state/chain", json!(["g100", "zz"])),
+        ("/state/chain", json!(["g100", "a103"])),
+        ("/state/chain", json!(["g100", "a102", "a101", "a103"])),
         ("/state/headers", json!([])),
         ("/state/headers", twice(&base["state"]["headers"])),
+        ("/state/headers/4/parent_position", json!(99)),
         ("/state/logs", json!([])),
+        ("/state/logs", twice(&base["state"]["logs"])),
+        ("/state/logs/1/1/0/ordinal", json!(3)),
+        ("/state/orphans", json!([["a103", 103]])),
+        ("/state/finalized", json!({"position": 103, "hash": "g100"})),
         ("/state/finalized", json!({"position": 105, "hash": "zz"})),
     ] {
         let mut v2 = base.clone();
@@ -145,7 +152,7 @@ fn cmp(rs: &[Report]) -> Comparison {
 fn agreement_needs_the_same_hash_from_independent_upstreams() {
     let two = |a, c| cmp(&[rep("p", a, &["a", "b"]), rep("q", c, &["a", "b"])]);
     assert_eq!((two("u1", "u2").agreed_to, two("u1", "u2").verdict), (Some((101, "b".into(), 2)), Agree));
-    for (x, y) in [("u1", "u1"), ("-", "-"), ("", "-")] {
+    for (x, y) in [("u1", "u1"), ("-", "-"), ("", "-"), ("u1", "-"), ("", "u2"), ("u1", " ")] {
         assert_eq!((two(x, y).verdict, two(x, y).agreed_to), (Insufficient, None), "an undeclared upstream is not independent");
     }
     let lag = cmp(&[rep("p", "u1", &["a", "b", "c"]), rep("q", "u2", &["a"])]);
@@ -223,6 +230,21 @@ fn a_missing_body_a_missing_header_a_pruned_range_and_a_skipped_slot_differ() {
     assert_eq!(full(ETH, 2, 2, &all, 0).unwrap().state, "complete", "one position is a range");
     let far = full(ETH, 0, 9_007_199_254_740_991, &all, 7).unwrap();
     assert_eq!(far.counts, [5, 0, 0, 9_007_199_254_740_985, 2], "the size of the range costs nothing");
+}
+
+#[test]
+fn complete_ranges_require_consistent_header_coordinates() {
+    let good = link(2, 1);
+    assert_eq!(full(ETH, 2, 2, &[good.clone(), good.clone()], 0).unwrap().state, "complete");
+    assert_eq!(code(full(ETH, 2, 2, &[link(2, 0)], 0)), "parent_position_mismatch");
+
+    let conflicting = Link { parent: "different".into(), ..good.clone() };
+    for headers in [[good.clone(), conflicting.clone()], [conflicting, good.clone()]] {
+        assert_eq!(code(full(ETH, 2, 2, &headers, 0)), "header_contradiction");
+    }
+
+    let misplaced = Link { hash: good.hash.clone(), ..link(3, 2) };
+    assert_eq!(code(full(ETH, 2, 3, &[good, misplaced], 0)), "header_contradiction");
 }
 
 #[test]
@@ -348,6 +370,31 @@ fn each_kind_of_indexer_fault_has_its_own_list() {
 }
 
 #[test]
+fn named_events_cannot_be_relabelled_as_another_chain() {
+    let mut foreign = row(5, "a", 0, "1");
+    foreign.network = Some(BASE.into());
+    assert_eq!(code(event_key(ETH, &foreign)), "wrong_chain");
+    let block = Canonical { position: 5, hash: "a", events: std::slice::from_ref(&foreign) };
+    assert_eq!(code(compare_indexer(ETH, &[block], &[], 5, &["value"])), "wrong_chain");
+}
+
+#[test]
+fn an_orphaned_indexer_row_cannot_satisfy_a_missing_canonical_event() {
+    let canonical = row(5, "a", 0, "1");
+    let expected_key = event_key(ETH, &canonical).unwrap();
+    let blocks = [Canonical { position: 5, hash: "a", events: &[canonical] }, Canonical { position: 7, hash: "b", events: &[] }];
+    let wrong = row(7, "a", 0, "1");
+    let report = compare_indexer(ETH, &blocks, &[wrong], 7, &["value"]).unwrap();
+    assert_eq!(report.state, "inconsistent");
+    let expected_keys = [expected_key];
+    assert_eq!(report.orphaned, expected_keys);
+    assert_eq!(report.missing, expected_keys);
+
+    let reused_hash = [blocks[0].clone(), Canonical { hash: "a", ..blocks[1] }];
+    assert_eq!(code(compare_indexer(ETH, &reused_hash, &[], 7, &["value"])), "header_contradiction");
+}
+
+#[test]
 fn an_indexer_comparison_refuses_what_it_cannot_compare() {
     let events = [row(5, "a", 0, "1")];
     let block = Canonical { position: 5, hash: "a", events: &events };
@@ -385,7 +432,11 @@ fn origins_share_the_record_limit_of_their_network() {
         let taken = (0..9).take_while(|i| f.apply(&origin(BASE, &format!("b{i}"), 1, "x")).is_ok()).count();
         assert_eq!(taken + held, max_records);
         assert_eq!(code(f.apply(&origin(BASE, "b9", 1, "x"))), "capacity_reached");
+        assert_eq!(code(f.apply(&h_on(BASE, "a103", 103, "a102"))), "capacity_reached");
         send(&mut f, &[origin(BASE, "b0", 1, "x")]);
+        let (saved, digest) = f.checkpoint().unwrap();
+        let restored = Fleet::restore(&saved, &digest, max_records).unwrap();
+        assert_eq!(restored.checkpoint().unwrap(), (saved, digest));
     }
 }
 #[test]

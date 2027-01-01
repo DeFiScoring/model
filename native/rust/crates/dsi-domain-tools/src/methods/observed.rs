@@ -111,8 +111,13 @@ fn sum(p: &Portfolio) -> Value {
 }
 pub(crate) fn positions(c: &Context, v: &Value) -> Result<Outcome> {
     let q: Owner = input(v)?;
+    let mut blocks = c.evidence.iter().filter_map(|e| e.block.as_ref());
+    let Some(first) = blocks.next() else { return Ok(Outcome::Abstained("evidence_block_required")) };
+    if std::iter::once(first).chain(blocks).any(|b| u64::try_from(b.position).ok() != Some(q.block)) {
+        return Ok(Outcome::Abstained("evidence_block_mismatch"));
+    }
     let as_of = u64::try_from(c.seconds()).map_err(|_| Error::usage("bad_time"))?;
-    let at = observed::Context { block: q.block, as_of, max_price_age: q.max_price_age_seconds };
+    let at = observed::Context { block: q.block, as_of, max_price_age: q.max_price_age_seconds.min(u64::from(c.max_age_seconds)) };
     let mut all: Vec<Position> = q.comet.into_iter().map(|p| observed::comet_position(&comet(p), &at)).collect::<Result<_>>()?;
     for p in q.morpho {
         all.push(observed::morpho_position(&morpho(p), &at)?);

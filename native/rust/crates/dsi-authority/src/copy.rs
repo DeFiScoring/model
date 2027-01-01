@@ -77,6 +77,7 @@ fn expected() -> Result<[Schema; 2]> {
     db.execute_batch("ATTACH DATABASE ':memory:' AS anchor")?;
     db.execute_batch(crate::store::DDL)?;
     db.execute_batch(crate::ledger::DDL)?;
+    db.execute_batch(crate::ledger::SUBJECTS)?;
     Ok([schema(&db, "main")?, schema(&db, "anchor")?])
 }
 

@@ -140,7 +140,7 @@ def reconcile_tabs(*, policy: Record, observed: list[Record], previous: list[Rec
             reasons.append("header_changed")
         if t.get("hidden") and (entry or {}).get("hidden_reviewed") is not True:
             reasons.append("hidden_tab")
-        if was and not header_changed and imported and was["header_types_digest"] != t["header_types_digest"]:
+        if was and not header_changed and imported and any(was.get(k) != t.get(k) for k in ("header_types_digest", "formulas_digest")):
             reasons.append("formulas_changed")
         # New values are the normal case. They are recorded and need no review of the tab.
         if was and not header_changed and was["values_digest"] != t["values_digest"]:
