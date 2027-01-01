@@ -15,12 +15,16 @@ def answer(kind, q):
         names = {{"borrow_factor": "borrowFactor", "liquidate_factor": "liquidateFactor", "liquidation_factor": "liquidationFactor"}}
         assets = [{{**{{k: a[k] for k in ("balance", "price", "scale")}}, **{{k: a[v] for k, v in names.items()}}}} for a in q["assets"]]
         a = comet.account({{"principal": q["principal"], "borrow_index": q["borrowIndex"], "base": q["base"], "assets": assets}})
-        return {{"debt": a["debt"], "debtValue": a["debt_value"], "liquidation": a["liquidation_limit"], "liquidatable": a["liquidatable"], "capacity": a["capacity"]}}
+        out = {{"debt": a["debt"], "debtValue": a["debt_value"], "collateral": a["collateral_value"], "borrowing": a["borrow_limit"],
+                "liquidation": a["liquidation_limit"], "liquidatable": a["liquidatable"], "capacity": a["capacity"]}}
+        if a["absorb"] is not None:
+            out["absorb"] = {{"credit": a["absorb"]["credit_value"], "supplied": a["absorb"]["supplied"], "shortfall": a["absorb"]["shortfall"]}}
+        return out
     m, wad = q["market"], 10**18
     assets = morpho.accrued(int(m["borrowAssets"]), 0 if fault == "no_interest" else int(q["rate"]), int(q["seconds"]))
     debt = morpho.Totals(assets, int(m["borrowShares"])).owed(int(q["position"]["shares"]))
     limit = int(q["position"]["collateral"]) * int(q["price"]) // 10**36 * int(m["lltv"]) // wad
-    return {{"borrowAssets": str(assets), "debt": str(debt), "limit": str(limit), "liquidatable": limit < debt}}
+    return {{"borrowAssets": str(assets), "debt": str(debt), "limit": str(limit), "liquidatable": limit < debt, "capacity": str(max(0, limit - debt))}}
 
 
 rows = [answer(*json.loads(line)) for line in sys.stdin]
@@ -38,6 +42,12 @@ if fault == "plain_number":
     rows[-1]["debt"] = int(rows[-1]["debt"])
 if fault == "field_missing":
     del rows[-1]["debt"]
+if fault == "capacity":
+    rows[-1]["capacity"] = str(int(rows[-1]["capacity"]) + 1)
+if fault == "absorb":
+    rows[1]["absorb"]["shortfall"] = 0
+if fault == "unexpected_money":
+    rows[-1]["shortfall"] = "1"
 if fault == "refused":
     rows[-1]["error"] = "x"
 if fault == "a_list":

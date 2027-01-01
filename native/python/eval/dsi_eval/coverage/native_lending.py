@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from ..core.canonical import CanonicalError, loads, sha256
+from ..core.canonical import CanonicalError, loads, same, sha256
 from ..core.errors import fail
 from ..finance.oracle import comet as comet_rules
 from ..finance.oracle import morpho as morpho_rules
@@ -57,7 +57,18 @@ def _comet_expected(p: CometPosition) -> Json:
     ]
     q = {"principal": str(p.principal), "borrow_index": str(p.borrow_index), "base": {"price": str(p.base_price), "scale": str(p.base_scale)}, "assets": assets}
     own = comet_rules.account(q)
-    return {"debt": own["debt"], "debtValue": own["debt_value"], "liquidation": own["liquidation_limit"], "liquidatable": own["liquidatable"]}
+    result = {
+        "debt": own["debt"],
+        "debtValue": own["debt_value"],
+        "collateral": own["collateral_value"],
+        "borrowing": own["borrow_limit"],
+        "liquidation": own["liquidation_limit"],
+        "liquidatable": own["liquidatable"],
+        "capacity": own["capacity"],
+    }
+    if absorb := own["absorb"]:
+        result["absorb"] = {"credit": absorb["credit_value"], "supplied": absorb["supplied"], "shortfall": absorb["shortfall"]}
+    return result
 
 
 def _morpho_job(p: MorphoPosition, rate: int, seconds: int) -> Json:
@@ -73,7 +84,7 @@ def _morpho_expected(p: MorphoPosition, rate: int, seconds: int) -> Json:
     assets = morpho_rules.accrued(m.borrow_assets, rate, seconds)
     debt = morpho_rules.Totals(assets, m.borrow_shares).owed(p.shares)
     limit = down(down(p.collateral, p.price, morpho_rules.ORACLE_SCALE), m.lltv, WAD)
-    return {"borrowAssets": str(assets), "debt": str(debt), "limit": str(limit), "liquidatable": p.shares > 0 and limit < debt}
+    return {"borrowAssets": str(assets), "debt": str(debt), "limit": str(limit), "liquidatable": p.shares > 0 and limit < debt, "capacity": str(max(0, limit - debt))}
 
 
 class NativeLending:
@@ -104,10 +115,13 @@ class NativeLending:
                 fail("failed", "lending_answer_unreadable", f"row {number}")
             if not isinstance(answer, Mapping) or "error" in answer:
                 fail("failed", "lending_answer_refused", f"row {number}")
-            # The type counts too: a number that is not a text, or a 1 for a true, is another answer.
-            if any(type(answer.get(k)) is not type(v) or answer[k] != v for k, v in want.items()):
+            account = dict(answer)
+            if kind == "morpho" and want["liquidatable"]:
+                # The trace includes an auxiliary seizure quote. The finance judge verifies the separate liquidation family.
+                account.pop("liquidate", None)
+            if not same(account, want):
                 fail("failed", "lending_answer_differs", f"row {number}")
-            answers.append(dict(answer))
+            answers.append(account)
         self.batches.append({"kind": kind, "rows": len(jobs), "request_sha256": sha256(data), "answer_sha256": sha256(out)})
         return answers
 

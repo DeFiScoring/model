@@ -169,7 +169,8 @@ uses the existing Rust `answer_pack` example, which reads those calls and
 returns `dsi.domain-receipt/1` results for synthetic cases. The example
 uses a fabricated tool-build digest inside the receipt. The evaluator
 separately verifies the actual executable SHA-256 and records the model
-revision used for the build. Use the example only for synthetic cases.
+revision embedded in the synthetic call. The `revision_role` field identifies
+that fixture value. Use the example only for synthetic cases.
 
 From the repository root, build the locked Rust example, then run the
 command in `native/python/eval`:
@@ -200,7 +201,12 @@ within individual positions, without pooling debt or collateral.
 
 The evaluator checks each result field, both portfolio summaries, typed
 refusals, input and receipt digests, cutoff, finality evidence binding,
-pinned method, source revisions and units. The supported shapes are
+pinned method, source revisions and units. The boundary cases include
+missing and mismatched snapshot blocks, conflicting search attestations,
+and a call-level freshness limit that is tighter than the input limit.
+They verify that an old price can still affect the contract verdict while
+remaining unavailable to the current verdict. Run these cases on the
+engine in #425 or a revision that includes it. The supported shapes are
 Comet and Morpho portfolios. An Aave portfolio requires a different
 method, and an exact refusal for that fixture is counted as unsupported.
 An absent executable returns exit 6 and an unrun count. A data or
@@ -219,6 +225,10 @@ fresh cases against candidate builds using the same typed call and
 receipt. Recent Aave arithmetic in #366 concerns different method
 identities. Signed independent review and held-out verification are
 separate. Rolling back removes the optional `portfolio` check.
+
+The independent release-build rerun at `f3f0f17357686b03d8c7d05cbed56c7d9168c20d` exercised 28 cases. It found 9 calculated, 8 partial, 10 refused, 1 unsupported, 0 incorrect and 0 unrun. Position agreement covered 521 Comet and 518 Morpho entries. The additional case combines a known breach with an incompatible market observation and an unanswered venue. It preserves the breach and returns a portfolio health upper bound of `4/5` with no exact aggregate. Two shared-host runs reproduced each request and reply digest. The seeded cases took 138–150 ms at one position, 131–139 ms at 10 and 254–496 ms at 1,000, including executable verification and process startup.
+
+For `coverage live before` and `coverage live current`, the installed `lending_trace` returned 4,003 rows per run. Each row's account fields were compared independently, including Comet collateral, borrowing capacity and absorption, and Morpho headroom. The Morpho liquidation quote is checked in the separate finance family. Both locked website output digests remained `eac0eadb` and `34c49bd8` respectively, with zero unexplained Morpho verdicts. The newer website revision `43438c2c51ea93baa4f95e34c45d653a8e134fe1` changes `worker/lib/loan-health.js` and remains outside this lock. [Installed financial comparison](../finance/README.md#installed-rust-comparison)
 
 The locked `live` comparison was reproduced with the installed native
 `lending_trace` example over 4,003 calculation rows per revision. The

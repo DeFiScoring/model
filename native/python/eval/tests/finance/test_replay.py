@@ -540,6 +540,15 @@ class Packet(Helpers):
         artifacts["cohort"]["members"][1] |= {"delisted_at": "2026-02-20T00:00:00Z", "delisting_known_at": "2026-05-01T00:00:00Z"}
         self.assertIn("known_after_as_of:member:beta", of((repin(manifest, artifacts), artifacts))["findings"])
 
+    def test_removing_the_replay_hindsight_list_cannot_hide_a_late_observation(self):
+        rows = [obs("alpha", "health_factor", "2.5", known_at="2026-06-01T00:00:00Z"), obs("alpha", "value_usd", "12000.50"), obs("beta", "health_factor", "1.2")]
+        manifest, artifacts = setup(rows, known_by=LATE)
+        replay = seal(go((manifest, artifacts)) | {"hindsight": []})
+        self.has("known_after_as_of:alpha.health_factor", manifest=manifest, replay=replay, observations=artifacts["observations"], conclusions=[])
+
+    def test_a_replay_without_reproduction_cannot_support_a_recommendation(self):
+        self.has("replay_not_reproduced", replay=seal(READY["replay"] | {"status": "blocked", "blocked": []}), conclusions=[])
+
     def test_input_that_cannot_be_read_gives_a_blocked_packet(self):
         for change in ({"manifest": None}, {"observations": None}, {"observations": [None]}, {"conclusions": None}):
             p = packet(**change)

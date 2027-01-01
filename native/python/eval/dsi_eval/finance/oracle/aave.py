@@ -9,8 +9,9 @@ Where the formulas come from:
   reviewer wrote down in `test/domain/lending/reference.py`.
 - Seizure and close factor: the v3.3 release notes (half of the debt at most, unless the health factor is at
   or below 0.95 or one side is worth less than 2000 base units; what is left must be worth 1000 or nothing).
-  The rounding of the seizure changed in v3.5. This oracle has no document for it and answers
-  `unsupported_release` there.
+  The published `LiquidationLogic.sol` at the v3.5, v3.6 and v3.7 tags specifies the later rounding.
+  Starting with v3.5, debt value and collateral-capped repayment round up. V3.7 uses an eight-decimal
+  base, floors gross and pre-bonus collateral, and rounds the fee on the bonus up.
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ RULES = {
     "aave-v3.6": Rules(True, True),
     "aave-v3.7": Rules(True, True),
 }
-SEIZURE_RELEASES = ("aave-v3.3", "aave-v3.4")
+SEIZURE_RELEASES = ("aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6", "aave-v3.7")
 CLOSE_FACTOR_BPS = 5_000
 FULL_CLOSE_HEALTH = 95 * 10**16
 SMALL_POSITION = 2_000
@@ -149,16 +150,18 @@ def account(q: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def seizure(q: Mapping[str, Any]) -> dict[str, Any]:
-    """What one liquidation call repays and seizes, for the releases of `SEIZURE_RELEASES`."""
-    _rules(q["release"])
-    if q["release"] not in SEIZURE_RELEASES:
+    """What one liquidation call repays and seizes for the explicitly supported release."""
+    release = q["release"]
+    if release not in SEIZURE_RELEASES:
         raise Unknown("unsupported_release")
+    rules = RULES[release]
+    v37 = release == "aave-v3.7"
+    base = 10 ** small(q["base_decimals"], 8 if v37 else 0, 8 if v37 else 36, "base_decimals")
     c, d = q["collateral"], q["debt"]
     held, c_price, c_unit = whole(c["balance"]), whole(c["price"], "price"), 10 ** small(c["decimals"], 0, 36, "decimals")
     owed, d_price, d_unit = whole(d["balance"]), whole(d["price"], "price"), 10 ** small(d["decimals"], 0, 36, "decimals")
     bonus, fee = small(c["bonus_bps"], BPS, 2 * BPS, "bonus"), small(c["protocol_fee_bps"], 0, BPS, "fee")
     total, health, cover = whole(q["total_debt_base"]), whole(q["health_factor_wad"]), whole(q["debt_to_cover"])
-    base = 10 ** small(q["base_decimals"], 0, 36, "decimals")
     if c_price == 0 or d_price == 0:
         raise Unknown("price_is_zero")
     if health >= WAD:
@@ -166,22 +169,26 @@ def seizure(q: Mapping[str, Any]) -> dict[str, Any]:
     if held == 0 or owed == 0 or cover == 0:
         return {"outcome": "nothing_to_liquidate"}
     limit = owed
-    worth_held, worth_owed = down(held, c_price, c_unit), down(owed, d_price, d_unit)
+    debt_round = up if rules.directed else down
+    worth_held, worth_owed = down(held, c_price, c_unit), debt_round(owed, d_price, d_unit)
     if worth_held >= SMALL_POSITION * base and worth_owed >= SMALL_POSITION * base and health > FULL_CLOSE_HEALTH:
         most = half_up(total, CLOSE_FACTOR_BPS, BPS)
         if worth_owed > most:
             limit = down(most, d_unit, d_price)
     repaid = min(cover, limit)
-    wanted = half_up(floor(Fraction(u256(u256(d_price * repaid) * c_unit), positive(u256(c_price * d_unit)))), bonus, BPS)
+    collateral_round = down if v37 else half_up
+    wanted = collateral_round(floor(Fraction(u256(u256(d_price * repaid) * c_unit), positive(u256(c_price * d_unit)))), bonus, BPS)
     if wanted > held:
         taken = held
-        repaid = half_up(floor(Fraction(u256(u256(c_price * held) * d_unit), u256(d_price * c_unit))), BPS, bonus)
+        repayment_round = up if rules.directed else half_up
+        repaid = repayment_round(floor(Fraction(u256(u256(c_price * held) * d_unit), u256(d_price * c_unit))), BPS, bonus)
     else:
         taken = wanted
-    protocol = half_up(taken - half_up(taken, BPS, bonus), fee, BPS)
+    fee_round = up if v37 else half_up
+    protocol = fee_round(taken - collateral_round(taken, BPS, bonus), fee, BPS) if fee else 0
     if repaid < owed and taken < held:
         rest = SMALL_REST * base
-        if down(owed - repaid, d_price, d_unit) < rest or down(held - taken, c_price, c_unit) < rest:
+        if debt_round(owed - repaid, d_price, d_unit) < rest or down(held - taken, c_price, c_unit) < rest:
             return {"outcome": "must_not_leave_dust"}
     return {
         "outcome": "liquidated",

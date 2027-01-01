@@ -83,7 +83,7 @@ class Answers(Door):
 class Refusals(Door):
     def test_every_wrong_answer_stops_the_run(self):
         codes = {
-            "lending_answer_differs": ("debt_down", "verdict", "truth_as_number", "plain_number", "field_missing", "misordered"),
+            "lending_answer_differs": ("debt_down", "verdict", "truth_as_number", "plain_number", "field_missing", "misordered", "capacity", "absorb", "unexpected_money"),
             "lending_answer_count": ("short", "long", "empty", "cut"),
             "lending_answer_refused": ("refused", "a_list"),
             "lending_answer_unreadable": ("not_json",),
@@ -100,6 +100,7 @@ class Refusals(Door):
     def test_another_method_is_noticed(self):
         accrual = Accrual(MARKET, 10**9, 86400, 9 * 10**16)
         self.fails("lending_answer_differs", self.lending("no_interest").morpho_accrued, [accrual], kind="failed")
+        self.fails("lending_answer_differs", self.lending("capacity").morpho_accrued, [accrual], kind="failed")
 
     def test_a_program_that_hangs(self):
         self.fails("lending_program_timeout", self.lending("hang", timeout_s=2).comet, POSITIONS, kind="failed")

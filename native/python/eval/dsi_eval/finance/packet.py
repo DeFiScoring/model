@@ -90,6 +90,8 @@ def provenance_problems(report: Mapping[str, Any], observations: Sequence[Mappin
                 out.append(f"observation_for_other_subject:{where}")
             elif (utc_ms(o["known_at"]) or 0) > known_by or (utc_ms(o["as_of"]) or 0) > as_of:
                 out.append(f"future_information:{where}")
+            elif (utc_ms(o["known_at"]) or 0) > as_of:
+                out.append(f"known_after_as_of:{where}")
     return out
 
 
@@ -122,7 +124,9 @@ def _replay_findings(manifest: Any, replay: Any, observations: Any) -> list[str]
         out += provenance_problems(replay, observations, manifest)
         out += [f"known_after_as_of:{x}" for x in late] if isinstance(late, list) else ["hindsight_not_checked"]
         out += _outside_cohort(replay, observations)
-    return out
+    elif not replay["blocked"]:
+        out.append("replay_not_reproduced")
+    return list(dict.fromkeys(out))
 
 
 def _report_findings(good: Mapping[str, Any], manifest: Any) -> list[str]:

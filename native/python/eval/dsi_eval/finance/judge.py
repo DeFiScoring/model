@@ -22,6 +22,10 @@ from .vectors import CASE, RESULT
 
 MAX_LINE = 1024 * 1024
 ABSENT = object()
+RESULT_FIELDS = {
+    frozenset(("schema", "id", "input_digest", "output")),
+    frozenset(("schema", "id", "input_digest", "unsupported")),
+}
 
 
 @dataclass
@@ -30,6 +34,8 @@ class Judgement:
 
     cases: Counter[str] = field(default_factory=Counter)
     agree: Counter[str] = field(default_factory=Counter)
+    agree_by_status: dict[str, Counter[str]] = field(default_factory=dict)
+    failed_by_family: dict[str, Counter[str]] = field(default_factory=dict)
     discrepancies: list[dict[str, Any]] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     unsupported: list[dict[str, str]] = field(default_factory=list)
@@ -37,6 +43,13 @@ class Judgement:
     unexpected: list[str] = field(default_factory=list)
     other_reason: list[dict[str, str]] = field(default_factory=list)
     ranges: Ranges = field(default_factory=Ranges)
+
+    def agreed(self, family: str, status: str) -> None:
+        self.agree[family] += 1
+        self.agree_by_status.setdefault(family, Counter())[status] += 1
+
+    def failed(self, family: str, reason: str) -> None:
+        self.failed_by_family.setdefault(family, Counter())[reason] += 1
 
     def status(self) -> str:
         if self.discrepancies or self.invalid or self.unexpected:
@@ -64,7 +77,7 @@ def _results(path: Path, seen: Any, out: Judgement) -> dict[str, Any]:
     found: dict[str, Any] = {}
     twice: set[str] = set()
     for number, row in _lines(path, seen):
-        if not isinstance(row, dict) or row.get("schema") != RESULT or not isinstance(row.get("id"), str) or ("output" in row) == ("unsupported" in row):
+        if not isinstance(row, dict) or row.get("schema") != RESULT or not isinstance(row.get("id"), str) or frozenset(row) not in RESULT_FIELDS:
             out.invalid.append({"line": number, "why": "not_a_result"})
             continue
         if row["id"] in found and row["id"] not in twice:
@@ -105,19 +118,32 @@ def _without_range(output: Any) -> Any:
 
 
 def _compare(out: Judgement, name: str, family: str, expected: dict[str, Any], got: Any) -> None:
-    if isinstance(got, Mapping) and expected["status"] == got.get("status") != "ok" and set(got) == {"status", "reason"}:
-        out.agree[family] += 1  # why a number cannot be given may be found in another order
+    if (
+        isinstance(got, Mapping)
+        and expected["status"] == got.get("status") != "ok"
+        and set(got) == {"status", "reason"}
+        and isinstance(got["reason"], str)
+        and got["reason"].strip()
+    ):
+        out.agreed(family, expected["status"])  # why a number cannot be given may be found in another order
         if got["reason"] != expected["reason"]:
             out.other_reason.append({"id": name, "expected": expected["reason"], "got": str(got["reason"])[:80]})
         return
-    pairs, gap = list(differences(_without_range(expected), _without_range(got))), None
+    gap = None
     if "shortfall" in (expected.get("value") or {}) and isinstance(got, Mapping) and isinstance(got.get("value"), Mapping):
+        pairs = list(differences(_without_range(expected), _without_range(got)))
         problems, gap = range_problems(out.ranges, name, expected["value"], got["value"].get("shortfall", ABSENT))
         pairs += problems
+    else:
+        pairs = list(differences(expected, got))
     out.discrepancies += [{"id": name, "family": family, "field": where, "expected": _shown(a), "got": _shown(b)} for where, a, b in pairs]
-    if gap and not pairs:
+    if pairs:
+        out.failed(family, "mismatch")
+    elif gap:
         out.unsupported.append({"id": name, "reason": f"oracle:{gap}"})
-    out.agree[family] += not pairs and not gap
+        out.failed(family, "unsupported")
+    else:
+        out.agreed(family, expected["status"])
 
 
 def judge(cases: Path, results: Path) -> dict[str, Any]:
@@ -133,12 +159,20 @@ def judge(cases: Path, results: Path) -> dict[str, Any]:
         got = found.get(name, ABSENT)
         if got is ABSENT:
             out.missing.append(name)
+            out.failed(family, "missing")
         elif got is None:
-            continue
+            out.failed(family, "invalid")
         elif got.get("input_digest") != row["input_digest"]:
             out.invalid.append({"id": name, "why": "answer_for_other_input"})
+            out.failed(family, "invalid")
         elif "unsupported" in got:
-            out.unsupported.append({"id": name, "reason": str(got["unsupported"])[:80]})
+            reason = got["unsupported"]
+            if isinstance(reason, str) and reason.strip():
+                out.unsupported.append({"id": name, "reason": reason[:80]})
+                out.failed(family, "unsupported")
+            else:
+                out.invalid.append({"id": name, "why": "unsupported_reason_invalid"})
+                out.failed(family, "invalid")
         else:
             _compare(out, name, family, answer(family, value), got["output"])
     if not known:
@@ -150,7 +184,16 @@ def judge(cases: Path, results: Path) -> dict[str, Any]:
         "status": out.status(),
         "cases": total,
         "agree": agree,
-        "families": {f: {"cases": out.cases[f], "agree": out.agree[f]} for f in sorted(out.cases)},
+        "families": {
+            f: {
+                "cases": out.cases[f],
+                "agree": out.agree[f],
+                "agreed_by_status": {s: out.agree_by_status.get(f, Counter())[s] for s in ("ok", "unknown", "refused")},
+                **dict.fromkeys(("mismatch", "unsupported", "missing", "invalid"), 0),
+                **out.failed_by_family.get(f, {}),
+            }
+            for f in sorted(out.cases)
+        },
         "not_covered": sorted(set(FAMILIES) - set(out.cases)),
         "discrepancies": out.discrepancies,
         "missing": out.missing,

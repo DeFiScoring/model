@@ -119,7 +119,50 @@ class Aave(unittest.TestCase):
             )["value"],
             {"outcome": "must_not_leave_dust"},
         )
-        self.assertEqual(answer("aave.seizure", q | {"release": "aave-v3.6"}), {"status": "unknown", "reason": "unsupported_release"})
+        self.assertEqual(answer("aave.seizure", q | {"release": "aave-v3.8"}), {"status": "unknown", "reason": "unsupported_release"})
+
+    def test_seizure_rounding_by_release(self):
+        q = {"base_decimals": 8, "health_factor_wad": "900000000000000000", "debt_to_cover": "20", "total_debt_base": "20"}
+        q["collateral"] = {"balance": "10", "price": "1", "decimals": 0, "bonus_bps": 10_500, "protocol_fee_bps": 1000}
+        q["debt"] = {"balance": "20", "price": "1", "decimals": 0}
+        # 10 / 1.05 rounds to 10 half-up or up. V3.7 floors the pre-bonus collateral to 9 and takes a fee of 1.
+        for release in ("aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6", "aave-v3.7"):
+            fee = 1 if release == "aave-v3.7" else 0
+            with self.subTest(release=release):
+                self.assertEqual(
+                    answer("aave.seizure", q | {"release": release}),
+                    {
+                        "status": "ok",
+                        "value": {
+                            "outcome": "liquidated",
+                            "repaid": "10",
+                            "seized": "10",
+                            "to_liquidator": str(10 - fee),
+                            "protocol_fee": str(fee),
+                            "debt_left": "10",
+                            "collateral_left": "0",
+                        },
+                    },
+                )
+        self.assertEqual(answer("aave.seizure", q | {"release": "aave-v3.7", "base_decimals": 6})["status"], "refused")
+        # A cap of 11 with a 20% bonus gives 55/6: half-up repays 9, ceiling repays 10.
+        cap = q | {"collateral": q["collateral"] | {"balance": "11", "bonus_bps": 12_000, "protocol_fee_bps": 0}}
+        for release, repaid in [("aave-v3.4", "9"), ("aave-v3.5", "10"), ("aave-v3.6", "10"), ("aave-v3.7", "10")]:
+            self.assertEqual(answer("aave.seizure", cap | {"release": release})["value"]["repaid"], repaid)
+        # 10 * 1.05 is 10.5 raw units, so V3.7 seizes 10 and V3.6 seizes 11.
+        full = q | {"collateral": q["collateral"] | {"balance": "11"}, "debt": q["debt"] | {"balance": "10"}, "total_debt_base": "10"}
+        self.assertEqual(answer("aave.seizure", full | {"release": "aave-v3.6"})["value"]["seized"], "11")
+        self.assertEqual(answer("aave.seizure", full | {"release": "aave-v3.7"})["value"]["seized"], "10")
+
+    def test_seizure_debt_dust_rounding_at_the_threshold(self):
+        threshold = 1_000 * 10**8
+        q = {"base_decimals": 8, "health_factor_wad": "900000000000000000", "debt_to_cover": "11", "total_debt_base": str(threshold + 1)}
+        q["collateral"] = {"balance": str(threshold + 2), "price": "1", "decimals": 0, "bonus_bps": 10_000, "protocol_fee_bps": 0}
+        q["debt"] = {"balance": str(10 * threshold + 10), "price": "1", "decimals": 1}
+        # Remaining debt is one tenth of a raw base unit below the threshold; remaining collateral is one unit above it.
+        self.assertEqual(answer("aave.seizure", q | {"release": "aave-v3.4"})["value"], {"outcome": "must_not_leave_dust"})
+        for release in ("aave-v3.5", "aave-v3.6", "aave-v3.7"):
+            self.assertEqual(answer("aave.seizure", q | {"release": release})["value"]["outcome"], "liquidated")
 
 
 def comet(principal, *assets, index=10**15, base_price=10**8):
