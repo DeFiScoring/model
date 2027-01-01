@@ -105,7 +105,7 @@
   },
   {
    "id": "risk-explanation",
-   "version": "1.1.0",
+   "version": "1.2.0",
    "title": "Quantitative risk explanation",
    "role": "financial-mathematician",
    "answers_as": "financial-mathematician",
@@ -115,6 +115,7 @@
    "families": {
     "account-health": {"identity": ["protocol", "version", "chain_id", "deployment"], "claim_types": ["computed_figure", "source_statement"], "one_tool_of": ["lending.aave.accounts", "lending.comet.account", "lending.morpho.position", "exposure.loan_to_value"], "optional_tools": ["exposure.borrow_capacity"], "min_origins": 1, "finality": "finalized", "min_chains": 1},
     "exposure": {"identity": ["chain_id"], "claim_types": ["computed_figure"], "one_tool_of": ["exposure.leverage", "exposure.look_through", "exposure.concentration", "exposure.reuse", "exposure.dependency", "exposure.common_oracle"], "optional_tools": [], "min_origins": 1, "finality": "any", "min_chains": 1},
+    "lending-portfolio": {"identity": ["chain_id"], "claim_types": ["computed_figure"], "one_tool_of": ["exposure.positions"], "optional_tools": [], "min_origins": 1, "finality": "finalized", "min_chains": 1},
     "liquidation-price": {"identity": ["protocol", "version", "chain_id", "deployment"], "claim_types": ["computed_figure", "source_statement"], "one_tool_of": ["exposure.liquidation_price", "lending.comet.first_safe_price"], "optional_tools": ["lending.aave.accounts", "lending.comet.account", "lending.morpho.position"], "min_origins": 1, "finality": "finalized", "min_chains": 1}
    },
    "criteria": [
