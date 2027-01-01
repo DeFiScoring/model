@@ -28,3 +28,9 @@ The 90% verbatim-copy workload used seed 292 and four repeated synthetic reserve
 The nine matched runs for distinct variants preserved match counts, scan counters and refusal states. All 0% runs completed. At 5%, the
 1,000- and 5,000-row scans emitted 1,083 and 21,976 matches. The 10,000-row run at 5% and all 90% variant runs refused at the
 50,000-match ceiling before emitting any result. Peak candidate RSS across all cases was 60.42 MiB.
+
+The canonical ID ordering change was also compared with the previous PR revision `9a7a20a919ab5b861b32caf2071805f654b8db67`.
+All 12 workloads preserved the same counters, match counts and refusal states in three repetitions. At 10,000 rows, the 90%
+verbatim-copy workload emitted 9,003 pairs in a median 0.075 seconds (baseline 0.094 seconds) and peaked at 20.82 MiB RSS.
+The 5% variant workload reached the result limit in 0.667 seconds (baseline 0.991 seconds) and peaked at 60.50 MiB RSS.
+The 0% variant workload was slower on the shared machine (0.867 versus 0.646 seconds) and peaked at 58.17 MiB RSS.
