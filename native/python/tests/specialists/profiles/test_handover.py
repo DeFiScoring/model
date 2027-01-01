@@ -23,9 +23,17 @@ def row(position: int | None = 100, finality: str | None = "final", **over: Any)
 
 def receipt(method: str = "exposure.loan_to_value", *rows: Json, output: Json | None = None, **over: Any) -> Json:
     output = output or {"ratio": "1/2"}
+    basis = over.get("basis", "observed")
+    engine = {"name": "domain-tools", "version": "1", "build_digest": "1" * 64}
+    native = {
+        "schema": "dsi.domain-receipt/1", "state": "calculated", "reason": None, "method": {"id": method},
+        "basis": basis, "result_digest": digest(output), "as_of": AS_OF, "evidence": list(rows or (row(),)),
+        "tool": {"name": engine["name"], "version": engine["version"], "digest": engine["build_digest"]},
+    }
     return {
-        "method": method, "status": "ok", "basis": "observed", "output": output, "output_digest": digest(output),
-        "origin": {"as_of": AS_OF, "evidence": list(rows or (row(),))}, **over}
+        "method": method, "status": "ok", "basis": basis, "output": output, "output_digest": digest(output),
+        "engine": engine, "origin": native, **over,
+    }
 
 
 def refusal(r: Json) -> tuple[str, str]:
@@ -71,30 +79,6 @@ def test_a_replay_rests_on_its_last_block_and_not_on_its_trusted_start() -> None
     assert refusal(receipt("chain.replay", output={"projection": None, "finalized": {"position": 1, "hash": "f"}})) == ("refused", "upstream_block_unknown")
 
 
-def test_downstream_values_must_match_their_named_fields():
-    r = receipt(output={"collateral": "9", "debt": "6"})
-    links = [FieldLink(r, ("collateral",), ("collateral", 0, "units")), FieldLink(r, ("debt",), ("debt", 0, "units"))]
-    downstream = {"collateral": [{"units": "9"}], "debt": [{"units": "6"}]}
-    (bound,) = bind_inputs(downstream, links)
-    assert bound != handover(r) and bound.known_at == handover(r).known_at and bound.block_hash == handover(r).block_hash
-    assert bind_inputs(downstream, links[::-1]) == [bound]
-    with pytest.raises(DsiError, match="upstream_field_ambiguous"):
-        bind_inputs(downstream, [links[0], links[0]])
-    with pytest.raises(DsiError, match="upstream_field_mismatch"):
-        bind_inputs({"collateral": [{"units": "6"}], "debt": [{"units": "9"}]}, links)
-    with pytest.raises(DsiError, match="upstream_field_missing"):
-        bind_inputs({"collateral": [{"units": "9"}]}, links)
-    with pytest.raises(DsiError, match="upstream_output_changed"):
-        bind_inputs({"collateral": [{"units": "6"}], "debt": [{"units": "9"}]}, [FieldLink(r | {"output": {"collateral": "6"}}, ("collateral",), ("collateral", 0, "units"))])
-
-
-def test_equal_values_in_different_fields_get_different_lineage():
-    r = receipt(output={"collateral": "6", "debt": "6"})
-    a = bind_inputs({"amount": "6"}, [FieldLink(r, ("collateral",), ("amount",))])
-    b = bind_inputs({"amount": "6"}, [FieldLink(r, ("debt",), ("amount",))])
-    assert a[0].digest != b[0].digest
-
-
 def test_a_price_is_as_old_as_its_round() -> None:
     e = handover(receipt("oracle.reading", output={"age": 3000, "answer": "1"}))
     assert e.observed_at == "2025-12-31T23:10:00.000Z"
@@ -118,3 +102,44 @@ def test_what_is_no_calculation_from_records_becomes_an_assumption(r: Json) -> N
 ])
 def test_a_result_that_cannot_carry_its_doubt_is_refused(r: Json, want: tuple[str, str]) -> None:
     assert refusal(r) == want
+
+
+def test_a_partial_native_result_cannot_be_promoted_by_its_outer_receipt() -> None:
+    r = receipt(output={"ratio": "1/2"})
+    r["origin"].update(
+        state="partial", reason="history_incomplete", result_digest=r["output_digest"],
+        method={"id": r["method"]}, basis=r["basis"],
+    )
+    assert refusal(r) == ("refused", "upstream_result_incomplete")
+
+
+@pytest.mark.parametrize("change", [
+    {"method": {"id": "lending.health"}}, {"result_digest": "0" * 64}, {"basis": "scenario"}, {"tool": {}},
+])
+def test_rewrapped_results_must_match_their_native_receipt(change: Json) -> None:
+    r = receipt()
+    r["origin"].update(change)
+    assert refusal(r) == ("drift", "upstream_receipt_mismatch")
+
+def test_downstream_values_must_match_their_named_fields():
+    r = receipt(output={"collateral": "9", "debt": "6"})
+    links = [FieldLink(r, ("collateral",), ("collateral", 0, "units")), FieldLink(r, ("debt",), ("debt", 0, "units"))]
+    downstream = {"collateral": [{"units": "9"}], "debt": [{"units": "6"}]}
+    (bound,) = bind_inputs(downstream, links)
+    assert bound != handover(r) and bound.known_at == handover(r).known_at and bound.block_hash == handover(r).block_hash
+    assert bind_inputs(downstream, links[::-1]) == [bound]
+    with pytest.raises(DsiError, match="upstream_field_ambiguous"):
+        bind_inputs(downstream, [links[0], links[0]])
+    with pytest.raises(DsiError, match="upstream_field_mismatch"):
+        bind_inputs({"collateral": [{"units": "6"}], "debt": [{"units": "9"}]}, links)
+    with pytest.raises(DsiError, match="upstream_field_missing"):
+        bind_inputs({"collateral": [{"units": "9"}]}, links)
+    with pytest.raises(DsiError, match="upstream_output_changed"):
+        bind_inputs({"collateral": [{"units": "6"}], "debt": [{"units": "9"}]}, [FieldLink(r | {"output": {"collateral": "6"}}, ("collateral",), ("collateral", 0, "units"))])
+
+
+def test_equal_values_in_different_fields_get_different_lineage():
+    r = receipt(output={"collateral": "6", "debt": "6"})
+    a = bind_inputs({"amount": "6"}, [FieldLink(r, ("collateral",), ("amount",))])
+    b = bind_inputs({"amount": "6"}, [FieldLink(r, ("debt",), ("amount",))])
+    assert a[0].digest != b[0].digest

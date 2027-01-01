@@ -15,6 +15,7 @@ from ...core.canonical import digest
 from ...core.errors import fail
 from ...core.times import iso, utc_ms
 from ...domain_tools.calls import Evidence
+from ...domain_tools.client import RECEIPT as NATIVE_RECEIPT
 from .marks import nature
 from .tools import not_final
 
@@ -62,10 +63,21 @@ def handover(receipt: Mapping[str, Any]) -> Evidence:
         fail("refused", "upstream_result_incomplete")
     if receipt["output_digest"] != digest(receipt["output"]):
         fail("drift", "upstream_output_changed")
-    if receipt["origin"] is None or not receipt["origin"].get("evidence"):
+    origin = receipt["origin"]
+    if origin is None or not origin.get("evidence"):
         fail("refused", "upstream_result_without_origin")
-    rows = receipt["origin"]["evidence"]
-    cutoff = utc_ms(receipt["origin"]["as_of"])
+    if origin.get("state") in ("partial", "abstained"):
+        fail("refused", "upstream_result_incomplete")
+    engine = receipt.get("engine", {})
+    if (
+        origin.get("schema") != NATIVE_RECEIPT or origin.get("state") != "calculated" or origin.get("reason") is not None
+        or (origin.get("method") or {}).get("id") != receipt["method"] or origin.get("result_digest") != receipt["output_digest"]
+        or origin.get("basis") != receipt["basis"]
+        or origin.get("tool") != {"name": engine.get("name"), "version": engine.get("version"), "digest": engine.get("build_digest")}
+    ):
+        fail("drift", "upstream_receipt_mismatch")
+    rows = origin["evidence"]
+    cutoff = utc_ms(origin["as_of"])
     if cutoff is None or any(utc_ms(r[k]) is None for r in rows for k in ("observed_at", "known_at")):
         fail("drift", "upstream_result_malformed")
     chains = {r["chain_id"] for r in rows if r["chain_id"] is not None}
