@@ -89,8 +89,11 @@ pub fn compare_providers(reports: &[Report], id: &str, min_independent: usize) -
     for r in reports {
         need(!r.provider.is_empty(), "provider_required")?;
         need(r.network == id, "wrong_chain")?;
-        // An undeclared upstream is not evidence of independence: all of them count as one group.
-        group.insert(r.provider.as_str(), r.upstream.as_deref().filter(|u| !u.is_empty()).unwrap_or("undeclared"));
+        // An undeclared upstream might resell any of the declared ones. Keep
+        // its contradictions visible, but do not use it to establish a quorum.
+        if let Some(upstream) = r.upstream.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
+            group.insert(r.provider.as_str(), upstream);
+        }
         for h in r.headers.iter().chain([&r.head]).chain(&r.finalized) {
             need(h.position >= 0 && !h.hash.is_empty(), "header_required")?;
             let at = seen.entry(h.position).or_default();
@@ -100,7 +103,7 @@ pub fn compare_providers(reports: &[Report], id: &str, min_independent: usize) -
             at.entry(&h.hash).or_default().insert(&r.provider);
         }
     }
-    let groups = |who: &BTreeSet<&str>| who.iter().map(|p| group[p]).collect::<HashSet<_>>().len();
+    let groups = |who: &BTreeSet<&str>| who.iter().filter_map(|p| group.get(p)).collect::<HashSet<_>>().len();
     let conflict = |(position, at): (&i64, &BTreeMap<&str, BTreeSet<&str>>)| {
         let named = |r: &&Report| r.finalized.as_ref().is_some_and(|f| f.position >= *position) && at.values().any(|w| w.contains(r.provider.as_str()));
         let mut claims: Vec<_> = at.iter().map(|(hash, who)| ((*hash).to_string(), sorted(who.iter().copied()), groups(who))).collect();

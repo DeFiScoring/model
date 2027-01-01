@@ -363,3 +363,23 @@ async def test_an_end_or_a_tool_name_that_is_not_text_is_none(tmp_path: Path) ->
         scope = new_scope()
         await run_in_scope(scope, lambda: provider(s.endpoint).generate(call()))
         assert scope.evidence["tool_proposals"] == [{"name": "", "arguments": "", "executable": False}]
+
+
+@in_loop
+async def test_numeric_loopback_refuses_an_explicitly_different_served_model(tmp_path: Path) -> None:
+    def reply(_r, res):
+        res.end(json.dumps({
+            "model": "other", "data": [{"index": 0, "embedding": [1, 2]}],
+            "results": [{"index": 0, "relevance_score": 1}], "usage": {"prompt_tokens": 2},
+        }))
+
+    async with fake_server(tmp_path, reply) as s:
+        f = rig(provider=provider(s.endpoint, embeddings=True, reranking=True))
+        wrong = create_embedder(gateway=f.gateway, task=task(), model_id="tiny", model_digest="2" * 64, dim=2)
+        assert await code_of(wrong.embed(["a"])) == "backend_identity_mismatch"
+        assert not s.seen
+        a = await f.gateway.embed(task(attempt=1), model_id="tiny", texts=["a"])
+        b = await f.gateway.rerank(task(attempt=2), model_id="tiny", query="q", texts=["a"])
+        assert [x["error"]["code"] for x in (a, b)] == ["backend_identity_mismatch"] * 2
+        assert "vectors" not in a and "scores" not in b
+        clean(f.meter)
