@@ -69,6 +69,16 @@ _ITEM = ("source_key", "sha256", "disposition", "access_class", "source_state", 
 _OPTIONAL = ("tabs", "attribution", "original_ids", "supersedes", "family", "eval_holdout")
 
 
+def _bound(draft: Record) -> bool:
+    return draft["export_id"].startswith("catalogue-")
+
+
+def _matches(item: Record, member: Record, draft: Record) -> bool:
+    return item["sha256"] == member["sha256"] and (
+        (not _bound(draft) and "revision" not in item) or item.get("revision") == member["revision"]
+    )
+
+
 def _malformed(what: str) -> None:
     refuse("review_malformed", what)
 
@@ -102,7 +112,7 @@ def check_review(review: Any, draft: Record, log: list[Record] | None = None) ->
     same_bytes = {m["sha256"] for m in draft["members"] if m["bytes"] and (m.get("eval_holdout") is True or m["source_key"] in marks)}
     seen: set[str] = set()
     for x in review["items"]:
-        if not isinstance(x, dict) or any(k not in x for k in _ITEM) or any(k not in _ITEM + _OPTIONAL for k in x):
+        if not isinstance(x, dict) or any(k not in x for k in _ITEM) or any(k not in _ITEM + _OPTIONAL + ("revision",) for k in x):
             _malformed("item fields")
         if not _valid_item(x):
             _malformed("item")
@@ -115,6 +125,8 @@ def check_review(review: Any, draft: Record, log: list[Record] | None = None) ->
         seen.add(key)
         if m["sha256"] != x["sha256"]:
             refuse("review_of_other_bytes", "the file changed after it was reviewed")
+        if not _matches(x, m, draft):
+            refuse("review_of_other_revision")
         marked = x.get("eval_holdout") is True or m.get("eval_holdout") is True or key in closed
         if x["disposition"] == "import" and (marked or evaluation_path(m["path"]) or m["sha256"] in same_bytes):
             refuse("evaluation_material", "a file of the evaluation stays closed")
@@ -144,7 +156,7 @@ def _own(d: Record, draft: Record) -> bool:
 def _status_of(m: Record, d: Record | None, draft: Record) -> str:
     if d is None or _own(d, draft):
         return "to_review"
-    if d["sha256"] != m["sha256"]:
+    if not _matches(d, m, draft):
         return "changed_since_review"
     return "opened" if d["disposition"] == "import" else "kept_closed"
 
@@ -160,6 +172,7 @@ def review_queue(*, draft: Record, report: Record, change: Record, log: list[Rec
         d = last.get(m["source_key"])
         items.append({
             "source_key": m["source_key"], "path": m["path"], "sha256": m["sha256"], "bytes": m["bytes"], "status": _status_of(m, d, draft),
+            **({"revision": m["revision"]} if _bound(draft) else {}),
             "change": status.get(m["path"], "added"), "required_export": needed.get(m["path"]), "same_content_as": same.get(m["path"], []),
             **({"evaluation_material": True} if m.get("eval_holdout") or m["source_key"] in closed else {}),
             **({"last_review": {k: d[k] for k in ("reviewer", "decided_at", "disposition")}} if d else {}),
@@ -177,7 +190,7 @@ def review_template(queue: Record) -> Record:
     """A review file to fill in. It keeps everything closed until a person changes a line."""
     closed = {"disposition": "hold", "access_class": "restricted", "source_state": "unclassified", "reason": ""}
     return {"schema": "dsi.intake-review.v1", "reviewer": "", "decided_at": "", "items": [
-        {"source_key": i["source_key"], "sha256": i["sha256"], **closed}
+        {"source_key": i["source_key"], "sha256": i["sha256"], **({"revision": i["revision"]} if "revision" in i else {}), **closed}
         for i in queue["items"] if i["status"] in ("to_review", "changed_since_review") and not i.get("evaluation_material")
     ]}
 
@@ -195,7 +208,7 @@ def approved_manifest(*, draft: Record, log: list[Record]) -> Record:
         d = last.get(m["source_key"])
         if m["source_key"] in closed:
             return {**m, "eval_holdout": True}
-        if d is None or d["sha256"] != m["sha256"] or _own(d, draft):
+        if d is None or not _matches(d, m, draft) or _own(d, draft):
             return m
         used.append(d)
         labels = {k: d[k] for k in ("disposition", "access_class", "source_state")}
