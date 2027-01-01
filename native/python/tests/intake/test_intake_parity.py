@@ -358,22 +358,37 @@ def test_the_same_exports_give_the_same_store_byte_for_byte(tmp_path: Path) -> N
     runs = [history(r, 12) for _ in range(40)]
     theirs = node(_IMPORT, [{"dir": str(tmp_path / f"js-{i}"), "exports": [_given(x) for x in exports]} for i, exports in enumerate(runs)])
     reasons: set[str] = set()
-    served = copies = 0
+    served = copies = held = tightened = 0
     for i, (exports, t) in enumerate(zip(runs, theirs, strict=True)):
         ours = _import(tmp_path / f"py-{i}", exports)
         assert ours["out"] == t["out"], i
         last = {id: x["versions"][-1] for id, x in open_store(tmp_path / f"py-{i}").load_index()["records"].items()}
         marked = {v["object_digest"] for v in last.values() if v.get("eval_holdout")}
-        # A copy of evaluation material is marked here and not in the legacy version. Nothing else differs.
-        expected = [{**c, "eval_holdout": True} if last[c["candidate_id"]]["object_digest"] in marked else c for c in t["candidates"]]
-        copies += canonical(expected) != canonical(t["candidates"])
+        # Use the legacy citations and source classifications to check the narrower read policy independently.
+        by_source = {v["source_key"]: v for v in last.values()}
+        expected = []
+        store = open_store(tmp_path / f"js-{i}")
+        for c in t["candidates"]:
+            parents = [by_source[key] for key in c["lineage"] if key in by_source]
+            if any(parent["outcome"] == "held" for parent in parents):
+                held += 1
+                assert resolve_citation(store, c["citation"]) is None, i
+                continue
+            classes = {p["access_class"] for p in parents}
+            access = next(label for label in ("restricted", "programme-internal", "public") if label in classes)
+            tightened += access != c["access_class"]
+            substitute = {**c, "access_class": access}
+            if last[c["candidate_id"]]["object_digest"] in marked:
+                copies += not substitute.get("eval_holdout")
+                substitute["eval_holdout"] = True
+            expected.append(substitute)
         assert canonical(ours["candidates"]) == canonical(expected) and ours["status"] == t["status"], i
         assert _files(tmp_path / f"py-{i}") == _files(tmp_path / f"js-{i}"), i
         reasons |= {k for o in ours["out"] if "ok" in o for k in o["ok"].get("reasons", {})}
         served += len(ours["candidates"])
-        store = open_store(tmp_path / f"js-{i}")
-        assert all(resolve_citation(store, c["citation"]) == c["text"] for c in t["candidates"]), i
-    assert copies > 0 and served > 100 and {"older_export", "older_revision", "revision_content_conflict", "revision_order_unknown", "access_class_withheld", "disposition_hold"} <= reasons, reasons
+        assert all(resolve_citation(store, c["citation"]) == c["text"] for c in expected), i
+    assert copies and held and tightened and served > 100
+    assert {"older_export", "older_revision", "revision_content_conflict", "revision_order_unknown", "access_class_withheld", "disposition_hold"} <= reasons
 
 
 def test_both_implementations_can_take_turns_on_one_store(tmp_path: Path) -> None:
