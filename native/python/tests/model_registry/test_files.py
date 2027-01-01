@@ -143,3 +143,44 @@ def test_the_header_has_to_agree_with_the_manifest(tmp_path: Path) -> None:
     assert r.file_problems(r.find("triage-tiny")) == [
         "weights:template_sha256_differs_from_file", "weights:max_context_tokens_differs_from_file", "weights:quantization_differs_from_file",
     ]
+
+
+def test_a_link_in_the_path_to_the_model_or_runtime_root_is_refused(tmp_path: Path) -> None:
+    real = tmp_path / "installed"
+    model_root = real / "weights"
+    runtime_root = real / "runtime"
+    model = file_of(model_root, "model.gguf", b"synthetic weights")
+    program = file_of(runtime_root, "llama-server", b"synthetic runtime")
+    alias = tmp_path / "alias"
+    alias.symlink_to(real)
+
+    assert check_files(str(model_root), [model]).problems == ()
+    assert check_files(str(runtime_root), [program]).problems == ()
+    assert check_files(str(alias / "weights"), [model]).problems == ("root_missing_or_link",)
+    assert check_files(str(alias / "runtime"), [program]).problems == ("root_missing_or_link",)
+
+
+def test_an_owned_catalogue_through_a_link_is_refused(tmp_path: Path) -> None:
+    file_of(tmp_path, "real/catalogue.json", b"{}")
+    (tmp_path / "alias").symlink_to(tmp_path / "real")
+    with pytest.raises(DsiError, match="input_unreadable"):
+        read_owned(str(tmp_path / "alias" / "catalogue.json"))
+
+
+def test_an_owned_catalogue_that_changes_while_reading_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file_of(tmp_path, "catalogue.json", b"{}")
+    path = tmp_path / "catalogue.json"
+    real_stat = files.os.fstat
+    stamps = 0
+
+    def changing_stat(fd: int) -> os.stat_result:
+        nonlocal stamps
+        stamp = real_stat(fd)
+        stamps += 1
+        if stamps == 1:
+            os.utime(path, ns=(1, 1))
+        return stamp
+
+    monkeypatch.setattr(files.os, "fstat", changing_stat)
+    with pytest.raises(DsiError, match="input_changed_while_reading"):
+        read_owned(str(path))

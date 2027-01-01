@@ -21,7 +21,7 @@ Exit codes: 0 completed, 1 failed or cancelled, 6 blocked.
 
 1. Check the files, licence, admission, expiry, observed host memory, runtime, prompt, session and off switch. An operator budget supplies a separate cap. Unknown host memory blocks startup.
 2. The control, with the same requests.
-3. Recheck admission after the control. The server then starts under the supervisor with a pinned program, no network and its own socket folder. A file that changed after verification stops the start.
+3. Recheck admission after the control. The server then starts under the supervisor with a pinned program, no network and its own socket folder. The launch checks the same signed admission again and rejects expired or withdrawn standing. A file that changed after verification stops the start.
 4. The server has to say that it is the pinned build with the pinned weights, template, context and slots. No prompt goes out before that.
 5. One request on the cold server, then a load that fills every slot, then twice that load, then one long answer that is cancelled.
 6. The end, always: the server and all its workers are killed, because its slots still hold the last prompts.
