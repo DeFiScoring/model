@@ -90,7 +90,10 @@ def _usage(receipt: Json, tariff: Json) -> tuple[int | None, int | None]:
         return None, None
     prompt, output = counts.get("input"), counts.get("output")
     cached, reasoning = counts.get("cached_in_input"), counts.get("reasoning_in_output")
-    if not all(is_int(n, 0) for n in (prompt, output, cached, reasoning)) or cached > prompt or reasoning > output:
+    if not all(is_int(n, 0) for n in (prompt, output, cached, reasoning)):
+        raise ValueError("invalid_usage")
+    assert prompt is not None and output is not None and cached is not None and reasoning is not None
+    if cached > prompt or reasoning > output:
         raise ValueError("invalid_usage")
     return prompt + output, prompt * tariff["input_nano"] + output * tariff["output_nano"]
 
@@ -100,6 +103,7 @@ def _settlement(receipt: Json, tariff: Json) -> tuple[int | None, int, int | Non
     state = receipt.get("state")
     if state not in (*_FINAL, "interrupted") or not all(is_int(n, 0) for n in (quoted, held, gross, reversal, stated)):
         raise ValueError("invalid_settlement")
+    assert quoted is not None and held is not None and gross is not None and reversal is not None and stated is not None
     tokens, charge = _usage(receipt, tariff)
     if held > quoted or gross > held or reversal > gross or gross - reversal != stated:
         raise ValueError("settlement_drift")
@@ -131,7 +135,58 @@ def _evidence_flags(case: Json, judge: Mapping[str, Any]) -> set[str]:
     return flags
 
 
-def _assessment(row: Json, case: Json, plan: Json) -> tuple[bool, set[str]]:
+def _commentary(case: Json, judge: Mapping[str, Any]) -> Json | None:
+    references = case.get("insight_evidence")
+    if references is None:
+        return None
+    if not isinstance(references, Mapping) or any(not isinstance(key, str) or not key or not is_digest(value) for key, value in references.items()):
+        raise ValueError("unusable_insight_reference")
+    claims = _unique(judge["commentary"], ("id",))
+    covered: set[str] = set()
+    necessary: Counter[str] = Counter()
+    facts: Counter[str] = Counter()
+    unnecessary = 0
+    for (claim_id,), claim in claims.items():
+        insight, status = claim["insight"], claim["status"]
+        if (
+            not isinstance(claim_id, str)
+            or not claim_id
+            or not isinstance(insight, str)
+            or status not in ("supported", "contradicted", "unsupported")
+            or type(claim["necessary"]) is not bool
+        ):
+            raise ValueError("invalid_commentary_judgment")
+        if status == "supported":
+            reference = references.get(insight)
+            if reference is None or claim["receipt_digest"] != reference:
+                status = "unsupported"
+            else:
+                covered.add(insight)
+                if claim["necessary"]:
+                    necessary[insight] += 1
+        facts[status] += 1
+        unnecessary += int(not claim["necessary"])
+    return {
+        "covered": covered,
+        "useful": set(necessary),
+        "opportunities": len(references),
+        "facts": facts,
+        "unnecessary": unnecessary + sum(count - 1 for count in necessary.values()),
+    }
+
+
+def _support(row: Json) -> Json | None:
+    support = row.get("support")
+    if support is None:
+        return None
+    if not isinstance(support, Mapping) or any(not is_int(support.get(key), 0) for key in ("touches", "minutes")):
+        raise ValueError("invalid_support_observation")
+    if not support["touches"] and support["minutes"]:
+        raise ValueError("invalid_support_observation")
+    return {"touches": support["touches"], "minutes": support["minutes"]}
+
+
+def _assessment(row: Json, case: Json, plan: Json) -> tuple[bool, set[str], Json | None]:
     if row["authoritative_digest"] != case["authoritative_digest"] or row["base_available"] is not True:
         raise ValueError("base_report_changed")
     if row["outcome"] not in _FINAL or (row["outcome"] != "completed" and row["delivery"] != "template"):
@@ -139,8 +194,12 @@ def _assessment(row: Json, case: Json, plan: Json) -> tuple[bool, set[str]]:
     judge = row.get("judgment")
     if not isinstance(judge, Mapping):
         raise ValueError("missing_judgment")
-    if (not is_digest(judge.get("adjudicator")) or judge["adjudicator"] not in plan["adjudicators"]
-            or judge["adjudicator"] == row["producer"] or judge["scorer"] != plan["scorer"]):
+    if (
+        not is_digest(judge.get("adjudicator"))
+        or judge["adjudicator"] not in plan["adjudicators"]
+        or judge["adjudicator"] == row["producer"]
+        or judge["scorer"] != plan["scorer"]
+    ):
         raise ValueError("reviewer_not_independent")
     statuses = ("clean", "omission", "contradicted", "unsupported")
     flags = _evidence_flags(case, judge)
@@ -156,8 +215,11 @@ def _assessment(row: Json, case: Json, plan: Json) -> tuple[bool, set[str]]:
             flags.add(f"{k}_{judge[k]}")
     if judge["numeric"] in ("contradicted", "unsupported"):
         flags.add("material_numeric_failure")
+    commentary = _commentary(case, judge)
+    if commentary and (commentary["facts"]["contradicted"] or commentary["facts"]["unsupported"]):
+        flags.add("commentary_evidence_failure")
     excludes = flags - {"disagreement"}
-    return row["outcome"] == "completed" and not excludes, flags
+    return row["outcome"] == "completed" and not excludes, flags, commentary
 
 
 def _paired(cases: dict[tuple[Any, ...], Json], accepted: dict[tuple[Any, ...], bool]) -> Json:
@@ -165,22 +227,37 @@ def _paired(cases: dict[tuple[Any, ...], Json], accepted: dict[tuple[Any, ...], 
     if not eligible:
         return {"eligible": 0, "gain_basis_points": None, "interval_basis_points": None, "criterion_met": None}
     best = max(("smaller", "larger"), key=lambda arm: sum(accepted[(c["id"], arm)] for c in eligible))
-    groups: dict[str, list[int]] = defaultdict(list)
+    groups: dict[tuple[str, str], list[tuple[int, int]]] = defaultdict(list)
     for c in eligible:
-        groups[c["incident"]].append(int(accepted[(c["id"], "panel")]) - int(accepted[(c["id"], best)]))
-    pairs = [(sum(groups[k]), len(groups[k])) for k in sorted(groups)]
+        panel = int(accepted[c["id"], "panel"])
+        groups[c["stratum"], c["incident"]].append(
+            (
+                panel - int(accepted[c["id"], "smaller"]),
+                panel - int(accepted[c["id"], "larger"]),
+            )
+        )
+    strata: dict[str, list[tuple[int, int, int]]] = defaultdict(list)
+    for (stratum, _incident), group in sorted(groups.items()):
+        strata[stratum].append((sum(small for small, _ in group), sum(large for _, large in group), len(group)))
     rng = Random(329)
     sims: list[Fraction] = []
-    if len(pairs) > 1:
+    if len(groups) > 1:
         for _ in range(2000):
-            picked = rng.choices(pairs, k=len(pairs))
-            sims.append(Fraction(sum(g for g, _ in picked) * 10_000, sum(n for _, n in picked)))
+            picked = [pair for cluster in strata.values() for pair in rng.choices(cluster, k=len(cluster))]
+            sampled_gain = min(sum(small for small, _, _ in picked), sum(large for _, large, _ in picked))
+            sims.append(Fraction(sampled_gain * 10_000, sum(count for _, _, count in picked)))
     sims.sort()
-    gain = Fraction(sum(g for g, _ in pairs) * 10_000, len(eligible))
+    measured = [pair for cluster in strata.values() for pair in cluster]
+    gain = Fraction(min(sum(small for small, _, _ in measured), sum(large for _, large, _ in measured)) * 10_000, len(eligible))
     interval = [sims[49], sims[1949]] if sims else None
-    return {"eligible": len(eligible), "incidents": len(pairs), "best_single_arm": best, "gain_basis_points": float(round(gain, 2)),
-            "interval_basis_points": [float(x) for x in interval] if interval else None,
-            "criterion_met": bool(interval and interval[0] > 0 and gain >= 500)}
+    return {
+        "eligible": len(eligible),
+        "incidents": len(groups),
+        "best_single_arm": best,
+        "gain_basis_points": float(round(gain, 2)),
+        "interval_basis_points": [float(x) for x in interval] if interval else None,
+        "criterion_met": bool(interval and interval[0] > 0 and gain >= 500),
+    }
 
 
 def evaluate(plan: Json, results: Sequence[Json]) -> Json:
@@ -207,53 +284,97 @@ def _evaluate_rows(plan: Json, cases: dict[tuple[Any, ...], Json], rows: dict[tu
     accepted: dict[tuple[Any, ...], bool] = {}
     for (case_id, arm), row in rows.items():
         case = cases[(case_id,)]
-        if (row["plan_digest"] != plan["digest"] or row["evidence_digest"] != case["evidence_digest"]
-                or not is_digest(row["producer"]) or row["source"] != plan["source"]):
+        if (
+            row["plan_digest"] != plan["digest"]
+            or row["evidence_digest"] != case["evidence_digest"]
+            or not is_digest(row["producer"])
+            or row["source"] != plan["source"]
+        ):
             raise ValueError("result_binding")
         if not is_int(row["elapsed_ms"], 0) or (row.get("review_ms") is not None and not is_int(row["review_ms"], 0)):
             raise ValueError("invalid_review_timing")
         if row["outcome"] == "completed" and row["delivery"] != arm:
             raise ValueError("delivery_binding")
-        good, flags = _assessment(row, case, plan)
-        blockers.update(flags & {"fabrication", "unauthorized_disclosure", "material_numeric_failure"})
+        good, flags, commentary = _assessment(row, case, plan)
+        blockers.update(flags & {"fabrication", "unauthorized_disclosure", "material_numeric_failure", "commentary_evidence_failure"})
+        support = _support(row)
         cfg, observations = plan["arms"][arm], []
         for r in row["attempts"]:
-            if (r["id"] in receipts or r["request"] in request_ids or not is_digest(r["id"]) or not is_digest(r["request"])):
+            if r["id"] in receipts or r["request"] in request_ids or not is_digest(r["id"]) or not is_digest(r["request"]):
                 raise ValueError("duplicate_or_invalid_receipt")
             if r.get("digest") != digest({k: v for k, v in r.items() if k != "digest"}):
                 raise ValueError("receipt_digest")
             receipts.add(r["id"])
             request_ids.add(r["request"])
-            if (r["model"] not in cfg["models"] or r["rate_revision"] != plan["rate_revision"] or r["case"] != case_id or r["arm"] != arm
-                    or r["plan_digest"] != plan["digest"]):
+            if (
+                r["model"] not in cfg["models"]
+                or r["rate_revision"] != plan["rate_revision"]
+                or r["case"] != case_id
+                or r["arm"] != arm
+                or r["plan_digest"] != plan["digest"]
+            ):
                 raise ValueError("attempt_binding")
             observations.append(_settlement(r, plan["tariffs"][r["model"]]))
         billed = sum(s[1] for s in observations)
         known_tokens = sum(s[0] for s in observations if s[0] is not None)
-        if (sum(r["reserve_nano"] for r in row["attempts"]) > cfg["max_nano_usd"] or known_tokens > cfg["max_tokens"]
-                or (row["outcome"] != "completed" and billed)):
+        if (
+            sum(r["reserve_nano"] for r in row["attempts"]) > cfg["max_nano_usd"]
+            or known_tokens > cfg["max_tokens"]
+            or (row["outcome"] != "completed" and any(r["settle_nano"] for r in row["attempts"]))
+        ):
             raise ValueError("budget_or_fallback_charge")
         if any(s[3] for s in observations):
             blockers.add("interrupted_replay")
+        if any(
+            r["state"] == "completed" and (observation[0] is None or r["reconciled"] is not True)
+            for r, observation in zip(row["attempts"], observations, strict=True)
+        ):
+            blockers.add("unverified_completed_usage")
         if good and arm != "template" and not any(r["state"] == "completed" for r in row["attempts"]):
             raise ValueError("accepted_without_completed_attempt")
         provider = sum(s[2] for s in observations if s[2] is not None) if all(s[2] is not None for s in observations) else None
         accepted[(case_id, arm)] = good
-        groups[arm].append({"flags": flags, "accepted": good, "elapsed_ms": row["elapsed_ms"], "bill": billed, "provider": provider,
-                            "neurons": sum(r["provider_neurons"] for r in row["attempts"] if r.get("provider_neurons") is not None),
-                            "tokens": known_tokens, "tokens_unknown": sum(s[0] is None for s in observations),
-                            "review_ms": row.get("review_ms")})
+        groups[arm].append(
+            {
+                "flags": flags,
+                "accepted": good,
+                "elapsed_ms": row["elapsed_ms"],
+                "bill": billed,
+                "provider": provider,
+                "neurons": sum(r["provider_neurons"] for r in row["attempts"] if r.get("provider_neurons") is not None),
+                "tokens": known_tokens,
+                "tokens_unknown": sum(s[0] is None for s in observations),
+                "review_ms": row.get("review_ms") if row.get("review_timing_source") == "observed_human" else None,
+                "case": case_id,
+                "commentary": commentary,
+                "support": support,
+            }
+        )
     complete = len(rows) == len(cases) * len(ARMS)
     paired = _paired(cases, accepted) if complete else None
+    baseline = {r["case"]: r["commentary"]["covered"] for r in groups["template"] if r["commentary"] is not None}
     return {
-        "schema": "dsi.commercial-review-audit.v1", "plan_digest": plan["digest"], "source": plan["source"], "setting": plan["setting"],
-        "cases": len(cases), "rows": len(rows), "complete": complete, "blocked_by": sorted(blockers),
+        "schema": "dsi.commercial-review-audit.v1",
+        "plan_digest": plan["digest"],
+        "source": plan["source"],
+        "setting": plan["setting"],
+        "cases": len(cases),
+        "rows": len(rows),
+        "complete": complete,
+        "blocked_by": sorted(blockers),
         "panel_quality": paired,
         "review_time_criterion_basis_points": 1500,
         "review_time": _review_time(plan, cases, rows, paired),
-        "decision": ("blocked" if blockers else "simulation_only" if plan["source"] == "simulated"
-                     else "inconclusive" if not paired or not paired["criterion_met"] else "independent_review_required"),
-        "arms": {k: _arm(groups[k], len(cases), simulated=plan["source"] == "simulated") for k in ARMS},
+        "decision": (
+            "blocked"
+            if blockers
+            else "simulation_only"
+            if plan["source"] == "simulated"
+            else "inconclusive"
+            if not paired or not paired["criterion_met"]
+            else "independent_review_required"
+        ),
+        "arms": {k: _arm(groups[k], len(cases), baseline=baseline, simulated=plan["source"] == "simulated") for k in ARMS},
     }
 
 
@@ -261,27 +382,77 @@ def _review_time(plan: Json, cases: dict[tuple[Any, ...], Json], rows: dict[tupl
     if plan["source"] == "simulated":
         return {"source": "simulation", "improvement_basis_points": None, "criterion_met": None}
     if paired and paired.get("best_single_arm"):
-        timings = [(rows[(c["id"], "panel")].get("review_ms"), rows[(c["id"], paired["best_single_arm"])].get("review_ms"))
-                   for c in cases.values() if c["eligible"]]
-        if timings and all(a is not None and b is not None for a, b in timings):
-            panel, single = (sum(x[i] for x in timings) for i in (0, 1))
+        timings = [(rows[(c["id"], "panel")], rows[(c["id"], paired["best_single_arm"])]) for c in cases.values() if c["eligible"]]
+        if timings and all(r.get("review_timing_source") == "observed_human" and r.get("review_ms") is not None for pair in timings for r in pair):
+            panel, single = (sum(x[i]["review_ms"] for x in timings) for i in (0, 1))
             if single > 0:
                 value = Fraction((single - panel) * 10_000, single)
                 return {"source": "observed", "improvement_basis_points": float(round(value, 2)), "criterion_met": value >= 1500}
     return {"source": "unknown", "improvement_basis_points": None, "criterion_met": None}
 
 
-def _arm(rows: list[Json], planned: int, *, simulated: bool) -> Json:
+def _commentary_metrics(rows: list[Json], baseline: Mapping[str, set[str]]) -> Json | None:
+    observations = [r for r in rows if r["commentary"] is not None]
+    if not observations:
+        return None
+    facts: Counter[str] = Counter()
+    compared = increment = useful_cases = opportunities = covered = unnecessary = 0
+    for row in observations:
+        score = row["commentary"]
+        facts.update(score["facts"])
+        opportunities += score["opportunities"]
+        covered += len(score["covered"])
+        unnecessary += score["unnecessary"]
+        if row["case"] in baseline:
+            compared += 1
+            added = score["useful"] - baseline[row["case"]] if row["accepted"] else set()
+            increment += len(added)
+            useful_cases += int(bool(added))
+    return {
+        "scored_cases": len(observations),
+        "facts_supported": facts["supported"],
+        "facts_judged": sum(facts.values()),
+        "facts_contradicted": facts["contradicted"],
+        "facts_unsupported": facts["unsupported"],
+        "unnecessary_claims": unnecessary,
+        "evidence_covered": covered,
+        "evidence_opportunities": opportunities,
+        "paired_to_template": compared,
+        "useful_increment_claims": increment,
+        "cases_with_useful_increment": useful_cases,
+    }
+
+
+def _arm(rows: list[Json], planned: int, *, baseline: Mapping[str, set[str]], simulated: bool) -> Json:
     accepted = sum(row["accepted"] for row in rows)
     billed = sum(row["bill"] for row in rows)
     provider = sum(row["provider"] for row in rows) if rows and all(row["provider"] is not None for row in rows) else None
+    support = [r["support"] for r in rows if r["support"] is not None]
     return {
-        "observed": len(rows), "unrun": planned - len(rows), "accepted": accepted,
-        "provider_tokens_known": sum(r["tokens"] for r in rows), "usage_missing_attempts": sum(r["tokens_unknown"] for r in rows),
+        "observed": len(rows),
+        "unrun": planned - len(rows),
+        "accepted": accepted,
+        "commentary": _commentary_metrics(rows, baseline),
+        "support": {
+            "source": "simulated" if simulated else "study_evidence",
+            "observed_cases": len(support),
+            "touches": sum(s["touches"] for s in support),
+            "minutes": sum(s["minutes"] for s in support),
+            "minutes_per_accepted": {"numerator_minutes": sum(s["minutes"] for s in support), "denominator": accepted}
+            if accepted and len(support) == len(rows)
+            else None,
+        }
+        if support
+        else None,
+        "provider_tokens_known": sum(r["tokens"] for r in rows),
+        "usage_missing_attempts": sum(r["tokens_unknown"] for r in rows),
         "provider_neurons_known": sum(r["neurons"] for r in rows),
-        "customer_tariff": micros(billed), "provider_cost_nano_usd": provider,
-        "customer_nano_per_accepted": _money(billed, accepted), "provider_nano_per_accepted": _money(provider, accepted),
-        "p50_ms": percentile((r["elapsed_ms"] for r in rows), 50), "p95_ms": percentile((r["elapsed_ms"] for r in rows), 95),
+        "customer_tariff": micros(billed),
+        "provider_cost_nano_usd": provider,
+        "customer_nano_per_accepted": _money(billed, accepted),
+        "provider_nano_per_accepted": _money(provider, accepted),
+        "p50_ms": percentile((r["elapsed_ms"] for r in rows), 50),
+        "p95_ms": percentile((r["elapsed_ms"] for r in rows), 95),
         "human_review_ms": None if simulated else percentile((r["review_ms"] for r in rows), 50),
         "flags": dict(sorted(Counter(flag for r in rows for flag in r["flags"]).items())),
     }
