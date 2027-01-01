@@ -18,9 +18,9 @@ from ..core.options import OptionError, parse
 from ..core.state import private_dir, state_root, store_dir
 from ..core.strict import parse as parse_strict
 from ..core.times import iso, utc_ms
-from .catalog.catalog import create_catalog, current_of, record_capture
+from .catalog.catalog import create_catalog, record_capture
 from .catalog.inventory import check_required, compare_inventories, draft_manifest, redacted_inventory, take_inventory
-from .catalog.observations import MAX_EXPORT_BYTES, capture_export, record_folder
+from .catalog.observations import MAX_EXPORT_BYTES, FolderCatalogue, capture_export
 from .catalog.reconcile import accepted_by, apply_overlay, reconcile_tabs, redacted_summary
 from .catalog.snapshot import capture_workbook, source_key, xlsx_port
 from .importer import MAX_BUNDLE_BYTES, import_export
@@ -146,14 +146,6 @@ class _PrivateFiles:
             staged.unlink(missing_ok=True)
 
 
-def _catalogue_snapshot(files: _PrivateFiles) -> Record:
-    catalog = files.json("drive-folder-catalog.json") or create_catalog()
-    roots = {e["source_key"] for e in catalog["log"] if e["type"] == "revision"}
-    if len(roots) != 1:
-        refuse("catalogue_root_not_unique")
-    return current_of(catalog, next(iter(roots)))["snapshot"]
-
-
 def _inventory(root: Path, folder: str, now: str, exported_by: str, *, bind_catalog: bool = False) -> tuple[Record, bool]:
     """Lists a downloaded folder. The paths and the draft manifest stay in the research store."""
     files = _PrivateFiles(root)
@@ -162,7 +154,7 @@ def _inventory(root: Path, folder: str, now: str, exported_by: str, *, bind_cata
     report = check_required(_public("required-exports.v1.json"), found)
     if not found["entries"]:
         fail("usage", "export_empty")
-    snapshot = _catalogue_snapshot(files) if bind_catalog else None
+    snapshot = FolderCatalogue(root / "drive-folder-catalog.json").snapshot() if bind_catalog else None
     export_id = f"folder-{found['digest'][:16]}" if snapshot is None else f"catalogue-{snapshot['content_digest'][:16]}"
     draft = draft_manifest(found, hmac_key=files.hmac_key, export_id=export_id, exported_at=now, exported_by=exported_by, folder_snapshot=snapshot)
     files.save("folder-inventory.json", found)
@@ -332,14 +324,8 @@ async def run(argv: Sequence[str], io: Any) -> int:
         files = store.with_lock(lambda: _PrivateFiles(root))
         snapshot = await capture_export(observations, hmac_key=files.hmac_key, now=now)
 
-        def append() -> Record:
-            catalog = files.json("drive-folder-catalog.json") or create_catalog()
-            report = record_folder(catalog, snapshot)
-            if report["status"] != "duplicate":
-                files.save("drive-folder-catalog.json", catalog)
-            return report
-
-        return say(store.with_lock(append))
+        catalogue = FolderCatalogue(root / "drive-folder-catalog.json")
+        return say(store.with_lock(lambda: catalogue.record(snapshot)))
     if action == "register":
         return say(*await _register(store, given, now))
     if action == "inventory":
@@ -367,7 +353,7 @@ async def run(argv: Sequence[str], io: Any) -> int:
         private = _PrivateFiles(root)
         draft = _inventoried(private)["draft"]
         if draft["export_id"].startswith("catalogue-"):
-            accepted = _catalogue_snapshot(private)["content_digest"][:16]
+            accepted = FolderCatalogue(root / "drive-folder-catalog.json").snapshot()["content_digest"][:16]
             if draft["export_id"] != f"catalogue-{accepted}":
                 refuse("catalogue_changed_since_inventory")
         if canonical(approved_manifest(draft=draft, log=log().entries())) != canonical(parse_json(decode_utf8(data))):

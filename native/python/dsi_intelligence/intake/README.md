@@ -87,6 +87,28 @@ Use the [catalogue guide](catalog/README.md#drive-folder-observations) for compl
 
 **Session 08, knowledge releases.** `current_candidate()` supplies the current candidate for admission and `resolve_citation()` checks exact historical bytes. A complete folder observation closes a missing source and its descendants. When a file returns, its withdrawn revisions stay closed. A new source revision needs a fresh review. A changed revision remains unavailable until its exact bytes and parent are imported. Corrections preserve historical citation evidence while the source and lineage remain open.
 
+A catalogue-known source that was withdrawn or has a different revision, digest or parent stays closed to parsing even
+when an explicit manifest names it. A derived record with a catalogued source as its parent is eligible only when that
+parent's exact catalogue entry is still current and the parent has an eligible candidate. When a new parent revision is
+admitted, its earlier derivatives need new evidence. Import metadata keeps reviewer-supplied research families, publication
+dates and original IDs as attributed claims.
+
 For a withdrawal, first record the complete observation. Compare the current candidates with the previously admitted records using the release `outdated()` procedure. Apply the signed revocation notice before rebuilding any search index, cache or derived report. Published releases and restored copies use the signed release watermark to enforce the withdrawal. Keep the latest catalogue, review journal and watermarks when restoring intake data. An incomplete observation cannot establish withdrawal.
 
 **Session 09, protocol dossiers.** Intake supplies the opaque source key, immediate parent, original IDs, exact revision and locator, plus normalized text digests. The complete folder ancestry is in the private catalogue. Keep unresolved aliases separate and apply the existing release and dossier gates before using a candidate as evidence.
+
+### Reproduce the synthetic intake measurements
+
+Run from `native/python` with the locked development dependencies. Keep `TMPDIR` outside the checkout.
+
+```sh
+uv run --locked python -m tests.intake.bench_catalogue 24
+uv run --locked python -m tests.intake.bench_catalogue 48
+uv run --locked pytest -q tests/catalog tests/intake tests/knowledge
+```
+
+The benchmark times paired capture, an unchanged refresh, byte verification, restricted parsing and exact citation resolution.
+It reports private file sizes and process high-water RSS, and checks that one expected citation disappears after withdrawal.
+Its rights report deliberately supplies no grants. Eligible release and context coverage therefore require the separate signed
+release test. For a real coverage report, use a currently authorized private export and the approved grant and reviewer
+records for each research, inference or training purpose.
