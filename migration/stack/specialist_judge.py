@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 
 FIXTURE = {
-    "supported": {"status": "answered", "facts": {"amount_out": {"value": "90", "unit": "pool_units"},
+    "supported": {"status": "answered", "facts": {"amount_out": {"value": "90", "unit": "raw_token_units"},
                                                  "runbook": {"value": "second_source", "unit": ""}}, "missing": [], "reasons": []},
-    "missing_source": {"status": "partial", "facts": {"amount_out": {"value": "90", "unit": "pool_units"}},
+    "missing_source": {"status": "partial", "facts": {"amount_out": {"value": "90", "unit": "raw_token_units"}},
                        "missing": ["runbook"], "reasons": []},
 }
 
