@@ -386,8 +386,9 @@ fn an_orphaned_indexer_row_cannot_satisfy_a_missing_canonical_event() {
     let wrong = row(7, "a", 0, "1");
     let report = compare_indexer(ETH, &blocks, &[wrong], 7, &["value"]).unwrap();
     assert_eq!(report.state, "inconsistent");
-    assert_eq!(report.orphaned, [expected_key.clone()]);
-    assert_eq!(report.missing, [expected_key]);
+    let expected_keys = [expected_key];
+    assert_eq!(report.orphaned, expected_keys);
+    assert_eq!(report.missing, expected_keys);
 
     let reused_hash = [blocks[0].clone(), Canonical { hash: "a", ..blocks[1] }];
     assert_eq!(code(compare_indexer(ETH, &reused_hash, &[], 7, &["value"])), "header_contradiction");
