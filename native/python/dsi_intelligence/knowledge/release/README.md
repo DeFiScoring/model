@@ -45,20 +45,23 @@ The scanner finds literal and near-literal copies. A clean report does not prove
 
 ## Website compatibility
 
-Manifests, notices, envelopes and records have the website's wire format. The website's client drops the document locator, and its context assembler accepts only Git lines. Here the citation travels inside `data.citation`, so a document keeps its own locator and never gets a Git line number. No website code is imported. The Python tests do not run the website's code. They show that both implementations of DSI write the same bytes and give the same refusals, and the JavaScript implementation has the test against a website checkout.
+Manifests, notices, envelopes and records have the website's wire format. The website's client drops the document locator, and its context assembler accepts only Git lines. Here the citation travels inside `data.citation`, so a document keeps its own locator and never gets a Git line number. Python compares signed formats with the frozen DSI JavaScript implementation, which has a test against a website checkout. The Python view also checks parent rights and review windows before exposing any descendant.
 
 ## Rules
 
-- Every `view()` checks the signature, manifest, object digests, notice, grant and exclusions again. Nothing is trusted because it was checked before.
+- Every `view()` checks the signature, manifest, object digests, notice, grant, review window and exclusions again.
 - A record names one use grant. `embedding` is a separate right from `rag`.
+- A dependent passage requires every parent to be currently eligible for the requested use, purpose and audience.
 - A revoked record removes everything that depends on it. Other records stay.
+- A direct artifact withdrawal marks the artifact itself and its descendants. It persists across restart and applies if the artifact is registered later.
 - Revoking a source reaches every record below it, through `lineage`. `build_notice()` needs all records that were ever released for that. Pass them as `records` for single IDs too. Then an ID that no release holds is refused. Without them it is accepted and revokes nothing.
 - `revoked()` reads every generation on disk, so a descendant stays withdrawn after a later release without it. Keep old generations: when one is lost, `revoked()` refuses until it is restored.
 - `outdated()` lists released records whose source was corrected or withheld, or has other labels or parents now. For new labels, only that version of the record is revoked, so it can be admitted again. Nothing revokes them automatically: put them in the next notice. After the notice, give `revoked()` to the impact map before you activate the new version, because the list no longer has the ID after that.
 - `admit()` compares the candidate with the source store as it is now.
 - After a revoked key, apply the next notice and a new release with the new key. Text stays blocked in between.
-- Callers run `recheck()` after they compute an answer and before they show it.
+- A released descendant carries the strictest access class in its verified dependency chain. Callers run `recheck()` after they compute an answer and before they show it. When a passage's grant, classification, or other returned evidence changes, rebuild answers that used that passage or any descendant.
 - The watermark names the active generation. A restored release store cannot serve an older release. It refuses until the current notice and generation are there again. The same signed files repair a damaged notice, also after it expired, and a damaged or lost generation of any age. Back up the store and the watermark separately.
+- During recovery, keep retrieval offline until the current signed notice and generation both verify against the separate watermark. Replay `revoked()` through the impact map before reopening retrieval. Recompute approved caches from the current `view()` and recheck any pending answer.
 - A generation number is used up as soon as a correctly signed manifest arrives, also when the release is then refused.
 - A source that says `verified`, `rejected` or `superseded` keeps that label in `source_state`. Admission does not change it.
 
