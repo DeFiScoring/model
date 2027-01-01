@@ -103,7 +103,7 @@ def read_cohort(c: Any, *, require_scoped: bool = False) -> Cohort:
     if require_scoped and not scoped:
         fail("refused", "cohort_scope_required")
     member_fields = (*MEMBER, "scope") if scoped else MEMBER
-    gap_fields = (*GAP, "scope") if scoped else GAP
+    gap_fields = (*GAP, "scope", "known_at") if scoped else GAP
     spells: dict[str, list[Spell]] = defaultdict(list)
     names = {}
     subjects = {}
@@ -134,7 +134,8 @@ def read_cohort(c: Any, *, require_scoped: bool = False) -> Cohort:
             fail("refused", "cohort_member_twice")
     gaps: dict[str, list[tuple[int, int, int, str]]] = defaultdict(list)
     for g in c["gaps"]:
-        if not (has_exactly(g, gap_fields) or has_exactly(g, (*gap_fields, "known_at"))) or identity(g) not in spells or not _REASON.search(str(g["reason"])):
+        legacy_dated_gap = not scoped and has_exactly(g, (*gap_fields, "known_at"))
+        if not (has_exactly(g, gap_fields) or legacy_dated_gap) or identity(g) not in spells or not _REASON.search(str(g["reason"])):
             fail("usage", "bad_cohort_gap")
         start, end = _time(g["from"]), _time(g["to"])
         if start >= end:

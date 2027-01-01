@@ -8,6 +8,7 @@ import random
 import subprocess
 import sys
 from copy import deepcopy
+from fractions import Fraction
 from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
@@ -86,11 +87,13 @@ def test_features_equal_a_plain_second_calculation() -> None:
         replaced = {r["correction_of"] for r in mine}
         mine = sorted((r for r in mine if r["id"] not in replaced), key=lambda r: utc_ms(r["event_at"]))
         week = [r for r in mine if utc_ms(r["event_at"]) > e.at - 7 * DAY]
-        xs = [(utc_ms(r["event_at"]), float(r["values"]["x"])) for r in week if r["values"].get("x")]
+        xs = [(utc_ms(r["event_at"]), Fraction(r["values"]["x"])) for r in week if r["values"].get("x")]
+        fortnight = [Fraction(r["values"]["x"]) for r in mine if utc_ms(r["event_at"]) > e.at - 14 * DAY and r["values"].get("x")]
         fresh = bool(xs) and e.at - xs[-1][0] <= 3 * DAY
         assert e.x["reports"] == len(week)
-        assert e.x["x_last"] == (xs[-1][1] if fresh else None)
-        assert e.x["x_change"] == (xs[-1][1] - xs[0][1] if fresh and len(xs) > 1 else None)
+        assert e.x["x_last"] == (float(xs[-1][1]) if fresh else None)
+        assert e.x["x_change"] == (float(xs[-1][1] - xs[0][1]) if fresh and len(xs) > 1 else None)
+        assert e.x["x_mean"] == (float(sum(fortnight) / len(fortnight)) if fresh else None)
 
 
 def test_what_became_known_later_changes_no_feature(reidentify_rows) -> None:

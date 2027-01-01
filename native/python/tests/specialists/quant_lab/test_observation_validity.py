@@ -57,6 +57,89 @@ def test_sparse_followup_cannot_prove_normal():
     assert positive.y == "stress"
 
 
+def test_three_occupied_slots_cannot_hide_a_nearly_two_day_observation_gap():
+    # There is a row in each daily slot, with a 46-hour hole between the first two.
+    skewed = [row(0), row(1 / 24), row(2 - 1 / 24), row(3 - 1 / 24)]
+    observed, audit = examples(skewed)
+    assert observed == []
+    assert audit["by_network_and_time"] == [
+        {"network": "net.a", "at": iso(START), "status": "censored", "reason": "incomplete_horizon", "count": 1},
+    ]
+
+
+def test_feature_lineage_includes_the_earlier_observation_used_in_the_window():
+    from dataclasses import replace
+
+    from dsi_intelligence.specialists.quant_lab.splits import walk_forward
+
+    manifest = {**MANIFEST, "features": [{**MANIFEST["features"][0], "transform": "mean"}]}
+    earlier = {**row(-1), "group": "shared-original"}
+    earlier["id"] = observation_id(earlier)
+    seen, _ = examples([earlier, row(0), row(1, state="stress")], manifest=manifest)
+    [original] = seen
+    timeline = [replace(original, at=i, label_known=i, lineage=(f"independent-{i}",)) for i in range(12)]
+    timeline[0] = replace(timeline[0], lineage=("shared-original",))
+    timeline[4] = replace(original, at=4, label_known=4, subject="independent-market")
+    [first, _] = walk_forward(timeline, folds=2, min_train=1)
+    assert original.used == tuple(sorted((digest(earlier), digest(row(0)))))
+    assert first.dropped["test_source_overlap"] == 1
+    assert [example.at for example in first.predictions] == [5, 6, 7]
+
+
+def test_binding_an_outcome_refuses_different_inputs_for_the_same_decision():
+    from dataclasses import replace
+
+    from dsi_intelligence.specialists.quant_lab.splits import Fold, scoreable_folds
+
+    [outcome], _ = examples([row(0), row(1, state="stress")])
+    decision = replace(outcome, y=None, used=("f" * 64,))
+    with pytest.raises(DsiError, match="outcome_decision_inputs_mismatch"):
+        scoreable_folds([Fold([], [], START, {}, predictions=[decision])], [outcome])
+
+
+def test_scoped_gaps_require_explicit_disclosure_time():
+    from dsi_intelligence.specialists.quant_lab.cohort import read_cohort
+    from dsi_intelligence.specialists.quant_lab.synthetic import dataset
+
+    cohort = dataset("liquidity-stress")["cohort"]
+    member = cohort["members"][0]
+    gap = {"entity": member["entity"], "scope": member["scope"], "from": iso(START), "to": iso(START + DAY), "reason": "outage"}
+    with pytest.raises(DsiError, match="bad_cohort_gap"):
+        read_cohort({**cohort, "gaps": [gap]}, require_scoped=True)
+    fixed = read_cohort({**cohort, "gaps": [{**gap, "known_at": iso(START + 4 * DAY)}]}, require_scoped=True)
+    who = next(who for who, name in fixed.names.items() if name == member["entity"])
+    assert fixed.coverage_gap(who, START, START + 3 * DAY, 3 * DAY) is None
+    assert fixed.coverage_gap(who, START, START + 4 * DAY, 3 * DAY) == "outage"
+
+
+def test_a_declared_market_with_no_rows_counts_as_unknown_during_a_disclosed_outage():
+    from dsi_intelligence.specialists.quant_lab.features import observation_scope
+
+    market = row(0)
+    excluded = {}
+    scoped = (market["entity"], observation_scope(market["entity"], market["scope"]))
+    results, audit = build(MANIFEST, [], [START], until=START + 3 * DAY,
+                           eligible=lambda *_: True, declared=[scoped], exclusions=excluded, coverage_gap=lambda *_: "outage")
+    assert results == []
+    assert list(excluded.values()) == ["unknown"]
+    assert audit["label_missing"] == 1
+    assert audit["by_network_and_time"] == [
+        {"network": "net.a", "at": iso(START), "status": "unknown", "reason": "outage", "count": 1},
+    ]
+
+
+@pytest.mark.parametrize(("transform", "before", "now", "expected"), [
+    ("change", "1", "1.0000000000000001", 1e-16),
+    ("mean", "-1", "1.0000000000000001", 5e-17),
+    ("mean", "1e100", "1e100", 1e100),
+    ("change", "-1e100", "1e100", 2e100),
+])
+def test_decimal_window_derivation_preserves_small_residuals_and_large_finite_values(transform, before, now, expected):
+    manifest = {**MANIFEST, "features": [{**MANIFEST["features"][0], "transform": transform}]}
+    [result], _ = examples([row(-1, x=before), row(0, x=now), row(1, state="stress")], manifest=manifest)
+    assert result.x == {"x_last": expected}
+
+
 @pytest.mark.parametrize("value", ["1e400", "1e-400"])
 def test_decimal_estimates_refuse_destructive_conversion(value):
     with pytest.raises(DsiError):

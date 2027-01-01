@@ -81,9 +81,16 @@ def scoreable_folds(folds: Sequence[Fold], labelled: Sequence[Example]) -> list[
         fail("refused", "duplicate_loss_observation")
     out = []
     for f in folds:
-        test = [replace(e, y=outcome.y, label_known=outcome.label_known,
-                        label_sources=outcome.label_sources, label_status=outcome.label_status, label_event=outcome.label_event)
-                for e in f.predictions if (outcome := outcomes.get((e.identity, e.at))) is not None]
+        test = []
+        for decision in f.predictions:
+            outcome = outcomes.get(decision.identity_at)
+            if outcome is None:
+                continue
+            scored = replace(decision, y=outcome.y, label_known=outcome.label_known,
+                             label_sources=outcome.label_sources, label_status=outcome.label_status, label_event=outcome.label_event)
+            if scored != outcome:
+                fail("refused", "outcome_decision_inputs_mismatch")
+            test.append(scored)
         if not test:
             fail("abstained", "no_test_outcomes")
         out.append(replace(f, test=test, dropped={**f.dropped, "test_label_unavailable": len(f.predictions) - len(test)}))

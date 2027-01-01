@@ -8,7 +8,8 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from decimal import Decimal, localcontext
+from decimal import Context, Decimal, localcontext
+from itertools import pairwise
 from typing import Any
 
 from ...core.canonical import digest
@@ -27,6 +28,8 @@ LABEL = ("value", "kind", "horizon_seconds", "classes", "unit", "coverage")
 COVERAGE = ("mode", "cadence_seconds", "endpoint_tolerance_seconds", "max_delay_seconds")
 OUTCOME_STATUS = {"confirmed", "outage", "reorg", "unconfirmed", "competing"}
 DECIMAL_TEXT = re.compile(r"[+-]?(?:[0-9]{1,128}(?:\.[0-9]{0,128})?|\.[0-9]{1,128})(?:[eE][+-]?[0-9]{1,4})?")
+# The admitted inputs span at most 456 decimal positions. Leave room for summing an entire window.
+WINDOW_DECIMAL_CONTEXT = Context(prec=512)
 TRANSFORMS = ("last", "change", "mean", "count")
 _NAME = js(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -180,11 +183,16 @@ def read_rows(rows: Sequence[Mapping[str, Any]]) -> list[Seen]:
 
 def number_of(text: str | None) -> float | None:
     """Binary64 estimate, with at most 1e-15 relative narrowing error."""
-    if text is None:
-        return None
+    return None if text is None else _narrow(_decimal_of(text))
+
+
+def _decimal_of(text: str) -> Decimal:
     if len(text) > 264 or DECIMAL_TEXT.fullmatch(text) is None:
         fail("refused", "value_not_a_number")
-    value = Decimal(text)
+    return Decimal(text)
+
+
+def _narrow(value: Decimal) -> float:
     if value.is_zero():
         return 0.0
     if value.adjusted() > 308:
@@ -199,19 +207,23 @@ def number_of(text: str | None) -> float | None:
     # Normal binary64 conversion has relative error below the registered bound.
     # In the subnormal range the same number of bits is no longer available.
     if abs(estimate) < 2.0 ** -1022:
-        with localcontext() as context:
-            context.prec = 50
-            if abs(Decimal.from_float(estimate) - value) > abs(value) * Decimal("1e-15"):
-                fail("refused", "numeric_precision_loss")
+        exact_n, exact_d = value.as_integer_ratio()
+        rounded_n, rounded_d = estimate.as_integer_ratio()
+        if abs(rounded_n * exact_d - exact_n * rounded_d) * 10**15 > abs(exact_n * rounded_d):
+            fail("refused", "numeric_precision_loss")
     return estimate
 
 
 def model_number(text: str | None) -> float | None:
-    value = number_of(text)
+    return None if text is None else _lab_estimate(_decimal_of(text))
+
+
+def _lab_estimate(value: Decimal, *, upper: float = 1e100) -> float:
     # The lab squares values and computes residuals, unlike the standalone converter.
-    if value is not None and value != 0 and not 1e-100 <= abs(value) <= 1e100:
+    estimate = _narrow(value)
+    if estimate != 0 and not 1e-100 <= abs(estimate) <= upper:
         fail("refused", "numeric_outside_lab_range")
-    return value
+    return estimate
 
 
 def finite_result(value: float) -> float:
@@ -246,18 +258,23 @@ def _feature(f: Json, history: History, at: int) -> tuple[float | None, list[See
     rows = history.view(at, since=at - f["window_seconds"] * 1000, until=at)
     if f["transform"] == "count":
         return float(len(rows)), rows
-    given = [(r, v) for r in rows if (v := model_number(r.values.get(f["value"]))) is not None]
+    given = []
+    for r in rows:
+        if (text := r.values.get(f["value"])) is not None:
+            exact = _decimal_of(text)
+            given.append((r, exact, _lab_estimate(exact)))
     # An old value is a gap. Carrying it on without a limit would hide that a source has stopped.
     if not given or at - given[-1][0].event > f["max_age_seconds"] * 1000:
         return None, []
-    used = [r for r, _ in given]
-    match f["transform"]:
-        case "last":
-            return given[-1][1], used[-1:]
-        case "change":
-            return (finite_result(given[-1][1] - given[0][1]), [used[0], used[-1]]) if len(given) > 1 else (None, [])
-        case _:
-            return finite_result(math.fsum(v for _, v in given) / len(given)), used
+    used = [r for r, _, _ in given]
+    if f["transform"] == "last":
+        return given[-1][2], used[-1:]
+    with localcontext(WINDOW_DECIMAL_CONTEXT):
+        if f["transform"] == "change":
+            if len(given) < 2:
+                return None, []
+            return _lab_estimate(given[-1][1] - given[0][1], upper=2e100), [used[0], used[-1]]
+        return _lab_estimate(sum(v for _, v, _ in given) / len(given)), used
 
 
 @dataclass(frozen=True, slots=True)
@@ -312,7 +329,9 @@ def _label(label: Json, history: History, at: int, until: int, exit_at: int | No
         return Outcome("unknown", known, reason=gap)
     if label["kind"] == "class":
         step = policy["cadence_seconds"] * 1000
-        if not blockers and len({(r.event - at - 1) // step for r in evidence}) == (end - at) // step:
+        schedule = [at, *(r.event for r in evidence), end]
+        slots = {(event - at - 1) // step for event in schedule[1:-1]}
+        if not blockers and len(slots) == (end - at) // step and all(b - a <= step for a, b in pairwise(schedule)):
             return Outcome("no_event", known, label["classes"][0], tuple(evidence), end)
     else:
         earliest = end - policy["endpoint_tolerance_seconds"] * 1000
@@ -354,8 +373,6 @@ def build(
             known_subject = history.first_known is not None and history.first_known <= at
             if not known_subject and (eligible is None or not in_cohort):
                 continue
-            if not own and not decisions_only:
-                continue
             if decisions_only:
                 outcome = Outcome("pending", at)
             elif at + span > until:
@@ -363,6 +380,9 @@ def build(
             else:
                 ending = exit_at(subject, at, until) if exit_at is not None else None
                 gap = coverage_gap(subject, at, until) if coverage_gap is not None else None
+                if not own and ending is None and gap is None:
+                    # The cohort must reject a wholly absent market without an independently recorded cause.
+                    continue
                 outcome = _label(m["label"], history, at, until, ending, gap)
             if in_cohort:
                 audit[scope[0], at, outcome.status, outcome.reason or ""] += 1
@@ -377,15 +397,20 @@ def build(
             x = {k: v for k, (v, _) in made.items()}
             before = history.view(at, since=at - 10 * span, until=at)
             # Keep source lineage global: a verified shared source may link distinct markets.
-            lineage = tuple(sorted({r.group for r in before if r.event == before[-1].event and r.group}))
-            group = lineage[0] if lineage else f"{subject}/{at}"
-            last = next((r.values[m["label"]["value"]] for r in reversed(before)
-                         if r.values.get("outcome_status") == "confirmed" and r.values.get(m["label"]["value"]) is not None), None)
+            last_row = next((r for r in reversed(before) if r.values.get("outcome_status") == "confirmed"
+                             and r.values.get(m["label"]["value"]) is not None), None)
+            lineage = {r.group for r in used if r.group}
+            lineage.update(r.group for r in before if r.event == before[-1].event and r.group)
+            if last_row is not None and last_row.group:
+                lineage.add(last_row.group)
+            sources = tuple(sorted(lineage))
+            group = sources[0] if sources else f"{subject}/{at}"
+            last = None if last_row is None else last_row.values[m["label"]["value"]]
             key = digest([[k, None if v is None else repr(v)] for k, v in sorted(x.items())])
             out.append(Example(
                 entity, at, group, x, outcome.value, outcome.known, tuple(sorted({r.digest for r in used})),
                 max((r.known for r in used), default=at), model_number(last) if m["label"]["kind"] == "number" else last, key,
-                lineage, subject, tuple(sorted(r.digest for r in outcome.rows)), outcome.status, outcome.event))
+                sources, subject, tuple(sorted(r.digest for r in outcome.rows)), outcome.status, outcome.event))
     left = {"label_not_known_yet": counts["pending"], "label_missing": sum(counts.values()) - counts["pending"],
             "by_network_and_time": [{"network": net, "at": iso(at), "status": status, "reason": reason or None, "count": n}
                                     for (net, at, status, reason), n in sorted(audit.items())]}
