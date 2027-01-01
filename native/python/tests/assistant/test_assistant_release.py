@@ -29,9 +29,11 @@ def knowledge_file(ch: Channel, home: Path) -> Path:
 
 
 class Released:
-    def __init__(self, repo: Repo, base: Path) -> None:
+    def __init__(self, repo: Repo, base: Path, *, access_class: str = "programme-internal") -> None:
         self.ch, self.repo = Channel(base / "channel"), repo
-        self.store, self.records = self.ch.ready([{"path": "a.md", "data": NOTE}, {"path": "b.md", "data": OTHER}])
+        self.store, self.records = self.ch.ready([
+            {"path": "a.md", "data": NOTE, "access_class": access_class}, {"path": "b.md", "data": OTHER, "access_class": access_class},
+        ])
         self.revision = heron_repo(repo)
         self.home = home_of(repo, self.revision)
         self.file = knowledge_file(self.ch, self.home)

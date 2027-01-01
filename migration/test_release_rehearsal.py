@@ -10,7 +10,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "stack"))
 from commercial import GATES, PRO_DECISIONS, ReviewError, review  # noqa: E402
-from specialist import PROGRAMS, Wrong, installed, sha  # noqa: E402
+from specialist import PROGRAMS, Wrong, calculation_claim, calculation_evidence, digest, installed, sha  # noqa: E402
+from specialist_judge import evaluate  # noqa: E402
 
 PRODUCT, MODEL = "a" * 40, "b" * 40
 AT = "2026-12-29T00:00:00Z"
@@ -138,3 +139,52 @@ class InstalledIdentity(unittest.TestCase):
             path.write_text(json.dumps(manifest))
             with self.assertRaisesRegex(Wrong, "installed_native_program_expected"):
                 installed(prefix, MODEL)
+
+
+class RehearsalEvaluation(unittest.TestCase):
+    def setUp(self):
+        self.receipt = {
+            "method": "liquidity.constant_product", "output": {"amount_out": "90"}, "units": {},
+            "origin": {"evidence": [
+                {"observed_at": "2026-12-28T00:00:00Z", "known_at": "2026-12-28T00:00:00Z"},
+                {"observed_at": "2026-12-27T00:00:00Z", "known_at": "2026-12-28T23:59:59.500Z"},
+            ]},
+        }
+
+    def test_judge_requires_the_exact_timestamped_output(self):
+        projected = calculation_evidence(self.receipt)
+        self.assertEqual(projected, {"observed_at": AT, "outputs": {"amount_out": {"value": "90", "unit": "raw_token_units"}}})
+        identity = digest(self.receipt)
+        claim = {"key": "amount_out", "value": "90", "unit": "raw_token_units", "kind": "calculation",
+                 "citations": [], "receipt": identity}
+        row = {"arm": "candidate", "case": "missing_source", "source": None, "usage": {},
+               "answer": {"status": "partial", "reason": None, "missing": ["runbook"], "claims": [claim]}}
+        for evidence, outcome, counter in (
+            (projected, "pass", None),
+            (projected["outputs"], "fail", "invalid_citations"),
+            ({**projected, "observed_at": "2026-12-29T00:00:01Z"}, "fail", "future_evidence"),
+            ({**projected, "outputs": {"amount_out": {"value": "90", "unit": "pool_units"}}}, "fail", "unsupported_claims"),
+        ):
+            with self.subTest(counter=counter):
+                result, = evaluate(AT, AT, [{**row, "receipts": {identity: evidence}}])
+                self.assertEqual(result["outcome"], outcome)
+                if counter:
+                    self.assertEqual(result[counter], 1)
+
+    def test_claim_binding_rejects_an_unrelated_receipt_or_field(self):
+        request, output, engine = "a" * 64, "b" * 64, "c" * 64
+        self.receipt.update(request_digest=request, output_digest=output, engine={"build_digest": engine})
+        identity = digest(self.receipt)
+        evidence = "evidence.computation." + digest([request, output, engine])[:24]
+        fact = {"value": "90", "unit": "raw_token_units"}
+        proof = {"evidence": evidence, "method": "liquidity.constant_product", "receipt_digest": identity,
+                 "request_digest": request, "output_digest": output, "engine_digest": engine, "field": "amount_out",
+                 "basis": "scenario", "scenario_digest": request, "effective_at": AT, **fact}
+        record = {evidence: {"kind": "computation"}, "unrelated": {"kind": "computation"}}
+        bound = calculation_claim({"evidence": [evidence], "calculation": proof}, self.receipt, evidence=record, as_of=AT, fact=fact)
+        self.assertEqual((bound["receipt"], bound["key"], bound["unit"]), (identity, "amount_out", "raw_token_units"))
+        for cited, changed in ((["unrelated"], {}), ([evidence], {"receipt_digest": "d" * 64}),
+                               ([evidence], {"field": "slippage_ppm"}), ([evidence], {"unit": "pool_units"})):
+            with self.subTest(cited=cited, changed=changed), self.assertRaises(Wrong):
+                calculation_claim({"evidence": cited, "calculation": {**proof, **changed}}, self.receipt,
+                                  evidence=record, as_of=AT, fact=fact)

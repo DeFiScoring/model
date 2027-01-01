@@ -6,7 +6,7 @@ from functools import partial
 from typing import Any
 
 import pytest
-from datasets.dataset_support import AT, SHARES, build, facts, grant, passage, row, scope
+from datasets.dataset_support import AT, CUTS, SHARES, build, facts, grant, passage, row, scope
 from knowledge.knowledge_support import NONE, code, decision_for, key
 
 from dsi_intelligence.core.canonical import digest, loads
@@ -19,6 +19,45 @@ from dsi_intelligence.datasets.use import DERIVED_SCHEMA, ON_WITHDRAWAL, approve
 from dsi_intelligence.knowledge.release.exclusion import exclusion_list
 
 LATE = {"decided_at": "2026-05-20T00:00:00Z", "expires_at": "2026-07-01T00:00:00Z"}
+
+
+def test_exclusion_is_closed_over_descendants_and_renamed_copies() -> None:
+    root = passage("root")
+    derived = passage("derived", depends_on=[root["id"]])
+    alias = passage("alias", derived["text"])
+    unrelated = passage("separate")
+    materials = [root, derived, alias, unrelated]
+    synthetic = exclusion_list(version="fixture", ids=[root["id"]])
+    manifest = build(materials)["manifest"]
+    checked = recheck_dataset(manifest, materials, at=AT, exclusion=synthetic, withdrawn=[])
+    assert {x["id"] for x in checked["problems"]} == {root["id"], derived["id"], alias["id"]}
+    assert [x["id"] for x in build(materials, exclusion=synthetic)["manifest"]["items"]] == [unrelated["id"]]
+
+
+def test_resealed_split_cannot_move_a_late_observation_into_training() -> None:
+    material = from_observations([row("1.5", "2026-04-04T00:00:00Z")], grants=[grant("feed")], role="oracle")
+    manifest = build(material, split=CUTS)["manifest"]
+    [item] = manifest["items"]
+    assert item["split"] == "dev"
+    item["split"] = "train"
+    manifest["counts"]["splits"] = {"train": 1}
+    manifest["digest"] = digest({k: v for k, v in manifest.items() if k != "digest"})
+    result = recheck_dataset(manifest, material, at=AT, exclusion=NONE, withdrawn=[])
+    assert result["problems"] == [{"id": item["id"], "reason": "split_changed"}]
+
+
+def test_resealed_group_labels_cannot_split_a_near_duplicate() -> None:
+    base = "deposits cover liabilities when the lending pool remains active"
+    materials = [passage("recipe", base), passage("variant", f"{base} and reserve funds remain available")]
+    manifest = build(materials, split=SHARES)["manifest"]
+    first, second = manifest["items"]
+    assert first["group"] == second["group"]
+    second["group"] = "grp_" + "f" * 24
+    second["split"] = next(s for s in SHARES["shares"] if s != first["split"])
+    manifest["counts"].update(groups=2, splits={first["split"]: 1, second["split"]: 1})
+    manifest["digest"] = digest({k: v for k, v in manifest.items() if k != "digest"})
+    result = recheck_dataset(manifest, materials, at=AT, exclusion=NONE, withdrawn=[])
+    assert result["problems"] == [{"id": item["id"], "reason": "split_changed"} for item in (first, second)]
 
 
 # Facts and rows
@@ -106,7 +145,8 @@ def test_a_use_needs_a_decision_of_another_person_for_exactly_this_manifest() ->
     assert code(lambda: _use(ms, m, simulated=False)) == "authentication_required"
     assert code(lambda: _use(ms, m, recheck=None)) == "recheck_missing"
     assert code(lambda: _use(ms, m, recheck=recheck_dataset(other, ms, at=AT, exclusion=NONE, withdrawn=[]))) == "recheck_missing"
-    old = recheck_dataset(m, ms, at="2026-05-31T00:00:00Z", exclusion=NONE, withdrawn=[])
+    assert code(lambda: recheck_dataset(m, ms, at="2026-05-31T00:00:00Z", exclusion=NONE, withdrawn=[])) == "dataset_input"
+    old = recheck_dataset(m, ms, at="2026-06-02T00:00:00Z", exclusion=NONE, withdrawn=[])
     assert old["usable"] and code(lambda: _use(ms, m, recheck=old)) == "recheck_missing"
     assert code(lambda: _use(ms, m, withdrawn=["doc.a"])) == "dataset_not_usable"
     assert code(lambda: _use([], build([])["manifest"])) == "dataset_not_usable"
@@ -126,7 +166,9 @@ def test_the_authority_is_asked_for_exactly_this_use() -> None:
         asked.append(request)
         return envelope["decision"]
 
-    assert _use(ms, m, simulated=False, authenticate=authenticate, decision={"decision": _decision(m)})["authenticated"] is True
+    assert code(lambda: _use(ms, m, simulated=False, authenticate=authenticate, decision={"decision": _decision(m)})) == "authentication_required"
+    assert not asked
+    assert _use(ms, m, authenticate=authenticate, decision={"decision": _decision(m)})["authenticated"] is False
     assert asked == [{"purpose": "dataset_use", "subject": use_subject(m), "at": AT}]
 
 
@@ -146,6 +188,27 @@ def test_a_manifest_that_was_right_is_checked_against_the_stores_of_today() -> N
     assert late["problems"] == [{"id": "doc.a", "reason": "evaluation_material"}]
 
 
+def test_exclusion_of_a_source_alias_invalidates_existing_copies_and_descendants() -> None:
+    original = passage("original")
+    alias = passage("alias", source_digest=original["source_digest"])
+    child = passage("child", depends_on=["doc.alias"])
+    current = [original, alias, child]
+    manifest = build(current)["manifest"]
+    exclusion = exclusion_list(version="v2", ids=[original["source_id"]])
+    assert build(current, exclusion=exclusion)["report"]["reasons"] == {"evaluation_material": 3}
+    assert recheck_dataset(manifest, current, at=AT, exclusion=exclusion, withdrawn=[])["problems"] == [
+        {"id": x["id"], "reason": "evaluation_material"} for x in manifest["items"]
+    ]
+
+
+def test_recheck_refuses_a_passage_now_effective_after_the_frozen_cutoff() -> None:
+    original = passage("source")
+    manifest = build([original], as_of="2026-03-01T00:00:00Z")["manifest"]
+    moved = {**original, "valid_from": "2026-04-01T00:00:00Z"}
+    check = recheck_dataset(manifest, [moved], at=AT, exclusion=NONE, withdrawn=[])
+    assert check["problems"] == [{"id": "doc.source", "reason": "not_yet_known"}]
+
+
 # Snapshot
 
 
@@ -160,10 +223,13 @@ def test_a_snapshot_is_the_same_file_every_time_and_any_change_shows() -> None:
     assert code(lambda: check_snapshot(s["data"], s["receipt"], m)) == "snapshot_not_authenticated", "a simulated approval is no approval"
     check = partial(check_snapshot, simulated=True)
     check(s["data"], s["receipt"], m)
-    real = take_snapshot(m, ms, {"decision": _decision(m)}, **{**given, "simulated": False, "authenticate": lambda envelope, _: envelope["decision"]})
-    check_snapshot(real["data"], real["receipt"], m)
-    bare = {k: v for k, v in real["receipt"].items() if k not in ("digest", "permit")}
-    assert code(lambda: check(real["data"], {**bare, "digest": digest(bare)}, m)) == "snapshot_receipt_changed"
+    assert code(lambda: take_snapshot(m, ms, {"decision": _decision(m)}, **{**given, "simulated": False,
+                "authenticate": lambda envelope, _: envelope["decision"]})) == "authentication_required"
+    spoofed = {**s["receipt"], "permit": {**s["receipt"]["permit"], "authenticated": True}}
+    spoofed["digest"] = digest({k: v for k, v in spoofed.items() if k != "digest"})
+    assert code(lambda: check_snapshot(s["data"], spoofed, m)) == "snapshot_not_authenticated"
+    bare = {k: v for k, v in s["receipt"].items() if k not in ("digest", "permit")}
+    assert code(lambda: check(s["data"], {**bare, "digest": digest(bare)}, m)) == "snapshot_receipt_changed"
     assert code(lambda: check(s["data"] + b"{}\n", s["receipt"], m)) == "snapshot_changed"
     assert code(lambda: check(s["data"], {**s["receipt"], "items": 9}, m)) == "snapshot_receipt_changed"
     assert code(lambda: check(s["data"], s["receipt"], build(ms[:1], purpose="research")["manifest"])) == "snapshot_changed"
@@ -196,8 +262,9 @@ def test_a_withdrawal_ends_every_dataset_and_everything_made_from_it() -> None:
 
 
 def test_a_record_that_only_depends_on_a_withdrawn_one_counts_when_the_materials_are_given() -> None:
-    ms = [passage("a"), passage("b", depends_on=["doc.a"])]
-    m = build(ms[1:])["manifest"]
+    child = passage("b")
+    m = build([child])["manifest"]
+    ms = [passage("a"), {**child, "depends_on": ["doc.a"]}]
     assert dataset_impact([m], [], ["doc.a"])["datasets"] == [] and dataset_impact([m], [], ["doc.a"], ms)["datasets"][0]["items"] == ["doc.b"]
 
 
@@ -212,7 +279,7 @@ def test_overlap_names_what_two_datasets_share() -> None:
     a = build([passage("a"), passage("b", family="f"), passage("c")])["manifest"]
     b = build([passage("d", family="f"), passage("e", source="c"), passage("g")])["manifest"]
     r = overlap(a, b)
-    assert r["separate"] is False and r["shared"] == {"family": 1, "source": 1} and r["items"] == [["doc.b", "doc.c"], ["doc.d", "doc.e"]]
+    assert r["separate"] is False and r["shared"] == {"family": 1, "source": 1, "source_digest": 1} and r["items"] == [["doc.b", "doc.c"], ["doc.d", "doc.e"]]
     assert overlap(a, build([passage("x")])["manifest"])["separate"] is True and r["near_duplicates"] == "not_compared"
 
 

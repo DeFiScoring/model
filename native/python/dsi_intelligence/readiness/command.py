@@ -18,10 +18,12 @@ from .text import render
 
 NAME = "readiness"
 SUMMARY = (
-    "The next blocked step of each specialist, from finished summaries. It runs, approves and changes nothing: "
-    "readiness report [SUMMARY.json...] [--at TIME --max-age-days N --text] | readiness compare OLD.json NEW.json"
+    "Specialist readiness from current local sources or saved reports. "
+    "readiness report [SUMMARY.json...] [--text --max-age-days N] "
+    "[--at TIME --historical | --sources FILE [--rehearsal]] | readiness compare OLD.json NEW.json"
 )
 _LIMIT = 16 * 1024 * 1024
+_AUTHORITY = ("program", "state", "anchor", "policy", "tools")
 
 
 def _usage() -> NoReturn:
@@ -44,9 +46,19 @@ def _report_file(file: str) -> Any:
         fail("usage", "not_a_readiness_report")
 
 
+def _source_file(file: str) -> Any:
+    try:
+        return strict(_bytes(file))
+    except (ValueError, RecursionError, DsiError):
+        fail("usage", "readiness_source_unreadable")
+
+
 def run(argv: Sequence[str], io: Any, *, clock: Callable[[], float] = lambda: time.time() * 1000) -> int:
     try:
-        values, words = parse(argv, {"at": "text", "max-age-days": "text", "text": "flag"}, positionals=True)
+        values, words = parse(argv, {
+            **dict.fromkeys(("at", "max-age-days", "sources", *_AUTHORITY), "text"),
+            **dict.fromkeys(("text", "historical", "rehearsal"), "flag"),
+        }, positionals=True)
     except OptionError:
         _usage()
     days = values.get("max-age-days", "90")
@@ -54,7 +66,18 @@ def run(argv: Sequence[str], io: Any, *, clock: Callable[[], float] = lambda: ti
         _usage()
     match words:
         case ["report", *files]:
-            r = report(read(map(_bytes, files)), at=values.get("at") or iso(clock()), max_age_days=int(days))
+            summaries = read(map(_bytes, files), historical=bool(values.get("historical")))
+            authority = {k: values[k] for k in _AUTHORITY if k in values}
+            if "sources" in values:
+                if "at" in values or summaries.historical:
+                    _usage()
+                from .live import observe
+
+                observe(summaries, _source_file(values["sources"]), authority=authority, clock=clock, read=_source_file,
+                        rehearsal=bool(values.get("rehearsal")))
+            elif authority or values.get("rehearsal"):
+                _usage()
+            r = report(summaries, at=values.get("at") or iso(clock()), max_age_days=int(days))
             io.out(render(r) if values.get("text") else pretty(r))
             return EXIT["ok"]
         case ["compare", old, new] if not values:

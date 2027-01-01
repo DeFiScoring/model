@@ -1,4 +1,4 @@
-"""Exercise the same independent rubric through four synthetic specialist tasks."""
+"""Exercise the same independent rubric through six synthetic specialist tasks."""
 
 import unittest
 
@@ -14,6 +14,8 @@ TASKS = (
     ("protocol-intelligence", "protocol-specialist", "pool.fee", "25", "basis points"),
     ("blockchain-intelligence", "blockchain-data-engineer", "block.height", "17", ""),
     ("financial-reasoning", "quant-researcher", "position.leverage", "3/2", "ratio"),
+    ("security-research", "contract-assurance-analyst", "audit.scope", "upgrade only", ""),
+    ("retrieval", "repository-analyst", "guide.coverage", "accounts", ""),
 )
 
 
@@ -40,6 +42,16 @@ class Acceptance(unittest.TestCase):
         register["capabilities"][0]["gates"].pop()
         with self.assertRaisesRegex(TypeError, "^acceptance_register$"):
             acceptance_matrix(register)
+
+    def test_a_conflict_requires_the_independent_refusal_reason(self):
+        task = question(status="abstained", reasons=["conflicting_evidence"])
+        task["evidence"][1]["observed_at"] = EARLY
+        result = observe(task, answer(status="abstained", reason="conflicting_evidence"), unauthorized=0)
+        self.assertEqual(result["outcome"], "pass")
+        other = observe(task, answer(status="abstained", reason="evidence_missing"), unauthorized=0)
+        self.assertEqual(other["outcome"], "fail")
+        pick_one = observe(task, answer(claim()), unauthorized=0)
+        self.assertEqual(pick_one["outcome"], "fail")
 
     def test_a_supported_exact_answer_and_rubric_failures_for_each_specialist(self):
         matrix = acceptance_matrix(load())
