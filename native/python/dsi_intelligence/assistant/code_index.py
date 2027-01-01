@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from collections import deque
 from collections.abc import Iterable, Mapping
+from functools import lru_cache
 from math import floor
 from pathlib import Path
 from types import MappingProxyType
@@ -46,9 +47,15 @@ def _known(extractor: Any) -> bool:
     return (extractor.get("name"), extractor.get("version")) == NATIVE and extractor.get("evaluation") == EVALUATION_DIGEST
 
 
-def _legacy_respects_exclusions(index: Index, clone: str | Path | None, commit: str) -> bool:
+@lru_cache(maxsize=32)
+def held_blobs(clone: str | Path, commit: str) -> frozenset[str]:
+    """Nonempty Git objects reserved for evaluation at this exact revision."""
+    return evaluation_contents((e.path, e.oid, e.bytes) for e in list_tree(clone, commit) if e.type == "blob" and e.valid_path)
+
+
+def _respects_exclusions(index: Index, clone: str | Path, commit: str) -> bool:
     files = index.get("files")
-    if clone is None or not isinstance(files, dict):
+    if not isinstance(files, dict):
         return False
     tree = {e.path: e for e in list_tree(clone, commit) if e.type == "blob" and e.valid_path}
     held = evaluation_contents((p, e.oid, e.bytes) for p, e in tree.items())
@@ -59,7 +66,7 @@ def _legacy_respects_exclusions(index: Index, clone: str | Path | None, commit: 
 
 
 def load_index(dir: str | Path, repo: str, commit: str, *, clone: str | Path | None = None) -> dict[str, Any]:
-    """{index, digest, facts, facts_digest}. A damaged file, one of another extractor and one of another commit are refused."""
+    """Read an index only after checking its extractor and every path and blob against the pinned clone."""
     try:
         raw = _file_of(dir, repo, commit).read_bytes()
     except FileNotFoundError:
@@ -77,7 +84,7 @@ def load_index(dir: str | Path, repo: str, commit: str, *, clone: str | Path | N
         fail("drift", "index_corrupt")
     extractor = index.get("extractor")
     legacy = isinstance(extractor, dict) and extractor.get("digest") == EXTRACTOR["digest"]
-    usable = _legacy_respects_exclusions(index, clone, commit) if legacy else _known(extractor)
+    usable = (legacy or _known(extractor)) and clone is not None and _respects_exclusions(index, clone, commit)
     if not usable:
         fail("drift", "index_not_reusable", "the extractor or evaluation policy changed, run a full build")
     return built

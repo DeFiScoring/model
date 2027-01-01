@@ -96,13 +96,8 @@ def check_review(review: Any, draft: Record, log: list[Record] | None = None) ->
         _malformed("fields")
     if same_identity(review["reviewer"], draft["exported_by"]):
         refuse("self_review", "the exporter cannot open a file")
-    by_key, closed = {m["source_key"]: m for m in draft["members"]}, _evaluation_keys(log or [])
-    # The same bytes under another name are the same answers.
-    marks = closed | {k for x in review["items"] if isinstance(x, dict) and x.get("eval_holdout") is True and isinstance(k := x.get("source_key"), str)}
-    same_bytes = {
-        m["sha256"] for m in draft["members"]
-        if m["bytes"] and (m.get("eval_holdout") is True or m["source_key"] in marks or evaluation_path(m["path"]))
-    }
+    by_key = {m["source_key"]: m for m in draft["members"]}
+    closed = _evaluation_members(draft, log or [], review["items"])
     seen: set[str] = set()
     for x in review["items"]:
         if not isinstance(x, dict) or any(k not in x for k in _ITEM) or any(k not in _ITEM + _OPTIONAL for k in x):
@@ -118,15 +113,27 @@ def check_review(review: Any, draft: Record, log: list[Record] | None = None) ->
         seen.add(key)
         if m["sha256"] != x["sha256"]:
             refuse("review_of_other_bytes", "the file changed after it was reviewed")
-        marked = x.get("eval_holdout") is True or m.get("eval_holdout") is True or key in closed
-        if x["disposition"] == "import" and (marked or evaluation_path(m["path"]) or m["sha256"] in same_bytes):
+        if x["disposition"] == "import" and key in closed:
             refuse("evaluation_material", "a file of the evaluation stays closed")
     return review
 
 
-def _evaluation_keys(log: list[Record]) -> set[str]:
-    """Sources that any review ever named as evaluation material. A later review that leaves this out does not open them."""
-    return {i["source_key"] for e in log for i in e["review"]["items"] if i.get("eval_holdout") is True}
+def _evaluation_members(draft: Record, log: list[Record], proposed: Iterable[Any] = ()) -> set[str]:
+    """Protect reviewed source identities and their nonempty bytes, including aliases in the current inventory."""
+    reviews = [i for e in log for i in e["review"]["items"]]
+    reviews.extend(proposed)
+    marked = [
+        i for i in reviews if isinstance(i, dict) and i.get("eval_holdout") is True
+        and isinstance(i.get("source_key"), str) and is_digest(i.get("sha256"))
+    ]
+    closed = {i["source_key"] for i in marked}
+    hashes = {i["sha256"] for i in marked}
+    for m in draft["members"]:
+        if m["source_key"] in closed or m.get("eval_holdout") is True or evaluation_path(m["path"]):
+            closed.add(m["source_key"])
+            if m["bytes"]:
+                hashes.add(m["sha256"])
+    return closed | {m["source_key"] for m in draft["members"] if m["bytes"] and m["sha256"] in hashes}
 
 
 def _decisions(log: list[Record]) -> dict[str, Record]:
@@ -154,17 +161,19 @@ def _status_of(m: Record, d: Record | None, draft: Record) -> str:
 
 def review_queue(*, draft: Record, report: Record, change: Record, log: list[Record]) -> Record:
     """What a person still has to look at, most useful first. report and change come from the last inventory."""
-    last, closed = _decisions(log), _evaluation_keys(log)
+    last, closed = _decisions(log), _evaluation_members(draft, log)
     needed = {p: line["id"] for line in report["lines"] for p in line["paths"]}
     status = {line["path"]: line["status"] for line in change["lines"]}
     same = {p: [x for x in group if x != p] for group in change["duplicates"] for p in group}
     items = []
     for m in draft["members"]:
         d = last.get(m["source_key"])
+        protected = m["source_key"] in closed
         items.append({
-            "source_key": m["source_key"], "path": m["path"], "sha256": m["sha256"], "bytes": m["bytes"], "status": _status_of(m, d, draft),
+            "source_key": m["source_key"], "path": m["path"], "sha256": m["sha256"], "bytes": m["bytes"],
+            "status": "kept_closed" if protected and d is not None else _status_of(m, d, draft),
             "change": status.get(m["path"], "added"), "required_export": needed.get(m["path"]), "same_content_as": same.get(m["path"], []),
-            **({"evaluation_material": True} if m.get("eval_holdout") or m["source_key"] in closed else {}),
+            **({"evaluation_material": True} if protected else {}),
             **({"last_review": {k: d[k] for k in ("reviewer", "decided_at", "disposition")}} if d else {}),
         })
     urgency = {"changed_since_review": 0, "to_review": 2}
@@ -191,13 +200,13 @@ def approved_manifest(*, draft: Record, log: list[Record]) -> Record:
     Everything else stays on hold, so a changed file closes itself. The date moves with the newest review, because the importer
     refuses to loosen a label for a second export of the same time.
     """
-    last, closed = _decisions(log), _evaluation_keys(log)
+    last, closed = _decisions(log), _evaluation_members(draft, log)
     used: list[Record] = []
 
     def member(m: Record) -> Record:
         d = last.get(m["source_key"])
         if m["source_key"] in closed:
-            return {**m, "eval_holdout": True}
+            return {**m, "disposition": "hold", "eval_holdout": True}
         if d is None or d["sha256"] != m["sha256"] or _own(d, draft):
             return m
         used.append(d)

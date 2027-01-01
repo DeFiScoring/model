@@ -17,11 +17,11 @@ from types import MappingProxyType
 from typing import Any
 
 from ..core.canonical import digest, sha256, u16
-from ..core.errors import fail
+from ..core.errors import DsiError, fail
 from ..core.git import git_read, is_ancestor, read_blobs
 from ..core.times import iso
 from ..knowledge.release.exclusion import excluded
-from .code_index import Index, impact, key_of
+from .code_index import Index, held_blobs, impact, key_of
 from .evidence import citation_problem, git_citation, held_out_path, source_evidence
 from .patterns import rx, units
 from .plain_text import shown_text
@@ -32,6 +32,7 @@ _TOOL = MappingProxyType({"id": "tool.repository-facts", "role": "repository-ana
 _LOW = frozenset(("test", "fixture", "test-support"))
 #: A name with more definitions than this is too vague to follow links from.
 _MAX_DEFINITIONS = 3
+_COMMIT = rx(r"[0-9a-f]{40}")
 _VALUE_NAME = rx(r"^[\w$.]+$")
 _VALUE_FILE = rx(r"\.(?:m?js|cjs|ts|tsx|json|jsonc|md|sql|toml|ya?ml|py|rs)$")
 _LINKED = {
@@ -113,7 +114,20 @@ class RepositoryFacts:
         return citation["commit"] != self.commit and is_ancestor(self._clone, citation["commit"], self.commit)
 
     def verify(self, citation: Mapping[str, Any], text: str, *, as_of: str | None = None) -> str | None:
-        return citation_problem(self._clone, citation, text) if citation["kind"] == "git" else "document_not_verifiable"
+        if citation["kind"] != "git":
+            return "document_not_verifiable"
+        commit = citation["commit"]
+        if not isinstance(commit, str) or _COMMIT.fullmatch(commit) is None:
+            return "citation_unreadable"
+        try:
+            if self._protected(citation["path"], citation["blob"], commit):
+                return "evaluation_material"
+        except DsiError:
+            return "citation_unreadable"
+        return citation_problem(self._clone, citation, text)
+
+    def _protected(self, path: str, blob: str, commit: str) -> bool:
+        return held_out_path(path) or blob in held_blobs(self._clone, self.commit) or blob in held_blobs(self._clone, commit)
 
     def answer(self, question: str, *, as_of: str | None = None) -> dict[str, Any] | None:
         q = interpret(question, self._index)
@@ -182,7 +196,13 @@ class RepositoryFacts:
         **more: Any,
     ) -> dict[str, Any]:
         found, items, facts, seen = set(gaps), {}, [], set()
-        order = self._ordered(rows)
+        order = []
+        for r in self._ordered(rows):
+            at = r["at"]
+            if self._protected(at["path"], self._blob_of(at), at.get("commit", self.commit)):
+                found.add("evaluation_material_left_out")
+            else:
+                order.append(r)
         self._load(self._blob_of(r["at"]) for r in order[: self._limit])
         for r in order:
             if r["text"] in seen:
@@ -193,7 +213,7 @@ class RepositoryFacts:
             item = self._item(r)
             e = item["evidence"]
             c = e["citations"][0]
-            if held_out_path(c["path"]) or excluded(self._exclusion, {"citation": c, "digest": e["content_digest"]}):
+            if excluded(self._exclusion, {"citation": c, "digest": e["content_digest"]}):
                 found.add("evaluation_material_left_out")
                 continue
             items[e["id"]] = item
@@ -322,10 +342,15 @@ class RepositoryFacts:
             gaps["history_truncated"] = None
         # One process reads the object names of all commits.
         asked = "".join(f"{c['sha']}:{path}\n" for c in log).encode("utf-8", "surrogatepass")
-        out = git_read(self._clone, ["cat-file", "--batch-check=%(objecttype) %(objectname)"], stdin=asked)[1].split(b"\n") if log else []
-        for c, row in zip(log, out, strict=False):
-            c["blob"] = row[5:].decode("latin-1") if row.startswith(b"blob ") else None
-        return log
+        out = git_read(self._clone, ["cat-file", "--batch-check=%(objecttype) %(objectname)"], stdin=asked)[1].splitlines() if log else []
+        permitted = []
+        for c, row in zip(log, out, strict=True):
+            blob = row[5:].decode("latin-1") if row.startswith(b"blob ") else None
+            if blob and self._protected(path, blob, c["sha"]):
+                gaps["evaluation_material_left_out"] = None
+                continue
+            permitted.append({**c, "blob": blob})
+        return permitted
 
     def _version_row(self, n: Mapping[str, Any], log: Sequence[Row], i: int, says: str, span: Mapping[str, int]) -> Row:
         c = log[i]

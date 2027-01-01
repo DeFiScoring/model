@@ -47,7 +47,7 @@ A paraphrase, a file with one more space, or a name in another alphabet is not f
 
 ## What it binds
 
-- **Index:** `extractor.evaluation` and the policy digest name the rules. Go and Python refuse an index with others.
+- **Index:** `extractor.evaluation` and the policy digest name the rules. Go and Python refuse a native index with older rules. Before serving content, the assistant also compares each indexed path and blob with the pinned tree.
 - **Word cache of the assistant:** its key covers this file, the code that reads it and the exclusion list.
 - **Worktree and runner:** both make the tree from Git for each job and compare its digest. Nobody may write over a file that was left out.
 
@@ -55,7 +55,8 @@ A paraphrase, a file with one more space, or a name in another alphabet is not f
 
 - Three sets in `migration/domain/monitoring/vectors/sets/` equal files in `test/domain/anomalies/evaluation/`, so all readers hold them. A job of the runner cannot run the tests that read them. The `evaluation.v1.json` next to them and `native/python/tests/protocols/fixtures/answers.v1.json` are held by name.
 - An index of the frozen JavaScript version is readable after the assistant checks each indexed path and blob against the pinned Git tree and the current exclusion rules. If the check refuses an index, rebuild it with the Go program. Go indexes produced with older policy digests also need a full rebuild before incremental updates.
-- The intake review checks the bytes shared with a named evaluation file even when an older draft lacks the evaluation label. Admissions from individual citations still require the evaluation owner's current exclusion list.
+- The intake review, queue and import manifest close exact aliases of evaluation bytes from the current inventory and the review history. A prior approval cannot reopen them. Admissions from individual citations still require the evaluation owner's current exclusion list.
+- Repository history checks protected Git blobs at the cited revision and at the current pinned revision before reading text. An ordinary path with a previously restricted version can still serve its permitted versions.
 
 
 ## Reproduce the handoff
@@ -65,7 +66,7 @@ The rule document has SHA-256 `f18be0705903891db2e0e62476967e1c0098f8981d908f098
 ```bash
 (cd native/go && go test ./internal/evalpath ./internal/index ./internal/planning ./internal/repair ./internal/worktree)
 (cd native/rust && cargo test --locked -p dsi-isolation --test refusals evaluation)
-(cd native/python && uv run --locked pytest tests/assistant/test_code_index.py tests/intake/test_operator.py tests/datasets)
+(cd native/python && uv run --locked pytest tests/assistant/test_code_index.py tests/assistant/test_facts.py tests/intake/test_operator.py tests/datasets)
 (cd native/python/eval && uv run --locked python -m unittest tests.native.test_marker_trial)
 ```
 
