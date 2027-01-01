@@ -54,7 +54,7 @@ fn a_call_that_is_wrong_in_itself_is_refused() {
     let evidence = swap()["evidence"][0].clone();
     let many = vec![evidence.clone(); 257];
     let cases: &[(&str, Value, &str)] = &[
-        ("schema", json!("dsi.domain-call/2"), "call_schema_unknown"),
+        ("schema", json!("dsi.domain-call/3"), "call_schema_unknown"),
         ("method", json!("liquidity.best_guess"), "method_unknown"),
         ("method", json!("../../bin/sh"), "method_unknown"),
         ("method", json!("https://example.invalid/run"), "method_unknown"),
@@ -101,6 +101,41 @@ fn a_call_that_is_wrong_in_itself_is_refused() {
     assert_eq!(run(SWAP, large).unwrap_err(), "input_too_large");
     let more = json!({ "amount_in": "1", "reserve_in": "1", "reserve_out": "1", "fee": "0" });
     assert_eq!(run(SWAP, more).unwrap_err(), "input_malformed", "a field that nobody reads");
+}
+
+#[test]
+fn a_bound_call_requires_the_matching_deployment_evidence_units_and_build() {
+    let original = swap();
+    let e = &original["evidence"][0];
+    let b = build();
+    let units = ask(&original).unwrap().receipt["method"]["units"].clone();
+    let deployment = json!({"id":"synthetic.pool", "chain_id":e["chain_id"], "block":e["block"], "evidence_digest":e["digest"]});
+    let mut v = original;
+    v["binding"] = json!({"units":units, "engine":{"digest":b.digest,"version":b.version}, "deployment":deployment});
+    assert_eq!(code(&v), "call_malformed", "a v1 call cannot carry a v2 binding");
+    v["schema"] = json!("dsi.domain-call/2");
+    assert_eq!(code(&v), "deployment_evidence_mismatch", "a block alone does not identify a deployment");
+    v["evidence"][0]["deployment_id"] = json!("synthetic.pool");
+    let a = ask(&v).unwrap();
+    assert_eq!(a.receipt["schema"], "dsi.domain-receipt/2");
+    assert_eq!(a.receipt["binding"], v["binding"]);
+    assert_eq!(a.result["amount_out"], "90");
+    assert_eq!(code(&put(v.clone(), "binding", Value::Null)), "call_malformed");
+    for (field, replacement, expected) in [
+        ("binding.units", json!("USD"), "tool_units_changed"),
+        ("binding.engine.digest", json!("a".repeat(64)), "tool_mismatch"),
+        ("binding.engine.version", json!("0.0.0"), "tool_mismatch"),
+        ("binding.deployment.evidence_digest", json!("a".repeat(64)), "deployment_evidence_mismatch"),
+        ("binding.deployment.chain_id", json!("eip155:137"), "deployment_evidence_mismatch"),
+        ("binding.deployment.block.hash", json!("other"), "deployment_evidence_mismatch"),
+        ("binding.deployment.id", json!("synthetic.other"), "deployment_evidence_mismatch"),
+        ("evidence.0.deployment_id", json!("synthetic.other"), "deployment_evidence_mismatch"),
+    ] {
+        assert_eq!(code(&put(v.clone(), field, replacement)), expected);
+    }
+    let stale = put(v.clone(), "evidence.0.observed_at", json!("2025-01-01T00:00:00Z"));
+    assert_eq!(code(&stale), "evidence_stale");
+    assert_ne!(ask(&stale).unwrap().receipt["call_digest"], a.receipt["call_digest"]);
 }
 
 #[test]

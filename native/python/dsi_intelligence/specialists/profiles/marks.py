@@ -38,18 +38,17 @@ def nature(method: str) -> str | None:
     return _NATURE[max(names, key=len)] if names else None
 
 
-def _of_result(kind: str, receipt: Mapping[str, Any]) -> str | None:
+def result_mark(receipt: Mapping[str, Any]) -> str | None:
     found = nature(receipt["method"])
-    # An exact calculation over an assumption, or one that the sentence itself calls a scenario, is what would be and not what is.
-    return "simulated" if found == "calculated" and (receipt["basis"] == "scenario" or kind == "scenario_result") else found
+    return "simulated" if found == "calculated" and receipt["basis"] == "scenario" else found
 
 
-def mark_of(claim: Mapping[str, Any], kind: str, used: Sequence[Json], receipts: Mapping[str, Json]) -> tuple[str | None, str | None]:
+def mark_of(claim: Mapping[str, Any], used: Sequence[Json], receipts: Mapping[str, Json]) -> tuple[str | None, str | None]:
     """(mark, None) or (None, why the sentence is withheld).
 
     used: the evidence records that it cites. receipts: of the tool results, by evidence ID.
     """
-    marks = {_of_result(kind, receipts[x["id"]]) if x["id"] in receipts else None for x in used if x["kind"] == "computation"}
+    marks = {result_mark(receipts[x["id"]]) if x["id"] in receipts else None for x in used if x["kind"] == "computation"}
     if None in marks:
         return None, "result_of_unknown_nature"
     if len(marks & {"simulated", "estimated"}) == 2:

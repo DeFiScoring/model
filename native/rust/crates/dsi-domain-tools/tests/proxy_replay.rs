@@ -61,7 +61,7 @@ fn upgrade(n: u32, implementation: u32) -> Log {
     Log {
         transaction: hash(n),
         transaction_index: n,
-        log_index: n,
+        log_index: n - 1,
         emitter: address(99),
         topics: vec![UPGRADED.into(), hash(implementation)],
         data: "0x".into(),
@@ -99,6 +99,24 @@ fn seal(capture: &Capture) -> Capture {
 fn propose(replay: &AtCutoff<'_>, capture: &Capture) -> dsi_assurance::Result<dsi_assurance::proxy::Proposals> {
     let sealed = seal(capture);
     interpret(replay, &sealed, &proof(&sealed))
+}
+
+#[test]
+fn a_transaction_hash_cannot_appear_at_two_distinct_block_positions() {
+    let r = replay(true, true);
+    let mut given = capture();
+    let event = upgrade(1, 2);
+    let unrelated = |index, transaction| Log {
+        transaction,
+        transaction_index: index,
+        log_index: index - 1,
+        emitter: address(7),
+        topics: vec![],
+        data: "0x".into(),
+        after: None,
+    };
+    given.blocks[0].logs = vec![event.clone(), unrelated(2, hash(2)), unrelated(3, event.transaction)];
+    assert_eq!(propose(&adapter(&r, SECOND), &given).unwrap_err().code, "log_order_conflict");
 }
 
 fn adapter<'a>(r: &'a Replay, date: &'a str) -> AtCutoff<'a> {
@@ -165,6 +183,49 @@ fn the_old_observation_is_reproducible_after_a_reorg_but_no_longer_current() {
 }
 
 #[test]
+fn a_conflicting_replay_cannot_remove_a_finalized_upgrade() {
+    let before = replay(true, true);
+    let old = propose(&adapter(&before, SECOND), &capture()).unwrap();
+    let mut after = replay(false, true);
+    feed(&mut after, 102, 103, 101, SECOND, true);
+    after.apply_json(&json!({"network":ETH,"op":"head","hash":hash(103)})).unwrap();
+    finality(&mut after, 102, 103);
+    assert_eq!(removed_transitions(&adapter(&after, THIRD), &old).unwrap_err().code, "finalized_proxy_history_conflict");
+}
+
+#[test]
+fn a_later_replay_must_preserve_known_finality_even_if_the_hash_matches() {
+    let before = replay(true, true);
+    let old = propose(&adapter(&before, SECOND), &capture()).unwrap();
+    let restored = replay(false, true);
+    assert_eq!(removed_transitions(&adapter(&restored, THIRD), &old).unwrap_err().code, "finalized_proxy_history_conflict");
+    assert!(removed_transitions(&adapter(&before, SECOND), &old).unwrap().is_empty());
+}
+
+#[test]
+fn a_capture_with_an_omitted_log_cannot_propose_an_upgrade() {
+    let r = replay(true, true);
+    let mut c = capture();
+    c.blocks[0].logs[0].log_index = 1;
+    assert_eq!(propose(&adapter(&r, SECOND), &c).unwrap_err().code, "proxy_log_gap");
+}
+
+#[test]
+fn a_proxy_capture_alone_cannot_explain_code_that_changed_behind_its_beacon() {
+    let r = replay(true, true);
+    let mut c = capture();
+    let beacon = |value| Reading::Slots {
+        words: [(IMPLEMENTATION_SLOT.into(), hash(0)), (BEACON_SLOT.into(), hash(11)), (ADMIN_SLOT.into(), hash(9))].into(),
+        code_hash: Some(code(value)),
+    };
+    c.opening = beacon('a');
+    c.opening_beacon_id = Some("fixture-beacon".into());
+    c.blocks[0].logs.clear();
+    c.blocks[0].closing = beacon('b');
+    assert_eq!(propose(&adapter(&r, SECOND), &c).unwrap_err().code, "beacon_history_required");
+}
+
+#[test]
 fn missing_logs_disagreement_wrong_network_and_unknown_proxy_refuse() {
     let r = replay(true, true);
     let good = capture();
@@ -211,7 +272,7 @@ fn admin_event_checks_both_old_and_new_words() {
     c.blocks[0].logs = vec![Log {
         transaction: hash(1),
         transaction_index: 1,
-        log_index: 1,
+        log_index: 0,
         emitter: address(99),
         topics: vec![ADMIN_CHANGED.into()],
         data: format!("{}{}", hash(9), &hash(10)[2..]),

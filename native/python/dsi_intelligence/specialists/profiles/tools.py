@@ -11,15 +11,16 @@ from typing import Any
 
 from ...core.canonical import digest, sha256
 from ...core.contracts import assert_contract
-from ...core.errors import fail
+from ...core.errors import DsiError, fail
 from ...core.jsre import js
 from ...core.kit import has_exactly, is_digest
 from ...core.times import iso, utc_ms
+from ...domain_tools.calls import checked_call
 
 Json = dict[str, Any]
 #: call(request) -> receipt. "partial", "unknown" and "refused" are answers. A process that fails raises DsiError.
 DomainTools = Callable[[Json], Mapping[str, Any]]
-REQUEST, RECEIPT = "dsi.specialist-tool-request.v1", "dsi.specialist-tool-receipt.v1"
+REQUEST, RECEIPT = "dsi.specialist-tool-request.v2", "dsi.specialist-tool-receipt.v1"
 _REQUEST = ("method", "chain_id", "numeraire", "inputs", "evidence_digests")
 _RECEIPT = (
     "schema", "method", "engine", "request_digest", "status", "reason", "output", "units", "notes", "basis", "output_digest", "synthetic", "origin")
@@ -31,7 +32,8 @@ _FIGURES = "\nfigures:\n"
 def domain_request(asked: Mapping[str, Any], task: Mapping[str, Any]) -> Json:
     """What the task asks of a tool, with the time, revision, age limit, access class and chains of the task."""
     of_task = {k: task[k] for k in ("as_of", "revision", "max_age_seconds", "classification")}
-    return {"schema": REQUEST, **{k: asked[k] for k in _REQUEST}, **of_task, "subject_chains": task["subject"]["chain_ids"]}
+    subject = {**task["subject"], "chain_ids": list(task["subject"]["chain_ids"])}
+    return {"schema": REQUEST, **{k: asked[k] for k in _REQUEST}, **of_task, "subject_chains": subject["chain_ids"], "subject": subject}
 
 
 def request_problem(asked: Any) -> str | None:
@@ -64,6 +66,103 @@ def _leaves(v: Any, at: str = "") -> list[tuple[str, str]]:
     return [(at, text)]
 
 
+def native_notes(origin: Mapping[str, Any]) -> list[str]:
+    method = origin["method"]
+    return [f"units: {method['units']}", f"rounding: {method['rounding']}", *(f"assumption: {a}" for a in method["assumptions"])]
+
+
+def _observations_match(origin: Mapping[str, Any], records: Sequence[Mapping[str, Any]]) -> bool:
+    now = utc_ms(origin["as_of"])
+    if now is None or origin["basis"] != ("scenario" if any(e["basis"] == "assumed" for e in records) else "observed"):
+        return False
+    carries_value = origin.get("state") in ("calculated", "partial")
+    for e in records:
+        observed, known = utc_ms(e["observed_at"]), utc_ms(e["known_at"])
+        if observed is None or known is None or max(observed, known) > now:
+            return False
+        if e["basis"] == "observed" and (observed > known or (carries_value and now - observed > origin["max_age_seconds"] * 1000)):
+            return False
+    return True
+
+
+def _deployment_matches(deployment: Mapping[str, Any], request: Json, records: Sequence[Mapping[str, Any]]) -> bool:
+    chain = deployment["chain_id"]
+    if deployment["id"] != request["subject"]["deployment"] or chain not in request["subject_chains"] or request["chain_id"] not in (None, chain):
+        return False
+    block = request["inputs"].get("block", deployment["block"])
+    return (digest(block) in (digest(deployment["block"]), digest(deployment["block"]["position"]))
+            and request["inputs"].get("deployment_id", deployment["id"]) == deployment["id"]
+            and (request["chain_id"] is not None or all(e["chain_id"] in (None, chain) for e in records))
+            and any(e["basis"] == "observed" and e["chain_id"] == chain and e.get("deployment_id") == deployment["id"]
+                    and e["block"] == deployment["block"] and e["digest"] == deployment["evidence_digest"] for e in records))
+
+
+def _native_origin_matches(r: Json, request: Json) -> bool:
+    """Reconstruct the Rust call sealed by the origin and check its projection into the specialist receipt."""
+    origin = r["origin"]
+    if not isinstance(origin, Mapping) or origin.get("schema") not in ("dsi.domain-receipt/1", "dsi.domain-receipt/2"):
+        return False
+    native_tool = origin.get("tool")
+    if native_tool != {"name": r["engine"]["name"], "version": r["engine"]["version"], "digest": r["engine"]["build_digest"]}:
+        return False
+    method = origin.get("method")
+    if not isinstance(method, Mapping) or method.get("id") != request["method"] or not isinstance(method.get("version"), str):
+        return False
+    if not all(isinstance(method.get(k), str) for k in ("units", "rounding")):
+        return False
+    if not isinstance(method.get("assumptions"), list) or not all(isinstance(a, str) for a in method["assumptions"]) or r["notes"] != native_notes(origin):
+        return False
+    if any(origin.get(k) != request[k] for k in ("as_of", "chain_id", "revision", "numeraire")) or origin.get("basis") != r["basis"]:
+        return False
+    if origin.get("evidence_class") != "deterministic_calculation" or r["units"] or origin.get("input_digest") != digest(request["inputs"]):
+        return False
+    if request["max_age_seconds"] is not None and origin.get("max_age_seconds") != request["max_age_seconds"]:
+        return False
+    records = origin.get("evidence")
+    if not isinstance(records, list) or not all(isinstance(e, Mapping) for e in records):
+        return False
+    if [e.get("digest") for e in records] != request["evidence_digests"]:
+        return False
+    chains = request["subject_chains"]
+    if request["chain_id"] is None and chains and any(e.get("chain_id") is not None and e.get("chain_id") not in chains for e in records):
+        return False
+    rebuilt = {k: origin.get(k) for k in ("as_of", "chain_id", "revision", "numeraire", "max_age_seconds", "evidence", "input_digest")}
+    rebuilt.update(schema="dsi.domain-call/1", method=request["method"], method_version=method["version"], input=request["inputs"])
+    if origin["schema"] == "dsi.domain-receipt/2":
+        binding = origin.get("binding")
+        if (not has_exactly(binding, ("units", "engine", "deployment")) or binding["units"] != method["units"]
+                or binding["engine"] != {"version": native_tool["version"], "digest": native_tool["digest"]}):
+            return False
+        rebuilt.update(schema="dsi.domain-call/2", binding=binding)
+    try:
+        checked = checked_call(rebuilt)
+    except DsiError:
+        return False
+    deployment = checked.get("binding", {}).get("deployment")
+    if deployment is not None and not _deployment_matches(deployment, request, records):
+        return False
+    if digest(checked) != origin.get("call_digest") or not _observations_match(origin, records):
+        return False
+    if r["status"] == "refused" and r["reason"] == "result_too_long_to_cite":
+        return origin.get("state") in ("calculated", "partial") and r["output_digest"] is None
+    state = {"ok": "calculated", "partial": "partial", "unknown": "abstained"}.get(r["status"])
+    return ((origin.get("state"), origin.get("reason")) == (state, r["reason"])
+            and origin.get("result_digest") == digest(r["output"]))
+
+
+def native_origin(r: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    origin = r["origin"]
+    if r["engine"]["name"] == "domain-tools" and isinstance(origin, Mapping) and origin.get("schema") in ("dsi.domain-receipt/1", "dsi.domain-receipt/2"):
+        return origin
+    return None
+
+
+def _synthetic_adapter(r: Mapping[str, Any]) -> bool:
+    """Existing in-process fixtures carry tool metadata without a native receipt."""
+    origin = r["origin"]
+    return r["synthetic"] and has_exactly(origin, ("tool", "method", "basis"))
+
+
 def check_receipt(r: Any, request: Json) -> Json:
     """The receipt, when it answers this request and is whole. Anything else ends the run: a damaged result is no gap."""
     if not has_exactly(r, _RECEIPT) or r["schema"] != RECEIPT:
@@ -85,15 +184,19 @@ def check_receipt(r: Any, request: Json) -> Json:
     if r["reason"] is not None and (not isinstance(r["reason"], str) or not _CODE.search(r["reason"])):
         fail("drift", "tool_receipt_malformed")
     if r["status"] in ("unknown", "refused"):
-        return dict(r) if r["output"] is None else fail("drift", "tool_receipt_malformed")
-    if not isinstance(r["output"], Mapping) or not r["output"]:
-        fail("drift", "tool_receipt_malformed")
-    if _inexact(r["output"]):
-        fail("drift", "tool_output_not_exact")
-    if r["output_digest"] != digest(r["output"]):
-        fail("drift", "tool_output_altered")
-    if too_long(r["output"]) or any(not _WORD.search(x) for pair in _leaves(r["output"]) for x in pair):
-        fail("drift", "tool_output_not_readable")
+        if r["output"] is not None or r["output_digest"] is not None:
+            fail("drift", "tool_receipt_malformed")
+    else:
+        if not isinstance(r["output"], Mapping) or not r["output"]:
+            fail("drift", "tool_receipt_malformed")
+        if _inexact(r["output"]):
+            fail("drift", "tool_output_not_exact")
+        if r["output_digest"] != digest(r["output"]):
+            fail("drift", "tool_output_altered")
+        if too_long(r["output"]) or any(not _WORD.search(x) for pair in _leaves(r["output"]) for x in pair):
+            fail("drift", "tool_output_not_readable")
+    if engine["name"] == "domain-tools" and not _synthetic_adapter(r) and not _native_origin_matches(r, request):
+        fail("drift", "tool_receipt_origin_mismatch")
     return dict(r)
 
 
@@ -101,6 +204,12 @@ def too_long(output: Any) -> bool:
     """A result that no model could read as a whole. It is never cut, because a cut one looks whole."""
     leaves = _leaves(output)
     return len(leaves) > MAX_LINES or sum(len(a) + len(b) + 3 for a, b in leaves) > MAX_CHARS
+
+
+def rendered_unit(r: Mapping[str, Any], request: Mapping[str, Any], path: str) -> str:
+    if r["method"] == "exposure.loan_to_value" and path in ("debt", "collateral"):
+        return r["units"].get(path) or request["numeraire"] or ""
+    return r["units"].get(path, "")
 
 
 def render_result(r: Mapping[str, Any], request: Mapping[str, Any]) -> str:
@@ -112,7 +221,7 @@ def render_result(r: Mapping[str, Any], request: Mapping[str, Any]) -> str:
     lines += [f"this result is incomplete: {r['reason']}"] if r["status"] == "partial" else []
     lines += [*r["notes"], _FIGURES.strip("\n")]
     for path, value in _leaves(r["output"]):
-        unit = r["units"].get(path)
+        unit = rendered_unit(r, request, path)
         lines.append(f"{path}: {value} {unit}" if unit else f"{path}: {value}")
     return "\n".join(lines) + "\n"
 
@@ -151,7 +260,11 @@ def not_final(r: Mapping[str, Any]) -> bool:
     if r["method"] != "chain.replay" or r["output"] is None:
         return False
     tip = (r["output"].get("projection") or {}).get("tip")
-    return tip is not None and tip["position"] > r["output"]["finalized"]["position"]
+    if tip is None:
+        return False
+    finalized = r["output"].get("finalized")
+    return (finalized is None or tip["position"] > finalized["position"]
+            or (tip["position"] == finalized["position"] and tip.get("hash") != finalized.get("hash")))
 
 
 def method_problem(methods: Sequence[str], family: Mapping[str, Any]) -> str | None:

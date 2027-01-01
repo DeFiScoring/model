@@ -210,6 +210,7 @@ def test_a_review_does_not_survive_an_upgrade(world: Any) -> None:
     r = ask(world, REVIEW, REVIEW.bad, REVIEW.careful, REVIEW.careless)
     assert shown(r) == [REVIEW.careful[0]] and [c["reason"] for c in r["answer"]["rejected_claims"]] == [REVIEW.why]
     assert "implementation_changed" in json.dumps(r["tool_receipts"][0]["output"])
+    assert "assurance_withheld" in r["escalation"]["reasons"]
 
 
 @needs_programs
@@ -219,6 +220,88 @@ def test_a_review_with_every_part_compared_is_a_full_answer(world: Any) -> None:
     assert (receipt["status"], receipt["reason"], len(shown(r))) == ("ok", None, 1)
     assert receipt["output"]["completeness"]["statement"] == "complete_within_scope" and "incomplete_figures" not in r["uncertainty"]
     assert any("not told which sources were withdrawn" in n for n in receipt["notes"])
+
+
+@needs_programs
+@pytest.mark.parametrize("status", ["observed", "inferred"])
+def test_unconfirmed_incident_is_visible_as_a_review_requirement(status: str, world: Any) -> None:
+    inputs = contract(upgraded=False, settings=True)
+    inputs["records"].append(
+        {
+            "kind": "incident",
+            "id": "one-report",
+            "revision": 1,
+            "subject_ids": ["pool"],
+            "confidence": status,
+            "effective_at": "2025-12-01T00:00:00Z",
+            "known_at": "2025-12-02T00:00:00Z",
+            "evidence": ["synthetic:one-report"],
+        }
+    )
+    statement = ("The assurance comparison is review required.", "completeness.statement: review_required")
+    r = ask(world, REVIEW, inputs, statement)
+    assert shown(r) == [statement[0]]
+    assert r["tool_receipts"][0]["output"]["completeness"]["because"] == f"incident_{status}"
+    assert "assurance_review_required" in r["escalation"]["reasons"]
+
+
+@needs_programs
+def test_source_withdrawal_withholds_the_review_at_the_knowledge_cutoff(world: Any) -> None:
+    inputs = contract(upgraded=False, settings=True)
+    inputs["withdrawn"] = [{"source": "synthetic:doc", "known_at": LATE}]
+    unchanged = ("The assurance comparison is complete within scope.", "completeness.statement: complete_within_scope")
+    future = ask(world, REVIEW, inputs, unchanged)
+    assert shown(future) == [unchanged[0]]
+
+    inputs["withdrawn"] = [{"source": "synthetic:doc", "known_at": EARLY}]
+    withheld = ("The comparison is incomplete, and the assurance statement is withheld.", "completeness.statement: withheld")
+    misleading = ("The comparison is incomplete, and the state is applies.", "state: applies")
+    current = ask(world, REVIEW, inputs, withheld, misleading)
+    assert shown(current) == [withheld[0]]
+    receipt = current["tool_receipts"][0]
+    assert (receipt["status"], receipt["reason"]) == ("partial", "evidence_withdrawn")
+    assert {r["source"] for r in receipt["output"]["completeness"]["withdrawn_evidence"]} == {"synthetic:doc"}
+    assert "assumption: only withdrawals supplied with the request are considered" in receipt["notes"]
+    assert "assurance_withheld" in current["escalation"]["reasons"]
+
+
+@needs_programs
+def test_governance_timeline_preserves_standing_and_withdrawal_in_the_specialist_receipt(world: Any) -> None:
+    inputs = contract(upgraded=False, settings=True)
+    inputs["governance_proposal"] = {"id": "test-proposal", "surface": "governance"}
+    for name, stage, confidence, when in [
+        ("synthetic.proposal", "proposed", "confirmed", "2025-12-01T00:00:00Z"),
+        ("synthetic.queue", "queued", "confirmed", "2025-12-02T00:00:00Z"),
+    ]:
+        inputs["records"].append({
+            "kind": "change", "id": name, "revision": 1, "subject_id": "pool", "surface": "governance",
+            "stage": stage, "confidence": confidence, "proposal_id": "test-proposal", "effective_at": when,
+            "known_at": when, "evidence": [name],
+        })
+    complete_scope = ("The assurance comparison is complete within scope.", "completeness.statement: complete_within_scope")
+    current = ask(world, REVIEW, inputs, complete_scope)
+    timeline = current["tool_receipts"][0]["output"]["governance_timeline"]
+    assert shown(current) == [complete_scope[0]]
+    assert (timeline["chain_id"], timeline["deployment_id"], timeline["status"]) == (ONE, "pool", "recorded")
+    assert [(row["stage"], row["confidence"]) for row in timeline["events"]] == [("proposed", "confirmed"), ("queued", "confirmed")]
+    assert timeline["events"][1]["citation"]["sources"] == ["synthetic.queue"]
+    assert timeline["events"][1]["citation"]["digest"] == digest(inputs["records"][-1])
+
+    inputs["records"][-1]["confidence"] = "disputed"
+    disputed = ask(world, REVIEW, inputs, complete_scope)
+    disputed_timeline = disputed["tool_receipts"][0]["output"]["governance_timeline"]
+    assert (disputed_timeline["status"], disputed_timeline["reason"]) == ("withheld", "change_disputed")
+    assert disputed_timeline["events"][1]["confidence"] == "disputed"
+    assert "governance_evidence_unresolved" in disputed["escalation"]["reasons"]
+
+    inputs["withdrawn"] = [{"source": "synthetic.queue", "known_at": EARLY}]
+    withheld = ("The comparison is incomplete, and the assurance statement is withheld.", "completeness.statement: withheld")
+    changed = ask(world, REVIEW, inputs, withheld, complete_scope)
+    withheld_timeline = changed["tool_receipts"][0]["output"]["governance_timeline"]
+    assert shown(changed) == [withheld[0]]
+    assert (withheld_timeline["status"], withheld_timeline["reason"]) == ("withheld", "evidence_withdrawn")
+    assert [row["stage"] for row in withheld_timeline["events"]] == ["proposed"]
+    assert "governance_evidence_unresolved" in changed["escalation"]["reasons"]
 
 
 @needs_programs
@@ -233,6 +316,21 @@ def test_a_review_that_nothing_contradicts_can_be_an_unfinished_comparison(setti
     assert (receipt["status"], receipt["reason"]) == ("partial", "comparison_incomplete")
     assert (receipt["output"]["state"], receipt["output"]["completeness"]["missing"]) == ("applies", missing)
     assert shown(r) == [honest[0]] and [c["reason"] for c in r["answer"]["rejected_claims"]] == ["incomplete_result_not_named"]
+
+
+@needs_programs
+@pytest.mark.parametrize(
+    ("inputs", "quote", "overstatement"),
+    [
+        (contract(upgraded=True, settings=True), "state: invalidated", "The recorded review remains applicable."),
+        (contract(upgraded=False, settings=False), "state: applies", "The comparison is incomplete, and its conclusion establishes applicability."),
+        (contract(upgraded=False, settings=True), "state: applies", "The result resolves scope across the protocol."),
+    ],
+)
+def test_an_assurance_citation_cannot_be_used_to_overstate_it(inputs: Json, quote: str, overstatement: str, world: Any) -> None:
+    r = ask(world, REVIEW, inputs, (overstatement, quote))
+    assert shown(r) == []
+    assert [c["reason"] for c in r["answer"]["rejected_claims"]] == ["assurance_scope_not_preserved"]
 
 
 @needs_programs

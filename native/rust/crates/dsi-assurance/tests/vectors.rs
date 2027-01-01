@@ -10,16 +10,17 @@ use serde_json::Value;
 fn recorded_registers_give_the_same_answers() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../migration/domain/monitoring/vectors/assurance.v1.jsonl");
     let text = std::fs::read_to_string(path).expect("the vector file is part of the repository");
-    let (mut cases, mut differ) = (0, 0);
-    for (i, line) in text.lines().enumerate() {
+    let additions = include_str!("../../../../../migration/domain/monitoring/vectors/assurance-standing.v1.jsonl");
+    let mut differ = 0;
+    for (i, line) in text.lines().chain(additions.lines()).enumerate() {
         let v: Value = serde_json::from_str(line).unwrap();
         assert_eq!(canonical(&common::run(&v["job"])), canonical(&v["want"]), "line {}", i + 1);
-        cases += 1;
         differ += usize::from(!v["legacy"].is_null());
     }
-    assert_eq!((cases, differ), (CASES, 4));
+    assert_eq!((text.lines().count(), additions.lines().count(), differ), (CASES, 3, 4));
     for c in Cause::ALL {
-        assert!(text.contains(&format!("\"cause\":\"{}\"", c.name())), "no case has {}", c.name());
+        let wanted = format!("\"cause\":\"{}\"", c.name());
+        assert!(text.contains(&wanted) || additions.contains(&wanted), "no case has {}", c.name());
     }
 }
 const CASES: usize = 47;

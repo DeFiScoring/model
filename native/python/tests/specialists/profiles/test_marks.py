@@ -22,10 +22,10 @@ def marks(r: Json) -> list[str]:
     return [c["mark"] for c in r["claims"]]
 
 
-def direct(text: str, *results: tuple[str, str], kind: str = "computed_figure", quote: str = "x: 5", passage: bool = False) -> tuple[str | None, str | None]:
+def direct(text: str, *results: tuple[str, str], quote: str = "x: 5", passage: bool = False) -> tuple[str | None, str | None]:
     """results: (method, basis)"""
     used = [{"id": f"evidence.{n}", "kind": "computation"} for n in range(len(results))] + ([{"id": "evidence.text", "kind": "research"}] if passage else [])
-    return mark_of({"text": text, "quote": quote}, kind, used, {f"evidence.{n}": {"method": m, "basis": b} for n, (m, b) in enumerate(results)})
+    return mark_of({"text": text, "quote": quote}, used, {f"evidence.{n}": {"method": m, "basis": b} for n, (m, b) in enumerate(results)})
 
 
 def test_every_method_of_every_profile_has_a_nature() -> None:
@@ -51,23 +51,22 @@ def test_a_model_cannot_choose_the_mark() -> None:
     assert marks(r) == ["observed"]
 
 
-@pytest.mark.parametrize(("text", "results", "kind", "want"), [
-    ("The balance is 5.", [("chain.replay", "observed")], "computed_figure", "calculated"),
+@pytest.mark.parametrize(("text", "results", "want"), [
+    ("The balance is 5.", [("chain.replay", "observed")], "calculated"),
     # An exact calculation over an assumed price is what would be.
-    ("In this scenario the balance is 5.", [("chain.replay", "scenario")], "computed_figure", "simulated"),
-    ("In this scenario the balance is 5.", [("exposure.dependency", "observed")], "scenario_result", "simulated"),
-    ("In this scenario the loss is 5.", [("stress.clearing", "observed")], "scenario_result", "simulated"),
-    ("The research estimate is 5.", [("lab.factor.summary", "observed")], "scenario_result", "estimated"),
+    ("In this scenario the balance is 5.", [("chain.replay", "scenario")], "simulated"),
+    ("In this scenario the loss is 5.", [("stress.clearing", "observed")], "simulated"),
+    ("The research estimate is 5.", [("lab.factor.summary", "observed")], "estimated"),
     # An estimate over an assumption stays an estimate.
-    ("The research estimate is 5.", [("lab.factor.summary", "scenario")], "scenario_result", "estimated"),
+    ("The research estimate is 5.", [("lab.factor.summary", "scenario")], "estimated"),
     # The more doubtful origin counts, in any order.
-    ("In this scenario the loss is 5.", [("stress.clearing", "observed"), ("chain.replay", "observed")], "computed_figure", "simulated"),
-    ("In this scenario the loss is 5.", [("chain.replay", "observed"), ("stress.clearing", "observed")], "computed_figure", "simulated"),
+    ("In this scenario the loss is 5.", [("stress.clearing", "observed"), ("chain.replay", "observed")], "simulated"),
+    ("In this scenario the loss is 5.", [("chain.replay", "observed"), ("stress.clearing", "observed")], "simulated"),
 ])
-def test_the_mark_follows_from_the_results(text: str, results: list[tuple[str, str]], kind: str, want: str) -> None:
-    assert direct(text, *results, kind=kind) == (want, None)
+def test_the_mark_follows_from_the_results(text: str, results: list[tuple[str, str]], want: str) -> None:
+    assert direct(text, *results) == (want, None)
     # A passage beside a result never makes the sentence look more certain.
-    assert direct(text, *results, kind=kind, passage=True) == (want, None)
+    assert direct(text, *results, passage=True) == (want, None)
 
 
 def test_a_result_of_unknown_nature_and_a_mixed_sentence_are_withheld() -> None:
@@ -76,12 +75,13 @@ def test_a_result_of_unknown_nature_and_a_mixed_sentence_are_withheld() -> None:
     mixed = direct("The value is 5.", ("stress.clearing", "observed"), ("lab.factor.summary", "observed"), ("chain.replay", "observed"))
     assert mixed == (None, "simulation_mixed_with_estimate")
     # A computation without a receipt is no passage.
-    assert mark_of({"text": "The balance is 5.", "quote": "x"}, "computed_figure", [{"id": "evidence.a", "kind": "computation"}], {}) == (None, "result_of_unknown_nature")
+    assert mark_of({"text": "The balance is 5.", "quote": "x"}, [{"id": "evidence.a", "kind": "computation"}], {}) == (None, "result_of_unknown_nature")
 
 
 @pytest.mark.parametrize(("text", "result", "ok"), [
     ("The estimated balance is 5.", ("chain.replay", "observed"), False),
     ("In a simulation the balance is 5.", ("chain.replay", "observed"), False),
+    ("In this scenario the balance is 5.", ("exposure.dependency", "observed"), False),
     ("The exact balance is 5.", ("chain.replay", "observed"), True),
     ("In this scenario the loss actually occurred and is 5.", ("stress.clearing", "observed"), False),
     ("In this scenario the estimated loss is 5.", ("stress.clearing", "observed"), False),

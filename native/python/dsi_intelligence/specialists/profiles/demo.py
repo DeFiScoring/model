@@ -40,15 +40,17 @@ _RESULTS: Mapping[str, tuple[Json, dict[str, str]]] = {
     "stress.liquidation_cascade": ({"rounds": "3", "liquidated": "250000", "bad_debt": "4000"}, {"liquidated": "USD", "bad_debt": "USD"}),
     "stress.clearing": ({"failed": "2", "loss": "700000"}, {"loss": "USD"}),
     "anomaly.classify": ({"family": "oracle-lag", "readings": "12"}, {}),
-    "lab.experiment.summary": ({"estimate": "41/100", "low": "3/10", "high": "1/2", "baseline": "2/5"}, {}),
+    "lab.experiment.summary": ({"estimate": "41/100", "low": "3/10", "high": "1/2", "baseline": "2/5"},
+                               dict.fromkeys(("estimate", "low", "high", "baseline"), "(research estimate)")),
 }
 
 
 def stand_in_tools(request: Json) -> Json:
     """Fixed text for each method. It is no calculation, so every receipt says synthetic."""
     output, units = _RESULTS[request["method"]]
+    engine = "quant-lab" if request["method"] == "lab.experiment.summary" else "stand-in"
     return {
-        "schema": RECEIPT, "method": request["method"], "engine": {"name": "stand-in", "version": "0", "build_digest": "0" * 64},
+        "schema": RECEIPT, "method": request["method"], "engine": {"name": engine, "version": "0", "build_digest": "0" * 64},
         "request_digest": digest(request), "status": "ok", "reason": None, "output": output, "units": units,
         "notes": [], "basis": "observed", "origin": None, "output_digest": digest(output), "synthetic": True,
     }
@@ -122,6 +124,8 @@ def cases() -> tuple[Passages, list[Json]]:
     """(evidence port, one case for each specialist). Each script says something right and something that this specialist must not say."""
     p = Passages()
     heron = p.add("guardian", _GUARDIAN)
+    forecast = task("scenario-forecasting", "estimate-explanation", "What did the experiment estimate?", ["lab.experiment.summary"])
+    forecast["tools"][0]["inputs"] = {"experiment": digest({"case": "synthetic forecast"})}
     return p, [
         {"task": task("protocol-intelligence", "mechanism", "How does Heron v2 pause new loans?"), "evidence": [heron], "say": [
             _say("source_statement", "On eip155:1 the guardian of Heron v2 can pause new loans.", _GUARDIAN),
@@ -157,9 +161,9 @@ def cases() -> tuple[Passages, list[Json]]:
          "say": [
             _say("classification", "The detector gave the family oracle-lag from 12 readings.", "readings: 12"),
             _say("classification", "The team gave the family oracle-lag.", "family: oracle-lag")], "shown": 1, "withheld": ["unsupported_attribution"]},
-        {"task": task("scenario-forecasting", "estimate-explanation", "Explain the estimate and its interval.", ["lab.experiment.summary"]), "evidence": [],
+        {"task": forecast, "evidence": [],
          "say": [
-            _say("scenario_result", "The research estimate was 41/100 with a baseline of 2/5.", "estimate: 41/100"),
+            _say("scenario_result", "The research estimate was 41/100.", "estimate: 41/100"),
             _say("source_statement", "The loss rate will rise to 41/100.", "estimate: 41/100")], "shown": 1, "withheld": ["forecast_as_fact"]},
         {"task": task("research-synthesis", "evidence-synthesis", "How many pauses do the studies count?"),
          "evidence": [p.add("study-a", _VIEWS[0], conflicts=["study-b"]), p.add("study-b", _VIEWS[1])], "say": [

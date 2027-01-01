@@ -64,6 +64,8 @@ causes! {
     ChangeDisputed = "change_disputed" => Disputed,
     /// An incident is contested.
     IncidentDisputed = "incident_disputed" => Disputed,
+    /// A named beacon is recorded on a different chain from its proxy.
+    BeaconChainConflict = "beacon_chain_conflict" => Disputed,
     /// A finding is contested.
     FindingDisputed = "finding_disputed" => Disputed,
     /// A cancelled proposal was executed.
@@ -90,6 +92,10 @@ causes! {
     ChangeHistoryInconsistent = "change_history_inconsistent" => Unverified,
     /// An incident happened after the review.
     IncidentAfterReview = "incident_after_review" => ReviewRequired,
+    /// A direct report of an incident awaits verification.
+    IncidentObserved = "incident_observed" => ReviewRequired,
+    /// An inference about an incident awaits verification.
+    IncidentInferred = "incident_inferred" => ReviewRequired,
     /// A finding is not closed.
     FindingOpen = "finding_open" => ReviewRequired,
     /// Nobody checked a fix.
@@ -223,21 +229,43 @@ fn in_order<'a>(changes: &[(&'a Record, &'a Change)], cut: i64) -> Vec<(&'a Reco
     out.sort_by_key(|(r, _)| r.effective); // stable, and the view is sorted by id
     out
 }
+
+fn conflicting_code(records: &[(&Record, &Change)]) -> bool {
+    fn differs<T: PartialEq>(mut values: impl Iterator<Item = T>) -> bool {
+        values.next().is_some_and(|first| values.any(|value| value != first))
+    }
+    let codes = || records.iter().map(|(_, change)| &change.new_code);
+    let compilers = || codes().filter_map(|c| c.compiler.as_ref());
+    differs(codes().filter_map(|c| c.hash.as_deref()))
+        || differs(codes().filter_map(|c| c.source_revision.as_deref()))
+        || differs(compilers().filter_map(|c| c.version.as_deref()))
+        || differs(compilers().filter_map(|c| c.optimizer_runs))
+        || differs(compilers().filter_map(|c| c.evm_version.as_deref()))
+        || differs(compilers().filter_map(|c| c.settings_digest.as_deref()))
+}
+
 /// Code in force over time for one contract. It follows a beacon when there is one.
 ///
 /// # Errors
 /// The cause that prevents an answer.
 pub fn code_intervals<'a>(view: &View<'a>, deployment_id: &str, cut: i64) -> std::result::Result<Vec<Interval<'a>>, Cause> {
     let (mut id, mut seen) = (deployment_id.to_owned(), HashSet::new());
+    let mut chain = None;
     loop {
-        let (r, d) = view.deployment(&id).filter(|(r, _)| r.effective <= cut).ok_or(Cause::DeploymentUnknown)?;
+        let (r, d) = view.deployment_at(&id, cut).ok_or(Cause::DeploymentUnknown)?;
         if d.proxy == Proxy::Unknown {
             return Err(Cause::ProxyUnresolved);
         }
+        match (chain, d.chain_id.as_deref()) {
+            (Some(expected), Some(actual)) if expected != actual => return Err(Cause::BeaconChainConflict),
+            (Some(_), None) => return Err(Cause::ProxyUnresolved),
+            (None, actual) => chain = actual,
+            _ => {}
+        }
         let mut own = in_order(&view.changes_of(&[&id]), cut);
         own.retain(|(_, c)| c.surface == Surface::Implementation);
-        let clash = |w: &[(&Record, &Change)]| w[0].0.effective == w[1].0.effective && w[0].1.new_code.hash != w[1].1.new_code.hash;
-        if own.first().is_some_and(|(c, _)| c.effective < r.effective) || own.windows(2).any(clash) {
+        let conflicts = own.chunk_by(|a, b| a.0.effective == b.0.effective).any(|g| g.len() > 1 && conflicting_code(g));
+        if own.first().is_some_and(|(c, _)| c.effective < r.effective) || conflicts {
             return Err(Cause::ChangeHistoryInconsistent);
         }
         if let Some(beacon) = &d.beacon_id {
@@ -379,7 +407,7 @@ impl View<'_> {
         };
         let mut reasons = of_the_report(claim, r, cut);
         // The reviewed contract is named. The same bytes under another name are not what the reviewer looked at.
-        let target = self.deployment(&claim.deployment_id);
+        let target = self.deployment_at(&claim.deployment_id, cut);
         let component = target.and_then(|(_, d)| d.component.clone());
         if let Some((t, _)) = target {
             match &component {
@@ -391,7 +419,7 @@ impl View<'_> {
         let (code, not_compared) = of_the_code(self, claim, r, cut);
         reasons.extend(code);
         let assumed = || claim.assumes.iter().map(|a| a.0.as_str());
-        let reach = closure(|id| self.deployment(id).map(|d| d.1), &claim.deployment_id, assumed());
+        let reach = closure(|id| self.deployment_at(id, cut).map(|d| d.1), &claim.deployment_id, assumed());
         let subjects: Vec<&str> = reach.iter().map(|x| x.id).collect();
         let mine: Vec<_> = self.changes_of(&subjects);
         self.of_changes(claim, r, cut, &reach, &mine, &mut reasons);
@@ -399,7 +427,7 @@ impl View<'_> {
         if let Some((t, d)) = target {
             // What the first revision of the claim could rest on.
             let first = self.register.history(claim_id).first().map_or(r.known, |x| x.known);
-            let then = |id: &str| self.register.as_known(id, first).and_then(Record::deployment);
+            let then = |id: &str| self.register.as_known(id, first).filter(|r| r.effective <= cut).and_then(Record::deployment);
             let names = |d: &Deployment| {
                 let mut all = d.depends_on.clone();
                 all.sort_unstable();
@@ -449,7 +477,7 @@ impl View<'_> {
         let assumed: HashSet<(&str, Surface)> = claim.assumes.iter().map(|(s, x)| (s.as_str(), *x)).collect();
         let mut own = HashSet::from([claim.deployment_id.as_str()]);
         let mut at = claim.deployment_id.as_str();
-        while let Some(beacon) = self.deployment(at).and_then(|(_, d)| d.beacon_id.as_deref()).filter(|b| own.insert(b)) {
+        while let Some(beacon) = self.deployment_at(at, cut).and_then(|(_, d)| d.beacon_id.as_deref()).filter(|b| own.insert(b)) {
             at = beacon;
         }
         let by_code = |c: &Change| c.surface == Surface::Implementation && own.contains(c.subject_id.as_str()); // judged by its hash
@@ -479,16 +507,18 @@ impl View<'_> {
     }
     fn of_incidents(&self, claim: &Record, cut: i64, subjects: &[&str], out: &mut Vec<Reason>) {
         for (x, i) in self.incidents_of(subjects) {
-            if i.confidence == Confidence::Retracted || x.effective > cut {
+            if x.effective > cut {
                 continue;
             }
-            if i.confidence == Confidence::Disputed {
-                out.push(Reason::new(Cause::IncidentDisputed, x));
-            } else if x.effective >= claim.effective {
-                out.push(Reason::new(Cause::IncidentAfterReview, x));
-            } else if self.late(x, claim) {
-                out.push(Reason::new(Cause::IncidentDisclosedAfterReview, x));
-            }
+            let cause = match i.confidence {
+                Confidence::Disputed => Cause::IncidentDisputed,
+                Confidence::Observed => Cause::IncidentObserved,
+                Confidence::Inferred => Cause::IncidentInferred,
+                Confidence::Confirmed if x.effective >= claim.effective => Cause::IncidentAfterReview,
+                Confidence::Confirmed if self.late(x, claim) => Cause::IncidentDisclosedAfterReview,
+                Confidence::Confirmed | Confidence::Retracted => continue,
+            };
+            out.push(Reason::new(cause, x));
         }
     }
 }
