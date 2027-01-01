@@ -177,6 +177,22 @@ def test_closing_a_file_again_ends_its_text(desk: Desk) -> None:
     assert desk.candidates() == []
 
 
+def test_sealing_previously_imported_bytes_ends_their_candidate_after_restart(desk: Desk) -> None:
+    desk.put("a.md", "synthetic restricted fixture")
+    desk.inventory()
+    desk.decide(lambda _: OPEN)
+    previous = desk.import_approved()
+    assert previous["counts"]["candidate"] == 1
+    [item] = desk.file("review-queue.json")["items"]
+    desk.send({"schema": "dsi.intake-review.v1", "reviewer": "reviewer-two", "decided_at": now(), "items": [{
+        **OPEN, "source_key": item["source_key"], "sha256": item["sha256"],
+        "disposition": "hold", "eval_holdout": True, "reason": "reserved for evaluation",
+    }]})
+    result = desk.import_approved()
+    assert result["counts"]["held"] == 1
+    assert desk.candidates() == []
+
+
 def test_a_review_is_refused_unless_a_second_person_reviewed_these_bytes(desk: Desk) -> None:
     """Refused from the exporter, for other bytes, for unknown files, for the evaluation and without a reason."""
     desk.put("a.md", "Text.")

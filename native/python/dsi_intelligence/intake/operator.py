@@ -228,7 +228,14 @@ def approved_manifest(*, draft: Record, log: list[Record]) -> Record:
         return {**m, **labels, **{k: d[k] for k in _OPTIONAL if d.get(k) is not None}}
 
     members = [member(m) for m in draft["members"]]
-    exported_at = max([draft["exported_at"], *(d["logged_at"] for d in used)], key=utc_ms)
+    protected_bytes = {m["sha256"] for m in members if m["source_key"] in closed and m["bytes"]}
+    # A decision that seals already imported bytes must be newer than the export it supersedes.
+    sealed_at = [
+        e["at"] for e in log if any(
+            i.get("eval_holdout") is True and (i["source_key"] in closed or i["sha256"] in protected_bytes) for i in e["review"]["items"]
+        )
+    ]
+    exported_at = max([draft["exported_at"], *(d["logged_at"] for d in used), *sealed_at], key=utc_ms)
     manifest = {
         "schema": MANIFEST_SCHEMA, "version": 1, "export_id": f"reviewed-{digest([draft, used])[:16]}", "exported_at": exported_at,
         "exported_by": draft["exported_by"], "members": members,

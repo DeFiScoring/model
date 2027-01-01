@@ -472,7 +472,12 @@ def test_reviews_queues_and_manifests_match_the_reference_with_evaluation_closed
         ))
         queue["counts"] = dict(Counter(i["status"] for i in queue["items"]))
         template["items"] = [i for i in template["items"] if i["source_key"] not in protected]
-        assert ours(c) == [checked, queue, template, protected_manifests.get(n, manifest)], n
+        expected_manifest = protected_manifests.get(n, manifest)
+        if "ok" in expected_manifest:
+            approved = expected_manifest["ok"]
+            seal_times = [e["at"] for e in c["log"] if any(i.get("eval_holdout") is True and i["source_key"] in protected for i in e["review"]["items"])]
+            approved["exported_at"] = max(approved["exported_at"], *seal_times) if seal_times else approved["exported_at"]
+        assert ours(c) == [checked, queue, template, expected_manifest], n
     assert changed > 0 and protected_manifests
 
 

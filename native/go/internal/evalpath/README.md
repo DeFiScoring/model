@@ -55,7 +55,7 @@ A paraphrase, a file with one more space, or a name in another alphabet is not f
 
 - Three sets in `migration/domain/monitoring/vectors/sets/` equal files in `test/domain/anomalies/evaluation/`, so all readers hold them. A job of the runner cannot run the tests that read them. The `evaluation.v1.json` next to them and `native/python/tests/protocols/fixtures/answers.v1.json` are held by name.
 - An index of the frozen JavaScript version is readable after the assistant checks each indexed path and blob against the pinned Git tree and the current exclusion rules. If the check refuses an index, rebuild it with the Go program. Go indexes produced with older policy digests also need a full rebuild before incremental updates.
-- The intake review, queue and import manifest close exact aliases of evaluation bytes from the current inventory and the review history. A prior approval cannot reopen them. Admissions from individual citations still require the evaluation owner's current exclusion list.
+- The intake review, queue and import manifest close exact aliases of evaluation bytes from the current inventory and the review history. The hold carries the review time so it supersedes an earlier approved import. Admissions from individual citations still require the evaluation owner's current exclusion list.
 - Repository history checks protected Git blobs at the cited revision and at the current pinned revision before reading text. An ordinary path with a previously restricted version can still serve its permitted versions.
 
 
