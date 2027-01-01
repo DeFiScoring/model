@@ -10,7 +10,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
-from .features import Example
+from .features import Example, finite_result
 
 Probabilities = dict[str, float]
 STEPS = 120
@@ -39,7 +39,7 @@ class Scale:
         self.names = sorted(train[0].x)
         self._of: dict[str, tuple[float, float]] = {}
         for n in self.names:
-            v = [x for e in train if (x := e.x[n]) is not None]
+            v = [finite_result(x) for e in train if (x := e.x[n]) is not None]
             mean = math.fsum(v) / len(v) if v else 0.0
             spread = math.sqrt(math.fsum((x - mean) ** 2 for x in v) / len(v)) if v else 0.0
             self._of[n] = (mean, spread or 1.0)
@@ -49,7 +49,11 @@ class Scale:
         for n in self.names:
             x, (mean, spread) = e.x[n], self._of[n]
             # Far outside the training range a linear model says nothing, so the input is capped.
-            out += [0.0, 1.0] if x is None else [max(-6.0, min(6.0, (x - mean) / spread)), 0.0]
+            if x is None:
+                out.extend((0.0, 1.0))
+            else:
+                standard = finite_result((x - mean) / spread)
+                out.extend((max(-6.0, min(6.0, standard)), 0.0))
         return out
 
 

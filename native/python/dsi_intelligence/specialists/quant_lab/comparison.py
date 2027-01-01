@@ -29,7 +29,7 @@ class Observation:
 
 
 def observation(fold: int, example: Example, horizon_seconds: int) -> Observation:
-    return Observation(fold, example.entity, example.at, horizon_seconds, digest([example.entity, example.at, horizon_seconds]))
+    return Observation(fold, example.identity, example.at, horizon_seconds, digest([example.identity, example.at, horizon_seconds]))
 
 
 @dataclass(frozen=True, slots=True)

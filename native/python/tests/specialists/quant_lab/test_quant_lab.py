@@ -8,6 +8,7 @@ import random
 import subprocess
 import sys
 from copy import deepcopy
+from fractions import Fraction
 from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
@@ -41,7 +42,7 @@ from dsi_intelligence.specialists.quant_lab.synthetic import DAY, FAMILIES, data
 from dsi_intelligence.specialists.quant_lab.tool import lab_tool
 
 Json = dict[str, Any]
-LOCK = Path(__file__).parent / "prediction-result-lock.v2.json"
+LOCK = Path(__file__).parent / "scoped-result-lock.v3.json"
 
 
 @cache
@@ -86,14 +87,16 @@ def test_features_equal_a_plain_second_calculation() -> None:
         replaced = {r["correction_of"] for r in mine}
         mine = sorted((r for r in mine if r["id"] not in replaced), key=lambda r: utc_ms(r["event_at"]))
         week = [r for r in mine if utc_ms(r["event_at"]) > e.at - 7 * DAY]
-        xs = [(utc_ms(r["event_at"]), float(r["values"]["x"])) for r in week if r["values"].get("x")]
+        xs = [(utc_ms(r["event_at"]), Fraction(r["values"]["x"])) for r in week if r["values"].get("x")]
+        fortnight = [Fraction(r["values"]["x"]) for r in mine if utc_ms(r["event_at"]) > e.at - 14 * DAY and r["values"].get("x")]
         fresh = bool(xs) and e.at - xs[-1][0] <= 3 * DAY
         assert e.x["reports"] == len(week)
-        assert e.x["x_last"] == (xs[-1][1] if fresh else None)
-        assert e.x["x_change"] == (xs[-1][1] - xs[0][1] if fresh and len(xs) > 1 else None)
+        assert e.x["x_last"] == (float(xs[-1][1]) if fresh else None)
+        assert e.x["x_change"] == (float(xs[-1][1] - xs[0][1]) if fresh and len(xs) > 1 else None)
+        assert e.x["x_mean"] == (float(sum(fortnight) / len(fortnight)) if fresh else None)
 
 
-def test_what_became_known_later_changes_no_feature() -> None:
+def test_what_became_known_later_changes_no_feature(reidentify_rows) -> None:
     d = data()
     before = examples(d)
     at = d["times"][30]
@@ -101,21 +104,23 @@ def test_what_became_known_later_changes_no_feature() -> None:
         if utc_ms(r["known_at"]) > at:
             r["values"] = {k: "999" if k in ("x", "y") else v for k, v in r["values"].items()}
             r["missing"] = {}
+    reidentify_rows(d["rows"])
     after = examples(d)
     pairs = [(a, b) for a, b in zip(before, after, strict=True) if a.at <= at]
     assert len(pairs) > 200 and all(same(a, b) for a, b in pairs)
     assert not all(same(a, b) for a, b in zip(before, after, strict=True))
 
 
-def test_a_correction_counts_from_the_day_it_was_known() -> None:
+def test_a_correction_counts_from_the_day_it_was_known(reidentify_rows) -> None:
     d = data()
     fix = next(r for r in d["rows"] if r["correction_of"] and r["values"]["x"])
     old = next(r for r in d["rows"] if r["id"] == fix["correction_of"])
     if old["values"]["x"] is None:
         old["values"]["x"], old["missing"] = "1.0000", {}
     known = utc_ms(fix["known_at"])
-    d["manifest"]["features"] = [{"name": "x_last", "value": "x", "transform": "last", "window_seconds": 86400 * 30, "max_age_seconds": 86400 * 30}]
+    d["manifest"]["features"] = [{"name": "x_last", "value": "x", "transform": "last", "unit": "synthetic_index", "window_seconds": 86400 * 30, "max_age_seconds": 86400 * 30}]
     d["rows"] = [r for r in d["rows"] if r in (old, fix) or r["entity"] != fix["entity"] or "state" in r["values"]]
+    reidentify_rows(d["rows"])
     got = {t: build(d["manifest"], d["rows"], [t], until=d["until"])[0] for t in (known - 1, known)}
     value = {t: next(e.x["x_last"] for e in es if e.entity == fix["entity"]) for t, es in got.items()}
     assert value == {known - 1: float(old["values"]["x"]), known: float(fix["values"]["x"])}
@@ -189,7 +194,7 @@ def test_each_kind_of_leak_is_found_when_it_is_put_in(over: Json, side: str, cod
     assert code in [x["code"] for x in leaks([Fold(train, test, 100, {})])]
 
 
-def test_a_feature_that_is_the_label_in_disguise_stops_the_experiment() -> None:
+def test_a_feature_that_is_the_label_in_disguise_stops_the_experiment(reidentify_rows) -> None:
     train = [tiny(n, n, x={"a": 1.0 if n % 2 else 2.0}) for n in range(30)]
     assert [x["code"] for x in leaks([Fold(train, [tiny(50, 150)], 100, {})])] == ["feature_gives_the_label_away"]
     d = data("scenario-forecast")
@@ -198,6 +203,7 @@ def test_a_feature_that_is_the_label_in_disguise_stops_the_experiment() -> None:
         later = [q for q in d["rows"] if q["entity"] == r["entity"] and "x" in q["values"] and 2.4 * DAY < utc_ms(q["event_at"]) - utc_ms(r["event_at"]) <= 3.6 * DAY]
         if "y" in r["values"] and later and later[-1]["values"]["x"]:
             r["values"]["y"] = later[-1]["values"]["x"]
+    reidentify_rows(d["rows"])
     assert code_of(lambda: run_experiment(d)) == ("refused", "leakage_found")
 
 
@@ -267,13 +273,14 @@ def test_models_learn_a_plain_rule_and_gaps_do_not_break_them() -> None:
     assert max(abs(ridge.predict(e) - e.y) for e in numbers) < 1e-3 < abs(last.predict(numbers[0]) - numbers[0].y)
 
 
-def test_labels_without_any_pattern_give_no_better_verdict() -> None:
+def test_labels_without_any_pattern_give_no_better_verdict(reidentify_rows) -> None:
     better = 0
     for seed in ("a", "b", "c"):
         d, r = data("failure-class"), random.Random(seed)
         for row in d["rows"]:
             if "state" in row["values"]:
                 row["values"]["state"], row["group"] = r.choices(["normal", "feed-delay", "price-gap"], [94, 3, 3])[0], None
+        reidentify_rows(d["rows"])
         better += run_experiment(d)["models"]["logistic"]["verdict"] == "better_than_reference"
     assert better == 0
 
@@ -305,12 +312,13 @@ def test_the_interval_holds_about_as_often_as_it_says_and_the_change_of_regime_i
     assert "x_last" in r["model_card"]["features_that_moved"]
 
 
-def test_a_model_abstains_without_data() -> None:
+def test_a_model_abstains_without_data(reidentify_rows) -> None:
     d = data()
     late = d["times"][40]
     for row in d["rows"]:
         if utc_ms(row["event_at"]) > late and "x" in row["values"]:
             row["values"], row["missing"] = {"x": None, "y": None}, {"x": "provider_down", "y": "provider_down"}
+    reidentify_rows(d["rows"])
     r = run_experiment(d)
     assert all(m["abstained"] > 100 for m in r["models"].values())
 
@@ -357,16 +365,20 @@ def test_iso_times_of_the_rows_are_real() -> None:
     assert all(iso(utc_ms(r["event_at"])) == r["event_at"] for r in _data("liquidity-stress")["rows"][:50])
 
 
-def test_an_old_reading_that_arrived_late_is_old_and_the_present_is_no_label() -> None:
+def test_an_old_reading_that_arrived_late_is_old_and_the_present_is_no_label(reidentify_rows) -> None:
     d = data()
     at = d["times"][20]
     row = next(r for r in d["rows"] if r["values"].get("x"))
 
     def seen(name: str, event: int, known: int, values: Json) -> Json:
-        return {**row, "id": name, "entity": "one", "event_at": iso(event), "known_at": iso(known), "values": values, "missing": {}, "correction_of": None, "group": None}
+        return {**row, "id": name, "entity": "one", "event_at": iso(event), "known_at": iso(known), "fetched_at": iso(known),
+                "values": values, "missing": {}, "correction_of": None, "group": None}
 
     d["rows"] = [
-        seen("late", at - 5 * DAY, at - 1, {"x": "7", "y": "1"}), seen("now", at, at, {"state": "stress"}), seen("next", at + DAY, at + DAY, {"state": "normal"})]
+        seen("late", at - 5 * DAY, at - 1, {"x": "7", "y": "1"}),
+        seen("now", at, at, {"state": "stress", "outcome_status": "confirmed"}),
+        *(seen(f"future-{i}", at + i * DAY, at + i * DAY, {"state": "normal", "outcome_status": "confirmed"}) for i in range(1, 4))]
+    reidentify_rows(d["rows"])
     (e,), _ = build(d["manifest"], d["rows"], [at], until=d["until"])
     assert (e.x["x_last"], e.x["reports"], e.y, e.last_label) == (None, 2.0, "normal", "stress")
 

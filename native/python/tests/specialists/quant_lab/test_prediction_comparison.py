@@ -59,7 +59,7 @@ def test_shared_source_links_transitively_join_whole_entities_and_withhold_claim
     assert (result["status"], result["groups"], result["mean"], result["low"], result["high"]) == ("insufficient_evidence", 1, 0.75, None, None)
 
 
-def test_outer_label_availability_cannot_change_first_predictions_or_alarm_calibration(monkeypatch):
+def test_outer_label_availability_cannot_change_first_predictions_or_alarm_calibration(reidentify_rows, monkeypatch):
     monkeypatch.setattr(experiment, "classifiers", lambda: [PriorRate(), Logistic(steps=8)])
     data = dataset("failure-class")
     times, horizon = data["times"], data["manifest"]["label"]["horizon_seconds"] * 1000
@@ -76,9 +76,11 @@ def test_outer_label_availability_cannot_change_first_predictions_or_alarm_calib
             row["known_at"] = row["fetched_at"] = iso(unseen["until"] + DAY)
             row["group"] = "late-reclassified-lineage"
     unseen["cohort"]["gaps"].append({
-        "entity": "entity-0", "from": iso(start - horizon), "to": iso(boundary),
+        "entity": "entity-0", "scope": data["cohort"]["members"][0]["scope"], "from": iso(start - horizon), "to": iso(boundary),
         "known_at": iso(boundary + DAY), "reason": "late_reporting",
     })
+    reidentify_rows(delayed["rows"])
+    reidentify_rows(unseen["rows"])
     first, second = experiment.run_experiment(delayed), experiment.run_experiment(unseen)
     assert first["baseline_registration"] == second["baseline_registration"]
     assert first["split"]["folds"][0]["training_digest"] == second["split"]["folds"][0]["training_digest"]
@@ -90,7 +92,7 @@ def test_outer_label_availability_cannot_change_first_predictions_or_alarm_calib
     assert first["split"]["folds"][0]["test"] > second["split"]["folds"][0]["test"]
 
 
-def test_late_correction_does_not_change_frozen_ridge_fit_or_inner_calibration(monkeypatch):
+def test_late_correction_does_not_change_frozen_ridge_fit_or_inner_calibration(reidentify_rows, monkeypatch):
     data = dataset("scenario-forecast")
     data["embargo_ms"] = DAY
     seen = []
@@ -113,6 +115,7 @@ def test_late_correction_does_not_change_frozen_ridge_fit_or_inner_calibration(m
     # An unlisted entity disclosed after the entire review is outside its evidence cutoff.
     changed["rows"].append({**row, "id": "synthetic.future-entity", "entity": "entity-unlisted",
                             "known_at": iso(data["until"] + DAY), "fetched_at": iso(data["until"] + DAY)})
+    reidentify_rows(changed["rows"])
     amended = experiment.run_experiment(changed)
     assert seen[:2] == original
     assert result["baseline_registration"] == amended["baseline_registration"]
