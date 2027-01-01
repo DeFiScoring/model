@@ -213,3 +213,28 @@ def receipt(
     if profile is not None and made["profile"] != profile:
         raise TypeError("receipt_profile")
     return made
+
+
+def verify_receipt(
+    aggregate: Any,
+    plan: Json,
+    report: Json,
+    verdict: Json,
+    arm: str,
+    *,
+    register: Json,
+    scan: Any,
+    verifier: IdentityVerifier | None = None,
+) -> bool:
+    """Compare a stored aggregate against its trusted evaluator inputs for the selected arm.
+
+    Callers obtain the judgement inputs from evaluator custody, independently of the aggregate.
+    A verified receipt also needs the same proof to be valid when checked again.
+    """
+    if linkage(aggregate) != "bound_references":
+        return False
+    try:
+        expected = receipt(plan, report, verdict, arm, register=register, scan=scan, verifier=verifier)
+    except (LookupError, TypeError, ValueError):
+        return False
+    return aggregate["digest"] == expected["digest"]
