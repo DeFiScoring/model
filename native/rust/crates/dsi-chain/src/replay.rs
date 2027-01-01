@@ -1097,6 +1097,24 @@ impl Replay {
         t.push(']');
     }
 
+    /// Checks the dated records of a replay against a snapshot cutoff.
+    ///
+    /// An admitted, dated checkpoint is still required: the replay does not
+    /// assign timestamps to undated records such as head and finality marks.
+    ///
+    /// # Errors
+    /// When a retained header or log time is malformed or later than the cutoff.
+    pub fn verify_as_of(&self, as_of: i64) -> Result<()> {
+        let headers = self.headers.iter().filter_map(|&id| self.header(id)?.extra.as_deref()).flat_map(|e| [&e.effective_at, &e.seen.observed_at]).flatten();
+        let logs = self.logs.iter().filter_map(|&id| self.slots[id as usize].logs.as_ref()?.seen.as_deref()?.observed_at.as_ref());
+        for time in headers.chain(logs) {
+            if instant(time)? > as_of {
+                return Err(Error::refused("checkpoint_after_as_of"));
+            }
+        }
+        Ok(())
+    }
+
     /// Continues from a checkpoint. `expected` is the digest that was recorded
     /// apart from the checkpoint when it was made. A checkpoint that only
     /// agrees with itself proves nothing about who wrote it.

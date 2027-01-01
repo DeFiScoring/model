@@ -240,6 +240,54 @@ fn a_reorganization_replaces_the_balance_and_adds_nothing() {
 }
 
 #[test]
+fn a_replayed_checkpoint_needs_dated_evidence_for_its_exact_state() {
+    let make = |mut input: Value| {
+        input["return_checkpoint"] = true.into();
+        let mut request = call("chain.replay", input);
+        request["as_of"] = "2026-01-03T00:00:00Z".into();
+        request["max_age_seconds"] = u32::MAX.into();
+        let outcome = ask(&request).unwrap();
+        assert_eq!(outcome.state, "calculated");
+        outcome.result["checkpoint"].clone()
+    };
+    let saved = make(story(false, "2025-12-31T23:59:00Z"));
+    let later_header = make(story(false, "2026-01-02T00:00:00Z"));
+    let mut later_log = story(false, "2025-12-31T23:59:00Z");
+    later_log["messages"][1]["observed_at"] = "2026-01-02T00:00:00Z".into();
+    let later_log = make(later_log);
+    let resume = |checkpoint: &Value| {
+        call(
+            "chain.replay",
+            json!({
+                "start": null, "checkpoint": checkpoint, "max_rewind": null, "messages": [], "through": "head", "return_checkpoint": true
+            }),
+        )
+    };
+    let cite = |request: &mut Value, checkpoint: &Value, capture: &str| {
+        request["evidence"][0]["digest"] = checkpoint["digest"].clone();
+        request["evidence"][0]["observed_at"] = capture.into();
+        request["evidence"][0]["known_at"] = capture.into();
+    };
+
+    let mut request = resume(&saved);
+    assert_eq!(ask(&request).unwrap_err(), "checkpoint_evidence_required");
+    cite(&mut request, &saved, "2026-01-02T00:00:00Z");
+    assert_eq!(ask(&request).unwrap_err(), "evidence_after_as_of");
+
+    for later in [later_header, later_log] {
+        let mut request = resume(&later);
+        cite(&mut request, &saved, "2026-01-01T00:00:00Z");
+        assert_eq!(ask(&request).unwrap_err(), "checkpoint_evidence_required");
+        cite(&mut request, &later, "2026-01-01T00:00:00Z");
+        assert_eq!(ask(&request).unwrap_err(), "checkpoint_after_as_of");
+    }
+
+    let mut request = resume(&saved);
+    cite(&mut request, &saved, "2026-01-01T00:00:00Z");
+    assert_eq!(ask(&request).unwrap().result["projection"]["balances"], json!([{ "account": "x", "balance": "5" }]));
+}
+
+#[test]
 fn a_small_question_cannot_ask_for_a_huge_answer() {
     // 1024 holdings with 93 letters each, and three bytes around each name. 64 times that are exactly 6 MiB.
     let graph = |links: usize| {

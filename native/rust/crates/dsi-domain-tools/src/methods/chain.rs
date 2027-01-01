@@ -275,13 +275,25 @@ struct Tape {
     through: End,
     return_checkpoint: bool,
 }
-fn beginning(id: &str, q: &Tape) -> Result<Replay> {
+fn beginning(c: &Context, q: &Tape) -> Result<Replay> {
+    let id = c.chain()?;
     match (&q.start, &q.checkpoint, q.max_rewind) {
         (Some(s), None, Some(max_rewind)) => {
             let start = Start { position: s.position, hash: s.hash.clone(), total_work: s.total_work.as_deref().map(number).transpose()? };
             Replay::new(id, start, Limits { max_rewind, max_records: MAX_RECORDS })
         }
-        (None, Some(c), None) => Replay::restore(&c.text, &c.digest, id, MAX_RECORDS),
+        (None, Some(saved), None) => {
+            let replay = Replay::restore(&saved.text, &saved.digest, id, MAX_RECORDS)?;
+            let observed = c
+                .evidence
+                .iter()
+                .filter(|e| e.basis == crate::call::Basis::Observed && e.chain_id.as_deref() == Some(id) && e.digest == saved.digest)
+                .filter_map(|e| instant(&e.observed_at).ok())
+                .min()
+                .ok_or(Error::refused("checkpoint_evidence_required"))?;
+            replay.verify_as_of(observed)?;
+            Ok(replay)
+        }
         _ => Err(Error::usage("start_or_checkpoint")),
     }
 }
@@ -296,7 +308,7 @@ fn in_time(c: &Context, m: &Value) -> Result<()> {
 }
 pub(crate) fn replay(c: &Context, v: &Value) -> Result<Outcome> {
     let q: Tape = input(v)?;
-    let mut r = beginning(c.chain()?, &q)?;
+    let mut r = beginning(c, &q)?;
     for m in &q.messages {
         in_time(c, m)?;
         r.apply_json(m)?;

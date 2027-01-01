@@ -184,7 +184,12 @@ fn recorded_histories_end_in_the_same_state_also_after_a_checkpoint() {
             // In two halves, with a restart between them.
             let (first, second) = messages.split_at(messages.len() / 2);
             let a = ask(&tape(network, &one(start.clone(), Value::Null, t["max_rewind"].clone(), first, through))).unwrap();
-            let b = ask(&tape(network, &one(Value::Null, a.result["checkpoint"].clone(), Value::Null, second, through))).unwrap();
+            let mut resume = tape(network, &one(Value::Null, a.result["checkpoint"].clone(), Value::Null, second, through));
+            let captured = resume["as_of"].clone();
+            resume["evidence"][0]["digest"] = a.result["checkpoint"]["digest"].clone();
+            resume["evidence"][0]["observed_at"] = captured.clone();
+            resume["evidence"][0]["known_at"] = captured;
+            let b = ask(&resume).unwrap();
             assert_eq!(b.result, whole.result);
             let changed = put(a.result["checkpoint"].clone(), "digest", json!("0".repeat(64)));
             assert!(ask(&tape(network, &one(Value::Null, changed, Value::Null, second, through))).is_err());

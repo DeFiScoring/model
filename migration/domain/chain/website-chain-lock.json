@@ -18,6 +18,14 @@
         "worker/lib/chain/interface.js": "78dda0faeabc7cb797fe3bbf672631ac66b1d9b37eff2957c5b43e305c822f16",
         "docs/decisions/cloudflare-network-admission.json": "62135b6912f824a13f3b36e671ecc9582f12bb38a6bee536c42a240ab65dcdba"
       }
+    },
+    "session05-current": {
+      "commit": "cd821fb9096277e89e23ac33828ae7b0aafe2206",
+      "files": {
+        "test/chain-conformance.mjs": "149b895a1a93112906bcf8a5be31eb85595e1fd8c17da3ad3c3a7f82086d247a",
+        "worker/lib/chain/interface.js": "78dda0faeabc7cb797fe3bbf672631ac66b1d9b37eff2957c5b43e305c822f16",
+        "docs/decisions/cloudflare-network-admission.json": "62135b6912f824a13f3b36e671ecc9582f12bb38a6bee536c42a240ab65dcdba"
+      }
     }
   }
 }

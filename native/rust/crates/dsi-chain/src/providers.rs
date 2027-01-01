@@ -4,7 +4,7 @@
 use crate::finality::Reference;
 use crate::profiles::network;
 use crate::{Error, Result};
-use dsi_replay::canonical::compare;
+use dsi_replay::canonical::{compare, is_safe};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// What one provider answered.
@@ -35,7 +35,7 @@ pub enum Verdict {
     Fork,
     /// Fewer independent upstreams than required cover the same positions.
     Insufficient,
-    /// The same chain, and some providers are behind.
+    /// Higher-head providers corroborate the lower heads at the required quorum.
     Lagging,
     /// Agreement.
     Agree,
@@ -80,7 +80,7 @@ fn sorted<'a>(xs: impl IntoIterator<Item = &'a str>) -> Vec<String> {
 /// # Errors
 /// When a report is malformed or of another network, or fewer than two upstreams are asked for.
 pub fn compare_providers(reports: &[Report], id: &str, min_independent: usize) -> Result<Comparison> {
-    network(id)?;
+    let profile = network(id)?;
     let need = |ok: bool, code| if ok { Ok(()) } else { Err(Error::usage(code)) };
     need(min_independent >= 2, "at_least_two_independent_upstreams")?;
     need(reports.iter().map(|r| &r.provider).collect::<HashSet<_>>().len() == reports.len(), "provider_listed_twice")?;
@@ -95,12 +95,16 @@ pub fn compare_providers(reports: &[Report], id: &str, min_independent: usize) -
             group.insert(r.provider.as_str(), upstream);
         }
         for h in r.headers.iter().chain([&r.head]).chain(&r.finalized) {
-            need(h.position >= 0 && !h.hash.is_empty(), "header_required")?;
+            need(h.position >= 0 && is_safe(h.position) && !h.hash.is_empty(), "header_required")?;
             let at = seen.entry(h.position).or_default();
             if at.iter().any(|(hash, who)| *hash != h.hash && who.contains(r.provider.as_str())) {
                 equivocating.insert(r.provider.as_str());
             }
             at.entry(&h.hash).or_default().insert(&r.provider);
+        }
+        if let Some(finalized) = &r.finalized {
+            need(!profile.by_work(), "no_protocol_finality")?;
+            need(finalized.position <= r.head.position, "finalized_after_head")?;
         }
     }
     let groups = |who: &BTreeSet<&str>| who.iter().filter_map(|p| group.get(p)).collect::<HashSet<_>>().len();
@@ -126,7 +130,12 @@ pub fn compare_providers(reports: &[Report], id: &str, min_independent: usize) -
     } else if agreed_to.is_none() {
         Verdict::Insufficient
     } else if !behind.is_empty() {
-        Verdict::Lagging
+        let heads: HashMap<_, _> = reports.iter().map(|r| (r.provider.as_str(), r.head.position)).collect();
+        let lower: BTreeSet<_> = reports.iter().filter(|r| r.head.position < top).map(|r| r.head.position).collect();
+        let confirmed = lower.into_iter().all(|position| {
+            seen[&position].values().any(|who| groups(who) >= min_independent && who.iter().any(|p| group.contains_key(p) && heads[p] > position))
+        });
+        if confirmed { Verdict::Lagging } else { Verdict::Insufficient }
     } else {
         Verdict::Agree
     };

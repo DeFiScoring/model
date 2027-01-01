@@ -223,3 +223,26 @@ For the apply workloads the candidate refusal p95 was 0.32 µs at both sizes. A 
 ### Source options
 
 `source_options` emits the same seven structural checks for a full node, archive node, remote RPC, derived indexer and hybrid. Its comparison digest is `f65e7d2143aa77da3ed07ad178bdd4ccd4494435ee7820d6a5fec86b478d7086`. The report records which dated inputs are needed for egress, restore, permitted use and monthly cost. A source must demonstrate retained ranges and hash-pinned backfill. EVM state or receipt proofs require a separately trusted header. An indexer can direct a search, while canonical source evidence establishes completeness. Compare identical historical ranges, recovery checkpoints, request volumes and retention terms before considering any source change. No device, service or plan was measured. [Published client and service requirements](../../../src/domain/chains/REQUIREMENTS.md)
+
+## Chain evidence integrity
+
+The offline product comparison also covers the current website revision `cd821fb9096277e89e23ac33828ae7b0aafe2206` under `session05-current` in [the website chain lock](website-chain-lock.json). The conformance kit, adapter interface and admission record have the same object content as the preceding lock. The 25-entry adoption record lists one candidate-only network, Ethereum, and 24 blocked networks. The Rust profiles represent nine networks for recorded replay. The remaining 16 are outside the Rust replay's supported set. Use the existing source comparison above with `revision='session05-current'`.
+
+A Solana parent link can establish skipped slots only between two adjacent blocks on the same branch. A held block inside that interval makes the batch contradictory and prevents a completeness answer. The tests cover out-of-order input, a conflicting claimed parent, a valid skip, and independently counted missing, pruned and header-only positions. For provider comparisons, a shared ancestor identifies a position of agreement. A lag verdict additionally requires the independent quorum at each lower head and a corroborating report from a provider with a higher head. The higher head itself requires its own independent evidence. A reported finalized position beyond the same provider's head is refused.
+
+Replay continuation uses the existing checkpoint bytes and the existing domain evidence list. Cite an observed entry with the checkpoint digest, network, capture time and when it was known. The replay rejects retained header or log timestamps beyond that capture. The outer evidence cutoff provides standing for head and finality marks that lack individual timestamps. A consuming service needs authenticated source evidence for the checkpoint; the digest and a caller-supplied timestamp alone do not authenticate the source. Real-data replay requires rights-reviewed, dated source material and a current admitted release.
+
+The installed Python client can pass that evidence through the existing `Evidence` and `domain_call` interfaces. The regression uses the real local Rust domain-tool and authority processes over a synthetic cohort. The ported replay vectors still compare a one-shot replay with a two-part replay and check the same projection and checkpoint digests.
+
+### Session 05 replay measurements
+
+Run the release `workload` example with `replay 20000 21`, `mixed 20000 21`, `replay 40000 21` and `mixed 40000 21`. Compare its `digest` across ordered and mixed feeds. The same workloads were measured before and after the chain changes. The compiler and legacy tests shared the four-core environment during the measurements.
+
+| Mixed replay across five synthetic networks | Restarts | Candidate recorded messages per second | Base / candidate elapsed | Base / candidate peak RSS |
+|---|---:|---:|---:|---:|
+| 219,377 messages | 9 | 29,026 | 7.13 / 7.56 s | 464 / 460 MiB |
+| 438,689 messages | 12 | 8,136 | 47.22 / 53.92 s | 915 / 916 MiB |
+
+Ordered and mixed replay produced the same digest on both binaries at each load. The digests were `261e3f462bfdab559188259118ce753ab23e425a26fd13aec69fa21e268fb26f` and `8443f8eb658bc1587a1f1b9aa5f576172bd7e33d8cba86c2ae8392e304bf5c96`. The Ethereum `apply` workloads at 100,000 and 200,000 blocks checked cancellation and restoration and processed 188,018 and 113,610 messages per second. Peak RSS was 521 and 1,042 MiB, and the per-message p95 latencies were 2.994 and 2.955 µs. These synthetic timings do not establish capacity for an admitted source.
+
+The current website run completed 380 conformance checks, answered 97 independent replay questions without differences and matched all nine product decisions. Its replay answer digest was `4d8a0d425a492f586f142e177d674856e47cb9136380e1c6f034408de2505b40`.
