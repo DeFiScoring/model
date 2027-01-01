@@ -25,6 +25,28 @@ from dsi_intelligence.research.maintenance import check_scope, run_maintenance
 DAYS = [f"2026-01-{d}T00:00:00Z" for d in (21, 22, 23)]
 
 
+def test_repeating_a_complete_run_rechecks_plan_standing(tmp_path) -> None:
+    journal = Journal(dir=tmp_path / "run", watermark=tmp_path / "marks" / "run.json")
+    stale = False
+
+    def plans(**_):
+        return {"status": "done", "stale": ["plan.test"] if stale else []}
+
+    def run():
+        return asyncio.run(run_maintenance(
+            scope={"id": "scope.test"}, input_digests={}, steps=[("plans", plans)], at=AT, journal=journal,
+            dir=tmp_path / "run", recheck_plans=True,
+        ))
+
+    first = run()
+    assert first["steps"][0]["stale"] == []
+    stale = True
+    updated = run()
+    assert updated["steps"][0]["stale"] == ["plan.test"]
+    assert updated["run"] == first["run"] and updated["digest"] != first["digest"] and not updated["repeated"]
+    assert run()["repeated"] is True
+
+
 def queued(r) -> int:
     return sum(s.get("queue", {}).get("added", 0) for s in r.r["steps"])
 

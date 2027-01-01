@@ -190,7 +190,7 @@ def _attempt(step: Callable[..., Result], *, dry_run: bool, last: Result | None)
 
 async def run_maintenance(
     *, scope: Mapping[str, Any], input_digests: Mapping[str, str], steps: Iterable[Step], at: str, journal: Any = None, dir: str | Path | None = None,
-    dry_run: bool = False, signal: CancelToken | None = None, past: Sequence[Mapping[str, Any]] = (),
+    dry_run: bool = False, signal: CancelToken | None = None, past: Sequence[Mapping[str, Any]] = (), recheck_plans: bool = False,
 ) -> dict[str, Any]:
     """journal: the maintenance log, or None for a dry run, which reads past instead. dir: where the lock file is.
 
@@ -205,6 +205,7 @@ async def run_maintenance(
         "schema": "dsi.maintenance-receipt.v1", "run": run, "scope": scope["id"], "scope_digest": digest(scope), "at": at,
         "mode": "dry_run" if dry_run else "apply", "inputs": input_digests,
     }
+    previous = None
 
     def receipt(status: str, results: list[Result]) -> dict[str, Any]:
         body = {**base, "status": status, "steps": results}
@@ -213,19 +214,19 @@ async def run_maintenance(
     def perform(name: str, step: Callable[..., Result]) -> Result:
         entries = past if journal is None else journal.entries()
         of_step = [e for e in entries if e["type"] == "step" and e["name"] == name]
-        done = None if dry_run else next((e["result"] for e in of_step if e["run"] == run and e["result"]["status"] != "failed"), None)
-        if done:
+        done = next((e["result"] for e in reversed(of_step) if e["run"] == run), None)
+        if done and done["status"] != "failed" and not (dry_run or (recheck_plans and name == "plans")):
             return done
         last = next((e["result"] for e in reversed(of_step) if e["scope"] == scope["id"] and e["result"]["status"] == "done"), None)
         result = _attempt(step, dry_run=dry_run, last=last)
-        if not dry_run:
+        if not dry_run and result != done:
             journal.append({"type": "step", "run": run, "scope": scope["id"], "name": name, "result": result})
         return result
 
     if not dry_run:
-        for e in journal.entries():
-            if e["type"] == "finish" and e["receipt"]["run"] == run and e["receipt"]["status"] == "complete":
-                return {**e["receipt"], "repeated": True}
+        previous = next((e["receipt"] for e in reversed(journal.entries()) if e["type"] == "finish" and e["receipt"]["run"] == run), None)
+        if previous and previous["status"] == "complete" and not recheck_plans:
+            return {**previous, "repeated": True}
         journal.append({"type": "start", "run": run, "scope": scope["id"], "at": at}, lambda es: not any(e["type"] == "start" and e["run"] == run for e in es))
     results: list[Result] = []
     for name, step in steps:
@@ -241,5 +242,11 @@ async def run_maintenance(
         results.append({"name": name, **result})
     out = receipt("incomplete" if any(r["status"] == "failed" for r in results) else "complete", results)
     if not dry_run:
-        journal.append({"type": "finish", "receipt": out}, lambda es: not any(e["type"] == "finish" and e["receipt"]["digest"] == out["digest"] for e in es))
+        def changed(entries: Sequence[Mapping[str, Any]]) -> bool:
+            last = next((e["receipt"] for e in reversed(entries) if e["type"] == "finish" and e["receipt"]["run"] == run), None)
+            return last != out
+
+        journal.append({"type": "finish", "receipt": out}, changed)
+        if previous == out and out["status"] == "complete":
+            return {**out, "repeated": True}
     return {**out, "repeated": False}

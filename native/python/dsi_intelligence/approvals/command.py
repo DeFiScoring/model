@@ -20,7 +20,7 @@ from ..knowledge.release.command import exclusion_from_input
 from ..knowledge.release.impact import create_impact_map
 from ..knowledge.release.record import record_id
 from ..knowledge.release.store import ReleaseStore, open_release_store
-from ..memory.admission import assert_reproduced, check_experience
+from ..memory.admission import assert_independently_reviewed, assert_reproduced, check_experience
 from ..memory.store import open_memory, revocations_of
 from ..research.queue import open_queue
 from .adapters import GapClosure, KnowledgeAdmission, MemoryAdmission, Rights
@@ -133,6 +133,8 @@ class _Memory:
             assert_contract("receipt", r)
         if x["kind"] == "repair":
             assert_reproduced(x, receipts, at)
+        else:
+            assert_independently_reviewed(x, receipts, at)
         self._store = _open_release(given["release"], self._exclusion)
         # Whoever proposed the entry, wrote the change or ran its checks cannot be the one who admits it.
         authors = [people.get(n) for n in (x["proposed_by"]["id"], *(r[k]["id"] for r in receipts for k in ("author", "verifier")))]
@@ -144,9 +146,9 @@ class _Memory:
         return MemoryAdmission.request_for(**self._given)
 
     def apply(self, envelope: Any) -> Json:
-        gate = MemoryAdmission(self._service, lambda check: open_memory(
+        gate = MemoryAdmission(self._service, lambda check, standing: open_memory(
             attempts=store_dir("attempts", self._env), verified=store_dir("verified", self._env), watermarks=state_root(self._env) / "watermarks",
-            impact=create_impact_map(), revocations=revocations_of(self._store), exclusion=self._exclusion, authenticate=check,
+            impact=create_impact_map(), revocations=revocations_of(self._store), exclusion=self._exclusion, authenticate=check, standing=standing,
         ))
         return gate.admit(envelope, **self._given, at=self._at)
 
@@ -176,8 +178,9 @@ class _Gap:
                 refuse("admission_not_recorded")
             return list(dict.fromkeys(a for names in found.values() for a in names))
 
-        self._gate = GapClosure(service, lambda check: open_queue(
+        self._gate = GapClosure(service, lambda check, standing: open_queue(
             dir=research / "queue", watermark=marks / "research-queue.json", withdrawn=store.revoked, released=lambda i: i in served, authenticate=check,
+            standing=standing,
         ), authors_of)
         self._given: Json = {"gap_id": given["gap_id"], "record_ids": ids, "context": given["context"], "at": at}
 

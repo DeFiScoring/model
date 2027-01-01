@@ -53,14 +53,19 @@ async def replay_tasks(*, memory: Any, tasks: Sequence[dict[str, Any]], diagnose
 
     rows = []
     for t in tasks:
-        task = {k: v for k, v in t.items() if k not in ("true_cause", "answer")}
+        task = {k: t[k] for k in ("id", "task_id", "fingerprint", "as_of", "repo", "base_sha") if k in t}
         found = memory.lookup(
             fingerprint=task.get("fingerprint"), as_of=task["as_of"], repo=task["repo"],
             replay={"task_id": task["task_id"], "base_sha": task["base_sha"]},
         )
+        expected = [t["answer"][k] for k in ("patch_digest", "post_fix_sha")]
+        question = json.dumps(task, ensure_ascii=False)
+        task_leaks = any(marker in question for marker in expected)
         shown = json.dumps(found, ensure_ascii=False)
-        leaked = any(t["answer"][k] in shown for k in ("patch_digest", "post_fix_sha"))
-        before, after = await ask(task, None), await ask(task, found)
+        leaked = task_leaks or any(marker in shown for marker in expected)
+        before = None if task_leaks else await ask(task, None)
+        # A detected answer is counted in the audit but never sent to the diagnoser.
+        after = None if leaked else await ask(task, found)
         rows.append({
             "id": t["id"], "leaked": leaked, "hits": len(found["hits"]),
             "before": _verdict(before, t["true_cause"]), "after": _verdict(after, t["true_cause"]),

@@ -85,17 +85,18 @@ func write(t testing.TB, file string, data []byte) string {
 
 // channel is a private directory with a signed release and its notice.
 type channel struct {
-	t        testing.TB
-	dir      string
-	key      ed25519.PrivateKey
-	config   object
-	pin      Release // the active release
-	released []any
-	notice   object
-	records  map[string]string // text to record ID
-	revoked  []any
-	expires  time.Duration // of the next notice
-	sequence int
+	t             testing.TB
+	dir           string
+	authorityHost string
+	key           ed25519.PrivateKey
+	config        object
+	pin           Release // the active release
+	released      []any
+	notice        object
+	records       map[string]string // text to record ID
+	revoked       []any
+	expires       time.Duration // of the next notice
+	sequence      int
 }
 
 func ago(d time.Duration) string { return time.Now().Add(-d).UTC().Format(time.RFC3339) }
@@ -214,6 +215,9 @@ func newChannel(t testing.TB, passages ...passage) *channel {
 func (c *channel) env(k string) string {
 	if k == "DSI_HOME" {
 		return filepath.Join(c.dir, "home")
+	}
+	if k == bridge.HostVariable {
+		return c.authorityHost
 	}
 	return os.Getenv(k)
 }

@@ -293,13 +293,14 @@ func TestRealServiceStopsAModelWithItsCaller(t *testing.T) {
 // notes are the memory of a test: real stores that the real program wrote.
 type notes struct {
 	*live
-	world *servicetest.World
-	at    object
+	world     *servicetest.World
+	at        object
+	decisions map[string]string
 }
 
 func newNotes(t testing.TB) *notes {
 	t.Helper()
-	n := &notes{newLive(t, plain(note)...), servicetest.New(t), object{}}
+	n := &notes{newLive(t, plain(note)...), servicetest.New(t), object{}, map[string]string{}}
 	for _, k := range []string{"attempts", "verified", "watermarks"} {
 		n.at[k] = filepath.Join(n.dir, "memory", k)
 		if err := os.MkdirAll(n.at[k].(string), 0o700); err != nil {
@@ -307,6 +308,10 @@ func newNotes(t testing.TB) *notes {
 		}
 	}
 	n.config["memory"] = n.at
+	profile := placesOf(n.world)
+	profile["schema"], profile["tool_list"] = "dsi.authority-host.v1", profile["tools"]
+	delete(profile, "tools")
+	n.authorityHost = write(t, filepath.Join(n.dir, "authority-host.json"), canonical(t, profile))
 	return n
 }
 
@@ -351,15 +356,16 @@ func (n *notes) admit(id, repo string, simulated bool, by servicetest.By) string
 		InputDigest: subject, Subject: bridge.Subject{Kind: "evidence", Digest: subject}, Authors: []string{servicetest.Writer.ID},
 	}
 	signed := n.world.Approve(q, by)
+	statement := object{}
+	if err := json.Unmarshal(servicetest.Payload(signed), &statement); err != nil {
+		t.Fatal(err)
+	}
+	n.decisions[id] = statement["decision"].(object)["id"].(string)
 	given := object{
 		"exclusions": n.config["exclusions"], "release": n.config["release"], "memory": n.at, "authority": placesOf(n.world), "experience": experience, "receipts": receipts, "decision": signed,
 		"context": work, "authors": []any{servicetest.Writer.ID},
 	}
 	if simulated {
-		statement := object{}
-		if err := json.Unmarshal(servicetest.Payload(signed), &statement); err != nil {
-			t.Fatal(err)
-		}
 		given["authority"], given["decision"] = nil, statement["decision"]
 	}
 	script := must[string](t)(filepath.Abs("testdata/admit_memory.py"))
@@ -398,11 +404,37 @@ func TestRealMemoryGivesReviewedExperience(t *testing.T) {
 	if a = must[*planning.MemoryAnswer](t)(n.lookup(s, "example/nothing")); len(a.Hits)+a.History+a.Withheld != 0 {
 		t.Error(text(a))
 	}
-	// The dossier names the entry, and a person reads it. No writer gets it.
+	// A fresh dossier can cite the repair only after the installed authority confirms its standing.
 	x := setup(t, "kv_cache", func(o *evaluation.Scenario) { o.Backlog.ObservedAt = wire.FormatUTC(now()) })
+	control := prepared(t, x.Work).Dossier
+	if len(control.Experience.Entries) != 0 {
+		t.Error(text(control.Experience))
+	}
 	d := prepared(t, but(x.Work, func(w *Work) { w.Memory = s.Memory() })).Dossier
 	if len(d.Experience.Entries) != 1 || d.Experience.Entries[0].ID != "exp.age" || d.Status != Ready {
 		t.Error(text(d.Experience))
+	}
+	// The same stores, with no authority selected by the operator, withhold the repair.
+	authority := n.authorityHost
+	n.authorityHost = ""
+	a = must[*planning.MemoryAnswer](t)(n.lookup(n.open(nil), evaluation.Name))
+	if len(a.Hits) != 0 || a.Withheld != 1 {
+		t.Error(text(a))
+	}
+	n.authorityHost = authority
+	// Withdraw the admission while the signed release remains current.
+	n.world.Revoke("approval", n.decisions["exp.age"])
+	s = n.open(nil)
+	a = must[*planning.MemoryAnswer](t)(n.lookup(s, evaluation.Name))
+	if len(a.Hits) != 0 || a.Withheld != 1 || a.RevocationSequence != 1 {
+		t.Error(text(a))
+	}
+	d = prepared(t, but(x.Work, func(w *Work) { w.Memory = s.Memory() })).Dossier
+	if len(d.Experience.Entries) != 0 || d.Experience.LeftOut.Withheld != 1 {
+		t.Error(text(d.Experience))
+	}
+	if a = must[*planning.MemoryAnswer](t)(n.lookup(s, elsewhere)); len(a.Hits) != 1 || a.Hits[0].ID != "exp.other" {
+		t.Error(text(a))
 	}
 	// An entry falls with the record that it rests on.
 	n.revoke(note)

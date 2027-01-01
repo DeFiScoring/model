@@ -10,11 +10,12 @@ import threading
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from ..core.canonical import digest, u16
+from ..core.canonical import digest
 from ..core.errors import fail, refuse
 from ..knowledge.release.admissions import AdmissionLog, logged_admission
 from ..knowledge.release.record import check_grant
 from ..memory.admission import experience_subject
+from ..memory.standing import Standing
 from ..memory.store import Memory
 from ..research.queue import ResearchQueue, closure_subject
 from ..routing.hosted import Hosted, consent_subject
@@ -22,14 +23,13 @@ from .operation import Visit, run
 from .service import AuthorityService, Json
 
 Authenticate = Callable[[Any, Json], Json]
-_LAST = "9999-12-31T23:59:59Z"
 
 
 def request_of(operation: str, audience: str, context: Mapping[str, Any], subject: Any, authors: Sequence[str], kind: str = "evidence") -> Json:
     """The request that a person signs. authors: the registered names of everyone who made or granted the material."""
     d = digest(subject)
     return {
-        "operation": operation, "audience": audience, **context, "input_digest": d, "patch_digest": None, "subject": {"kind": kind, "digest": d},
+        **context, "operation": operation, "audience": audience, "input_digest": d, "patch_digest": None, "subject": {"kind": kind, "digest": d},
         "authors": list(authors),
     }
 
@@ -84,11 +84,11 @@ class KnowledgeAdmission:
 
 
 class MemoryAdmission:
-    """Admits repair experience. open(authenticate) opens the memory with this check, so nothing else can admit to it."""
+    """Admits experience through the authority. open(authenticate, standing) also connects later reads."""
 
-    def __init__(self, service: AuthorityService, open: Callable[[Authenticate], Memory]) -> None:
+    def __init__(self, service: AuthorityService, open: Callable[[Authenticate, Standing], Memory]) -> None:
         self._service, self._door = service, _Door("experience_admit")
-        self.memory = open(self._door.authenticate)
+        self.memory = open(self._door.authenticate, service.reference_standing)
 
     @staticmethod
     def request_for(*, experience: Json, receipts: Sequence[Json], context: Mapping[str, Any], authors: Sequence[str]) -> Json:
@@ -98,16 +98,13 @@ class MemoryAdmission:
         request = self.request_for(experience=experience, receipts=receipts, context=context, authors=authors)
 
         def perform(visit: Visit) -> Json:
-            return self._door.within(visit, lambda: self.memory.admit(experience=experience, receipts=receipts, decision=envelope, at=at))
+            reference = {"request": request, "attempt": visit.ticket["attempt"]}
+            return self._door.within(visit, lambda: self.memory.admit(experience=experience, receipts=receipts, decision=envelope, at=at, authority=reference))
 
-        def probe(visit: Visit) -> str | None:
-            seen = self.memory.lookup(as_of=_LAST)
-            if any(e["id"] == experience["id"] and e["decision_digest"] == digest(visit.decision) for e in (*seen["hits"], *seen["history"])):
-                return "done"
-            # A withheld entry is only counted, and it can be this one.
-            return None if seen["withheld"] else "not_done"
+        def probe(visit: Visit) -> str:
+            return "done" if self.memory.recorded_decision(id=experience["id"], decision_digest=digest(visit.decision)) else "not_done"
 
-        return run(self._service, request, envelope, perform=perform, probe=probe)
+        return _still_done(self._service, request, run(self._service, request, envelope, perform=perform, probe=probe))
 
 
 class Rights:
@@ -151,37 +148,40 @@ class Rights:
 
 
 class GapClosure:
-    """Closes research gaps. open(authenticate) opens the queue with this check.
+    """Closes research gaps. open(authenticate, standing) connects writes and reads to the authority.
 
     authors_of(gap, record_ids) names everyone who made the records that are meant to answer the gap.
     """
 
     def __init__(
-        self, service: AuthorityService, open: Callable[[Authenticate], ResearchQueue], authors_of: Callable[[Json, Sequence[str]], Sequence[str]],
+        self, service: AuthorityService, open: Callable[[Authenticate, Standing], ResearchQueue], authors_of: Callable[[Json, Sequence[str]], Sequence[str]],
     ) -> None:
         self._service, self._authors_of, self._door = service, authors_of, _Door("gap_close")
-        self.queue = open(self._door.authenticate)
-
-    def _items(self, at: str, *statuses: str) -> list[Json]:
-        return [i for s in statuses for i in self.queue.list(at=at, status=s)]
+        self.queue = open(self._door.authenticate, service.reference_standing)
 
     def request_for(self, *, gap_id: str, record_ids: Sequence[str], context: Mapping[str, Any], at: str) -> Json:
         # A closed gap keeps its request, so a repeated delivery finds the record instead of an error.
-        gap = next((i["gap"] for i in self._items(at, "open", "covered", "closed") if i["gap"]["id"] == gap_id), None)
-        if gap is None:
-            refuse("gap_not_open")
+        gap = self.queue.gap_for_review(gap_id=gap_id, at=at)
         return request_of("gap_close", "research", context, closure_subject(gap, record_ids), self._authors_of(gap, record_ids))
 
     def close(self, envelope: Any, *, gap_id: str, record_ids: list[str], context: Mapping[str, Any], at: str) -> Json:
+        request = self.request_for(gap_id=gap_id, record_ids=record_ids, context=context, at=at)
+
         def perform(visit: Visit) -> Json:
-            self._door.within(visit, lambda: self.queue.close(gap_id=gap_id, record_ids=record_ids, decision=envelope, at=at))
+            reference = {"request": request, "attempt": visit.ticket["attempt"]}
+            self._door.within(visit, lambda: self.queue.close(gap_id=gap_id, record_ids=record_ids, decision=envelope, at=at, authority=reference))
             return {"closed": gap_id}
 
-        def probe(_: Visit) -> str:
-            wanted = sorted(record_ids, key=u16)
-            return "done" if any(i["gap"]["id"] == gap_id and sorted(i["record_ids"], key=u16) == wanted for i in self._items(at, "closed")) else "not_done"
+        def probe(visit: Visit) -> str:
+            return "done" if self.queue.recorded_close(gap_id=gap_id, decision_digest=digest(visit.decision)) else "not_done"
 
-        return run(self._service, self.request_for(gap_id=gap_id, record_ids=record_ids, context=context, at=at), envelope, perform=perform, probe=probe)
+        return _still_done(self._service, request, run(self._service, request, envelope, perform=perform, probe=probe))
+
+
+def _still_done(service: AuthorityService, request: Json, result: Json) -> Json:
+    if result["status"] == "already_done" and (why := service.standing(request)) is not None:
+        return {**result, "status": "refused", "code": why}
+    return result
 
 
 def _in_a_loop() -> bool:

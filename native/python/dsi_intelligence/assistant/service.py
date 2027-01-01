@@ -16,6 +16,7 @@ from collections.abc import Callable, Mapping
 from types import MappingProxyType
 from typing import Any
 
+from ..approvals.service import open_host_for_standing
 from ..core.canonical import u16len
 from ..core.contracts import problems
 from ..core.errors import fail
@@ -24,6 +25,7 @@ from ..core.jsre import js
 from ..core.kit import has_exactly, is_digest, is_int
 from ..core.times import iso, utc_ms
 from ..knowledge.release.impact import create_impact_map
+from ..memory.access import open_access
 from ..memory.store import open_memory, revocations_of
 from .evidence import held_out_path
 from .proposals import propose
@@ -163,9 +165,15 @@ def lookup(value: Any, *, env: Mapping[str, str], clock: Clock) -> Json:
     stores = _Stores(q["sources"], env, clock)
     if stores.documents is None or stores.memory is None:
         fail("usage", "memory_not_named")
+    profile = env.get("DSI_AUTHORITY_HOST")
+    if profile and not _place(profile):
+        fail("usage", "bad_authority_file")
+    standing = open_host_for_standing(profile).reference_standing if profile else None
     memory = open_memory(
-        **stores.memory, impact=create_impact_map(), revocations=revocations_of(stores.documents["store"]), exclusion=stores.exclusion, now=clock)
-    found = memory.lookup(repo=q["repo"], as_of=q["as_of"])
+        **stores.memory, impact=create_impact_map(), revocations=revocations_of(stores.documents["store"]), exclusion=stores.exclusion, now=clock,
+        standing=standing,
+    )
+    found = open_access(memory).lookup(repo=q["repo"], as_of=q["as_of"])
     hits = [{
         **{k: h[k] for k in (
             "id", "kind", "scope", "counterevidence", "environment_matches", "receipt_digests", "decision_digest", "authenticated", "trust", "status")},

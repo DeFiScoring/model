@@ -12,8 +12,8 @@ import (
 
 // This file starts the Python program of the operator. One process answers one call. Its questions and answers are in services.go.
 
-// ServiceConfig says how to reach the Python program. Every path is absolute, and nothing comes from the environment of the caller but the
-// private directory (DSI_HOME). There is no member for another variable, so nobody can put a secret here.
+// ServiceConfig says how to reach the Python program. The operator supplies
+// the private home and, for memory lookups, the authority host file.
 type ServiceConfig struct {
 	Program   string `json:"program"`    // dsi-intelligence
 	Git       string `json:"git"`        // the program that the service reads the clone with
@@ -54,5 +54,11 @@ func (c *SourcesConfig) Connect(env wire.Env, clock func() int64, observe func(t
 	p := bridge.Process{Program: c.Service.Program, Args: []string{"serve"}, Timeout: time.Duration(c.Service.TimeoutMS) * time.Millisecond, Env: []string{
 		"DSI_HOME=" + home, "HOME=" + home, "PATH=" + filepath.Dir(c.Service.Git), "LC_ALL=C.UTF-8", "PYTHONSAFEPATH=1", "PYTHONNOUSERSITE=1", "PYTHONDONTWRITEBYTECODE=1",
 	}}
+	if host := env(bridge.HostVariable); c.Memory != nil && host != "" {
+		if !filepath.IsAbs(host) {
+			return nil, wire.Fail(wire.Usage, "authority_host_not_valid", "path")
+		}
+		p.Env = append(p.Env, bridge.HostVariable+"="+host)
+	}
 	return telemetry.Observe(p, c.Service.Calls, clock, observe), nil
 }

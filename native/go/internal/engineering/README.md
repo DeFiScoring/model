@@ -86,6 +86,7 @@ Each call leaves one record without content on the error stream. `dsi-engineerin
 | `memory.lookup` | One repository and one time | Reviewed experience without its text, and counts of what was left out |
 | `inference.propose_patch` | One prompt for one named model | Its exact text with a record of the run, or `ok: false` with the code of the gateway |
 
+- When memory is configured, set the operator's `DSI_AUTHORITY_HOST` to the absolute path of the private authority configuration. The service rechecks standing for signed entries before returning them. Entries with unknown or withdrawn standing stay out of task preparation.
 - An answer has exactly the listed members. Go refuses an unknown one. An older service without a method stops the work with `service_method_missing`.
 - `sources` in a question is the configuration above without `service`, or `null`.
 - Only `insufficient_evidence` and `no_eligible_evidence` count as nothing found. Every other code is an error and stops the work, for example `release_mismatch`, `notice_expired`, `unknown_revision`, `index_missing`, `revision_after_as_of` or `invalid_question`.

@@ -1,6 +1,6 @@
 """Admits one synthetic entry to the engineering memory with the real program, for intelligence_authority_test.go.
 
-No command of `dsi-intelligence` does this yet. The input is JSON on standard input. "authority" holds the places of a test authority, which
+The input is JSON on standard input. "authority" holds the places of a test authority, which
 checks the signature of the envelope. With null the entry is admitted in simulation, and the store then says so.
 """
 
@@ -27,7 +27,9 @@ def main() -> None:
     if given["authority"] is None:
         out = open_memory(**settings, simulated=True).admit(**entry, decision=given["decision"])
     else:
-        door = MemoryAdmission(connect(**given["authority"]), lambda check: open_memory(**settings, authenticate=check))
+        door = MemoryAdmission(
+            connect(**given["authority"]), lambda check, standing: open_memory(**settings, authenticate=check, standing=standing),
+        )
         out = door.admit(given["decision"], **entry, context=given["context"], authors=given["authors"])
     print(out["status"], out.get("code") or "")
 

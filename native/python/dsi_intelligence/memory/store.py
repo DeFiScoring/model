@@ -19,6 +19,7 @@ from ..core.journal import Journal
 from ..core.kit import Authenticate, is_int, trim
 from ..core.times import iso, utc_ms
 from .admission import admit_experience, check_attempt, is_sha, node_of, now_excluded
+from .standing import Standing, decision_status
 
 _HEX = re.compile(r"(?:sha256:)?([0-9a-f]{64}|[0-9a-f]{40})", re.ASCII | re.IGNORECASE)
 _REVISION = re.compile(r"@[0-9a-f]{40}\Z", re.ASCII | re.IGNORECASE)
@@ -74,6 +75,7 @@ class _State:
     changed: dict[str, list[str]]
     gone: frozenset[str]
     attempted: frozenset[str]
+    attempt_events: list[dict[str, Any]]
     impact: Any
 
     def live(self, node: str) -> bool:
@@ -146,10 +148,11 @@ class Memory:
 
     def __init__(
         self, *, tried: Journal, proven: Journal, impact: Any, revocations: Any, exclusion: Any, authenticate: Authenticate | None,
-        simulated: bool, now: Callable[[], float],
+        simulated: bool, now: Callable[[], float], standing: Standing | None,
     ) -> None:
         self._tried, self._proven, self._impact, self._revocations = tried, proven, impact, revocations
         self._exclusion, self._authenticate, self._simulated, self._clock = exclusion, authenticate, simulated, now
+        self._standing = standing
 
     def _load(self) -> _State:
         """Loads the verified store, applies current revocations and registers every entry in the impact map."""
@@ -163,7 +166,8 @@ class Memory:
             refuse("stale_revocation_state")
         entries = {e["experience"]["id"]: e for e in events if e["type"] == "admit"}
         notes = [e for e in events if e["type"] != "admit"]
-        attempts = [e["attempt"] for e in self._tried.entries()]
+        attempt_events = self._tried.entries()
+        attempts = [e["attempt"] for e in attempt_events]
         impact = self._impact
         for a in attempts:
             impact.register(id=node_of(a["id"]), kind="memory", parents=_unique([*map(node_of, a["parents"]), a["receipt_digest"], *_stated(a, a)]))
@@ -172,10 +176,22 @@ class Memory:
         ended = [_plain(i) for i in (*withdrawn, *(n["input"] for n in notes if n["type"] == "withdraw"))]
         changed = impact.withdraw(list(dict.fromkeys(ended)))
         gone = frozenset(impact.withdrawn())
-        return _State(entries, notes, now["sequence"], changed, gone, frozenset(a["id"] for a in attempts), impact)
+        return _State(entries, notes, now["sequence"], changed, gone, frozenset(a["id"] for a in attempts), attempt_events, impact)
+
+    def _decisions(self, state: _State, now: int) -> tuple[dict[str, str], list[str]]:
+        cache: dict[str, str] = {}
+        affected: dict[str, list[str]] = {"decision_unknown": [], "decision_withdrawn": []}
+        for e in state.entries.values():
+            if e.get("authenticated") is not True or _known_at(e) > now:
+                continue
+            subject = {"schema": "dsi.experience-subject.v1", "experience": digest(e["experience"]), "receipts": e["receipt_digests"]}
+            status = decision_status(e.get("authority"), self._standing, operation="experience_admit", audience="memory", subject=subject, cache=cache)
+            if status != "current":
+                affected[status].append(e["decision_digest"])
+        return ({node: status for status, decisions in affected.items() for node in self._impact.affected(decisions)}, affected["decision_withdrawn"])
 
     def _answers(self, state: _State, replay: Any) -> set[str]:
-        return _answer_of(state, [e["attempt"] for e in self._tried.entries()], replay) if replay else set()
+        return _answer_of(state, [e["attempt"] for e in state.attempt_events], replay) if replay else set()
 
     def record_attempt(self, attempt: dict[str, Any]) -> dict[str, str]:
         check_attempt(attempt, self._exclusion)
@@ -195,7 +211,7 @@ class Memory:
         if now is None:
             fail("usage", "as_of_required")
         answers, out = self._answers(state, replay), []
-        for e in self._tried.entries():
+        for e in state.attempt_events:
             a = e["attempt"]
             node, times = node_of(a["id"]), (utc_ms(a["recorded_at"]), utc_ms(e.get("logged_at")))
             known = all(t is not None and t <= now for t in times)
@@ -203,7 +219,10 @@ class Memory:
                 out.append({**a, "trust": "unverified"})
         return out
 
-    def admit(self, *, experience: dict[str, Any], receipts: Sequence[dict[str, Any]] = (), decision: Any, at: str) -> dict[str, str]:
+    def admit(
+        self, *, experience: dict[str, Any], receipts: Sequence[dict[str, Any]] = (), decision: Any, at: str,
+        authority: dict[str, Any] | None = None,
+    ) -> dict[str, str]:
         ok = admit_experience(
             experience=experience, receipts=receipts, decision=decision, exclusion=self._exclusion, authenticate=self._authenticate,
             simulated=self._simulated, at=at,
@@ -218,6 +237,8 @@ class Memory:
             have = next((e for e in admitted if e["experience"]["id"] == experience["id"]), None)
             if have and digest(have["experience"]) != digest(experience):
                 refuse("experience_changed", "a correction needs a new entry that supersedes the old one")
+            if have and authority is not None and have.get("authority") != authority:
+                refuse("experience_reapproval_needs_new_entry")
             return have is None
 
         if not is_new(self._proven.entries()):
@@ -231,10 +252,16 @@ class Memory:
         if any(p in state.gone for p in rests_on) or any(not state.live(node_of(a)) for a in tries):
             refuse("input_withdrawn")
         event = {"type": "admit", "at": at, "logged_at": iso(self._clock()), "revocation_sequence": state.sequence, **ok}
+        if authority is not None and ok["authenticated"]:
+            event["authority"] = authority
         # Asked again under the lock, because another process can add the same ID in the meantime.
         added = self._proven.append(event, is_new)
         self._load()
         return {"status": "duplicate" if added is None else "admitted"}
+
+    def recorded_decision(self, *, id: str, decision_digest: str) -> bool:
+        """Reconcile a finished journal effect without reading actionable advice or asking standing before finish."""
+        return any(e["type"] == "admit" and e["experience"]["id"] == id and e["decision_digest"] == decision_digest for e in self._proven.entries())
 
     def revert(self, *, id: str, reverted_by: str, reason: str, at: str) -> None:
         """A merge was undone. The entry stays as history, because the reason is itself a lesson."""
@@ -263,7 +290,7 @@ class Memory:
         now, state = utc_ms(as_of), self._load()
         if now is None:
             fail("usage", "as_of_required")
-        statuses, out = _statuses_at(state, now), []
+        statuses, (decisions, _), out = _statuses_at(state, now), self._decisions(state, now), []
         for id, e in state.entries.items():
             if _known_at(e) > now:
                 continue
@@ -271,13 +298,47 @@ class Memory:
             out.append({
                 "id": id, "kind": x["kind"], "repo": x["repo"], "parents": x["parents"], "supersedes": x["supersedes"],
                 "base": body.get("pre_fix_sha"), "revision": body.get("post_fix_sha"), "argv": (body.get("test") or {}).get("argv") or [],
-                "status": statuses[id] if state.live(node_of(id)) else "withdrawn",
+                "status": self._entry_status(id, statuses, decisions, state),
             })
         return sorted(out, key=lambda e: u16(e["id"]))
 
+    @staticmethod
+    def _entry_status(id: str, statuses: dict[str, str], decisions: dict[str, str], state: _State) -> str:
+        node = node_of(id)
+        if not state.live(node):
+            return "decision_withdrawn" if decisions.get(node) == "decision_withdrawn" else "withdrawn"
+        standing = decisions.get(node, "current")
+        return standing if statuses[id] == "current" or standing == "decision_withdrawn" else statuses[id]
+
+    def plan_statuses(self, ids: Sequence[str], *, as_of: str) -> dict[str, str]:
+        """One standing view for all the IDs in a pending plan, without reading or returning their text."""
+        now = utc_ms(as_of)
+        if now is None:
+            fail("usage", "as_of_required")
+        state = self._load()
+        statuses, (decisions, _) = _statuses_at(state, now), self._decisions(state, now)
+        out = {}
+        for id in ids:
+            entry = state.entries.get(id)
+            if entry is None or _known_at(entry) > now:
+                continue
+            status = self._entry_status(id, statuses, decisions, state)
+            if status == "current":
+                experience = entry["experience"]
+                if (utc_ms(experience["valid_from"]) or 0) > now or now_excluded(experience, self._exclusion):
+                    status = "withheld"
+                elif entry.get("authenticated") is not True:
+                    status = "not_authenticated"
+            out[id] = status
+        return out
+
     def refresh(self) -> dict[str, list[str]]:
         """Applies new revocations to everything derived and returns the memories and plans that changed."""
-        return self._load().changed
+        state = self._load()
+        _, roots = self._decisions(state, int(self._clock()))
+        # A temporary outage is withheld in advice and plans but is never entered as a permanent withdrawal.
+        changed = self._impact.withdraw(roots)
+        return {kind: sorted(set(ids) | set(changed[kind]), key=u16) for kind, ids in state.changed.items()}
 
     def lookup(
         self, *, as_of: str, fingerprint: str | None = None, kind: str | None = None, repo: str | None = None,
@@ -297,6 +358,7 @@ class Memory:
         entries = {id: e for id, e in loaded.entries.items() if node_of(id) not in answers}
         state = replace(loaded, entries=entries)
         statuses = _statuses_at(state, now)
+        decisions, _ = self._decisions(loaded, now)
         reverts: dict[str, dict[str, Any]] = {}
         for n in state.notes:
             if n["type"] == "revert" and _until(n, now):
@@ -314,12 +376,19 @@ class Memory:
                 withheld += 1
                 continue
             signed, note = e.get("authenticated") is True, reverts.get(id)
+            standing = decisions.get(node_of(id), "current")
+            # Unbound legacy rows remain readable for private audit. They never enter advice or replay.
+            if standing != "current" and (standing == "decision_withdrawn" or e.get("authority") is not None or replay):
+                withheld += 1
+                continue
             shown = {
                 "id": id, "node": node_of(id), "kind": x["kind"], "status": statuses[id], "trust": "reviewed" if signed else "simulated",
                 "authenticated": signed, "admitted_at": e["at"], "scope": x["scope"], "counterevidence": x["counterevidence"], "body": body,
                 "receipt_digests": e["receipt_digests"], "decision_digest": e["decision_digest"],
                 "environment_matches": None if env is None or x["kind"] != "repair" else env == digest(body["environment"]),
             }
+            if signed or standing != "current":
+                shown["decision_status"] = standing
             if note:
                 shown["reverted"] = {"by": note["reverted_by"], "reason": note["reason"]}
             (hits if statuses[id] == "current" else history).append(shown)
@@ -330,7 +399,7 @@ class Memory:
 def open_memory(
     *, attempts: str | Path, verified: str | Path, watermarks: str | Path, impact: Any, revocations: Callable[[], Any] | None, exclusion: Any,
     authenticate: Authenticate | None = None, simulated: bool = False, faults: Callable[[str], None] = lambda _: None,
-    now: Callable[[], float] = lambda: time.time() * 1000,
+    now: Callable[[], float] = lambda: time.time() * 1000, standing: Standing | None = None,
 ) -> Memory:
     """attempts, verified: directories, store_dir("attempts") and store_dir("verified") in use. watermarks: a directory outside both.
 
@@ -346,7 +415,7 @@ def open_memory(
     return Memory(
         tried=Journal(dir=attempts, watermark=marks / "attempts.json", faults=faults),
         proven=Journal(dir=verified, watermark=marks / "verified.json", faults=faults),
-        impact=impact, revocations=revocations, exclusion=exclusion, authenticate=authenticate, simulated=simulated, now=now,
+        impact=impact, revocations=revocations, exclusion=exclusion, authenticate=authenticate, simulated=simulated, now=now, standing=standing,
     )
 
 
