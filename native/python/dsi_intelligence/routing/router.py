@@ -66,6 +66,7 @@ class Router:
         """task: {kind, risk, classification, context_tokens, model_id?, author_family?, needs?, max_latency_ms?, exclude?}
 
         needs and max_latency_ms are checked against measured values. An unmeasured one refuses the route.
+        The ladder excludes already attempted artifact digests with exclude_model_digests.
         at: contract time. budget_bytes: memory that one machine has free for a model.
         """
         now = utc_ms(at)
@@ -77,6 +78,8 @@ class Router:
             if task.get("kind") not in r["kinds"] or r["id"] in task.get("exclude", ()):
                 continue
             gate, model = self._gate(r, task, now, budget_bytes)
+            if gate is None and model is not None and model["digest"] in task.get("exclude_model_digests", ()):
+                gate = "already_attempted"
             considered.append({"route": r["id"], "eligible": gate is None, "gate": gate})
             if gate is None:
                 usable.append((r, model))
