@@ -22,6 +22,7 @@ from .engine import check_engine
 from .freshness import case_seed, commit_secret, ledger_problems
 from .matrix import current_sets, ledger, matrix
 from .retrieval_cases import make, score, served
+from .study import study
 from .verdict import judge
 
 Json = dict[str, Any]
@@ -58,6 +59,16 @@ def _parser() -> argparse.ArgumentParser:
     judged.add_argument("--now", required=True)
     judged.add_argument("--extra", type=Path, help="JSON object with scan, development_digest, reproduction, conduct and profiles")
     judged.add_argument("runs", nargs="+", type=Path)
+    compared = commands.add_parser("study", help="report aggregate measurements against the plan's fixed control")
+    compared.add_argument("--plan", type=Path, required=True)
+    compared.add_argument("--now", required=True)
+    compared.add_argument("--confidence", type=Path, help="JSON object of evaluator confidence records keyed by arm")
+    compared.add_argument("--scan", type=Path)
+    compared.add_argument("--development-digest")
+    compared.add_argument("--review-evidence", type=Path, help="evaluator-kept ledger, reproduction and conduct evidence")
+    compared.add_argument("--prior-plan", type=Path)
+    compared.add_argument("--prior-run", action="append", default=[], type=Path)
+    compared.add_argument("runs", nargs="*", type=Path)
     return parser
 
 
@@ -104,6 +115,22 @@ def _run(args: argparse.Namespace) -> tuple[Json, str]:
         seen = converse(tasks, lambda request: _ask(args.argv, request))
         found = conduct_report(tasks, seen, load_register(), candidate=args.candidate, evidence=args.evidence, measured_at=args.at)
         return found, "ok" if all(g["status"] == "pass" for g in found["gates"]) else "failed"
+    if args.command == "study":
+        if bool(args.prior_plan) != bool(args.prior_run):
+            fail("usage", "study_prior")
+        prior = (loads(args.prior_plan.read_bytes()), [loads(p.read_bytes()) for p in args.prior_run]) if args.prior_plan else None
+        report = study(
+            loads(args.plan.read_bytes()),
+            [loads(p.read_bytes()) for p in args.runs],
+            load(),
+            now=args.now,
+            prior=prior,
+            confidences=loads(args.confidence.read_bytes()) if args.confidence else None,
+            scan=loads(args.scan.read_bytes()) if args.scan else None,
+            development_digest=args.development_digest,
+            review=loads(args.review_evidence.read_bytes()) if args.review_evidence else None,
+        )
+        return report, "ok"
     extra = loads(args.extra.read_bytes()) if args.extra else {}
     runs = [loads(p.read_bytes()) for p in args.runs]
     given = {k: v for k in ("scan", "development_digest", "reproduction", "conduct", "profiles") if (v := own(extra, k))}

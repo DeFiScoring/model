@@ -12,10 +12,42 @@ from intake.intake_support import command, make_export, refused
 
 from dsi_intelligence.core.times import iso
 from dsi_intelligence.intake.importer import list_candidates
+from dsi_intelligence.intake.operator import approved_manifest, check_review, review_queue
 from dsi_intelligence.intake.store import Store, index_digest, open_store
 
 OPEN = {"disposition": "import", "access_class": "programme-internal", "source_state": "proposed"}
 Edit = Callable[[dict[str, Any]], dict[str, Any]]
+
+
+def test_old_review_cannot_reopen_bytes_now_classified_as_evaluation() -> None:
+    made = make_export([
+        {"path": "notes.md", "data": "synthetic restricted fixture", "disposition": "hold"},
+        {"path": "evals/cases.json", "data": "synthetic restricted fixture", "disposition": "hold"},
+    ])
+    draft = made["manifest"]
+    alias, _ = draft["members"]
+    reviewed = {**OPEN, "source_key": alias["source_key"], "sha256": alias["sha256"], "reason": "earlier review"}
+    log = [{"at": draft["exported_at"], "review": {"reviewer": "reviewer-one", "decided_at": draft["exported_at"], "items": [reviewed]}}]
+    result = approved_manifest(draft=draft, log=log)
+    assert all(m["disposition"] == "hold" and m["eval_holdout"] for m in result["members"])
+    queue = review_queue(draft=draft, report={"lines": []}, change={"lines": [], "duplicates": []}, log=log)
+    assert next(i for i in queue["items"] if i["source_key"] == alias["source_key"])["status"] == "kept_closed"
+    assert all(i["evaluation_material"] for i in queue["items"])
+
+
+def test_review_does_not_open_an_alias_of_previously_sealed_bytes() -> None:
+    text = "synthetic restricted fixture"
+    previous = make_export([{"path": "old.md", "data": text, "disposition": "hold"}])["manifest"]
+    current = make_export([{"path": "renamed.md", "data": text, "disposition": "hold"}])["manifest"]
+    [protected], [alias] = previous["members"], current["members"]
+    marked = {**OPEN, "source_key": protected["source_key"], "sha256": protected["sha256"], "reason": "reserved", "disposition": "hold", "eval_holdout": True}
+    earlier = {"schema": "dsi.intake-review.v1", "reviewer": "reviewer-one", "decided_at": previous["exported_at"], "items": [marked]}
+    log = [{"at": previous["exported_at"], "review": earlier}]
+    proposed = {**OPEN, "source_key": alias["source_key"], "sha256": alias["sha256"], "reason": "request"}
+    with refused("evaluation_material"):
+        check_review({**earlier, "items": [proposed]}, current, log)
+    [member] = approved_manifest(draft=current, log=log)["members"]
+    assert member["disposition"] == "hold" and member["eval_holdout"] is True
 
 
 def now() -> str:
@@ -142,6 +174,22 @@ def test_closing_a_file_again_ends_its_text(desk: Desk) -> None:
     desk.send(review)
     assert desk.send(review)[2]["review"] == "already_recorded"
     desk.import_approved()
+    assert desk.candidates() == []
+
+
+def test_sealing_previously_imported_bytes_ends_their_candidate_after_restart(desk: Desk) -> None:
+    desk.put("a.md", "synthetic restricted fixture")
+    desk.inventory()
+    desk.decide(lambda _: OPEN)
+    previous = desk.import_approved()
+    assert previous["counts"]["candidate"] == 1
+    [item] = desk.file("review-queue.json")["items"]
+    desk.send({"schema": "dsi.intake-review.v1", "reviewer": "reviewer-two", "decided_at": now(), "items": [{
+        **OPEN, "source_key": item["source_key"], "sha256": item["sha256"],
+        "disposition": "hold", "eval_holdout": True, "reason": "reserved for evaluation",
+    }]})
+    result = desk.import_approved()
+    assert result["counts"]["held"] == 1
     assert desk.candidates() == []
 
 
@@ -285,3 +333,19 @@ def test_discovery_knows_an_approved_download_by_its_bytes(desk: Desk) -> None:
     assert status() == {"imported": 1}
     (folder / "b.md").write_text("changed")
     assert status() == {"changed": 1}
+
+
+def test_review_rejects_an_alias_from_a_draft_without_current_evaluation_flags(desk: Desk) -> None:
+    desk.put("answers.json", '{"invented":"marker"}')
+    desk.put("notes.json", '{"invented":"marker"}')
+    desk.inventory()
+    draft = desk.file("draft-manifest.json")
+    for row in draft["members"]:
+        row.pop("eval_holdout", None)
+    copied = next(row for row in draft["members"] if row["path"] == "notes.json")
+    review = {
+        "schema": "dsi.intake-review.v1", "reviewer": "reviewer", "decided_at": now(),
+        "items": [{"source_key": copied["source_key"], "sha256": copied["sha256"], **OPEN, "reason": "synthetic"}],
+    }
+    with refused("evaluation_material"):
+        check_review(review, draft)
