@@ -1,6 +1,6 @@
 # Readiness
 
-`dsi-intelligence readiness` says what blocks each specialist next, and why ([#235](https://github.com/DeFiScoring/model/issues/235)). It reads finished summaries. It runs no model, opens no store and no network, writes nothing, and cannot approve, promote or deploy.
+`dsi-intelligence readiness` says what blocks each specialist next, and why ([#235](https://github.com/DeFiScoring/model/issues/235)). Live reports inspect local sources. The report runs no inference and grants no authority.
 
 **No real model has passed any gate.** On a clean machine the report is empty, or it says that the model is missing. The examples in `tests/readiness/fixtures` are invented, also where they say `synthetic: false`.
 
@@ -10,9 +10,22 @@
 |---|---|
 | `dsi-intelligence readiness report FILE…` | The report as JSON. `--at TIME` fixes the time, `--max-age-days N` the age of a trial that still counts (90) |
 | `dsi-intelligence readiness report FILE… --text` | The same for people |
+| `dsi-intelligence readiness report FILE… --historical` | Replay a prior v1 snapshot. The report identifies the replay as historical |
+| `dsi-intelligence readiness report FILE… --sources SOURCES.json` | Recheck the local registry, installed files and corpus release against the current clock |
 | `dsi-intelligence readiness compare OLD.json NEW.json` | Changed gates, and numbers of equal groups |
 
-The same files and the same time give the same bytes, in any order of the files. Exit code 0 means that a report was made, not that something is ready.
+An offline report produces the same bytes for the same files and time. Exit code 0 means the command produced a report. See each row's state for the result.
+
+The sources file supplies operator-selected paths. Keep it, the registry and release trust roots under operator control, outside the checkout.
+
+```json
+{
+  "registry": {"catalogue": "catalogue.json", "places": "model-places.json"},
+  "corpora": ["evaluation-dataset-request.json"]
+}
+```
+
+Each corpus request uses the input to `datasets summary`. The report checks the named manifest against the signed release, current withdrawal notice, watermark and exclusion list. The registry checks installed files and current decision standing through the same authority options as `models status` (`--program`, `--state`, `--anchor`, `--policy`, `--tools`). Supply the scope and released aggregate receipts as positional files. Live mode rejects saved registry and corpus summaries and uses the process clock. Add `--rehearsal` for explicitly simulated corpus decisions.
 
 ## Summaries
 
@@ -20,7 +33,8 @@ The same files and the same time give the same bytes, in any order of the files.
 |---|---|---|
 | `dsi.readiness-scope.v1` | The operator | Which specialists should exist, with model, tasks and corpus. Without it the report lists the registered models, and cannot miss one |
 | `dsi.model-status.v1` | `dsi-intelligence models status --verify` with the places of the authority | Identity, files, admission and signed qualifications |
-| `dsi.corpus-summary.v1` | The owner of the corpus | Digest, size, end of rights, withdrawal |
+| `dsi.corpus-summary.v2` | `datasets summary` | Manifest digest, signed release and notice identities, exclusions, rights expiry and aggregate source provenance |
+| `dsi.corpus-summary.v1` | The owner of the corpus | Historical digest, size, end of rights and withdrawal |
 | `dsi.trial-receipt.v1` | `dsi-intelligence trial run` | Latency, memory and structured answers on this machine |
 | `dsi.portfolio-receipt/1` | The evaluator, as a released aggregate | Results on fresh cases |
 
@@ -42,17 +56,19 @@ The forms are closed ([inputs.v1.json](inputs.v1.json)). A file with an unknown 
 - A trial cannot qualify itself. The review needs a signature of a person that names an evaluation receipt of this report.
 - An evaluation counts only for the same profile, parts and corpus, with a verified identity, a scan without overlap, the verdict `go` and nothing open.
 - `null` is unknown. A cost without accepted cases is unknown, not zero. A rate without cases or with unobserved cases is unknown.
+- Trial and evaluator numbers are reported observations. Synthetic costs stay unknown. A submitted receipt alone cannot establish verified backend performance.
+- Saved registry and corpus summaries are diagnostic. Only a live report verifies the installed files and release standing. A v2 rehearsal counts as synthetic. Use historical mode to inspect an earlier v1 gate result.
 
 ## Comparison
 
-Numbers are compared only when the profile, build, budget and the cases are equal, and for a trial also the machine. Otherwise `differs` names what is not equal and no number is given.
+Numbers are compared only when the profile, build, budget and the cases are equal, and for a trial also the machine. When a v2 summary is present, evaluation comparisons also require the same rights inputs, release, notice and exclusions. Otherwise `differs` names the differences and leaves the numbers out.
 
 ## Limits
 
-- The report trusts its input files. A seal shows a change, not who wrote the file. Keep the summaries where only their owners can write. The signatures are checked by `models status`, not here.
-- The status can be older than the report. An end is checked again with the time of the report. A withdrawal is seen only with a new status, whose age is in `registry.age_days`.
-- The evaluator cannot say yet who repeated its run, so the review is the signed qualification.
-- `intake` and `datasets` do not write a corpus summary yet. The operator writes it.
+- A seal establishes content consistency. The live path checks source standing at report time. Keep prior snapshots for audit and recheck current standing before each use.
+- Real corpus readiness requires authenticated dataset-use authority for the evaluation purpose. Until it is wired to this consumer, live reporting returns the specific release refusal or `authentication_required` for a current release.
+- Trial receipts carry reported resource numbers. Missing measurements block the trial gate, and present numbers require independently verified process and resource evidence before the gate can pass.
+- Qualification requires independent evaluation and a current signed decision naming the exact receipt and specialist task.
 
 ## When something fails
 

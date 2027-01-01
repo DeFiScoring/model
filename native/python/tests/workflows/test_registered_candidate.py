@@ -6,7 +6,6 @@ import asyncio
 import json
 import os
 import signal
-from dataclasses import replace
 
 import pytest
 from inference.test_local import gone
@@ -19,7 +18,7 @@ from dsi_intelligence.approvals.adapters import request_of
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.model_registry.decisions import ModelDecisions
-from dsi_intelligence.model_registry.registry import Registry
+from dsi_intelligence.model_registry.registry import Model, Registry
 from dsi_intelligence.specialists.profiles.catalog import profile
 from dsi_intelligence.workflows import bundle, candidate, running
 
@@ -82,10 +81,16 @@ def ready(repo, tmp_path, monkeypatch):
     qualification = Registry.qualification
 
     def testing_qualification(registry, model, task, at):
-        proxy = replace(model, weights={**model.weights, "synthetic": False}, runtime={**model.runtime, "synthetic": False})
-        return qualification(registry, proxy, task, at)
+        # Stand-in eligibility is simulated only for this call. Do not mutate the signed
+        # runtime/weights documents: the registry now verifies their immutable identities.
+        synthetic = Model.synthetic
+        with monkeypatch.context() as rehearsal:
+            rehearsal.setattr(Model, "synthetic", property(lambda m: False if m is model else synthetic.__get__(m, Model)))
+            return qualification(registry, model, task, at)
 
     monkeypatch.setattr(Registry, "qualification", testing_qualification)
+    verified = shelf.open(bench.world)
+    assert verified.qualification(verified.find(shelf.profile["id"]), TASK, "2026-12-27T12:00:00Z") == (statement, [])
     monkeypatch.setattr(candidate, "registry_from", lambda _: shelf.open(bench.world, verify=False))
     who = {"actor": "analyst", "role": ROLE["role"], "purpose": "answer", "task_id": f"task.workflow.{digest(request)}"}
     (bench.office.places["state"] / "sessions.json").write_text(json.dumps({bench.office.token: list(who.values())}))

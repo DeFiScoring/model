@@ -3,7 +3,9 @@
 use crate::refusal;
 use crate::tree::git;
 use dsi_contracts::error::{DsiError, Kind, Result};
+use dsi_contracts::{digest, sha256};
 use dsi_policy::shapes::is_revision;
+use serde_json::Value;
 use std::path::Path;
 
 macro_rules! built_from {
@@ -39,6 +41,11 @@ const HERE: &str = "native/rust/crates/dsi-isolation/";
 /// The files with their path in the repository.
 pub fn source() -> impl Iterator<Item = (String, &'static str)> {
     SOURCE.into_iter().map(|(p, text)| (p.strip_prefix("../../").map_or_else(|| format!("{HERE}{p}"), |up| format!("native/rust/{up}")), text))
+}
+
+/// Binds the Rust supervisor and service to the same source inventory used by the revision check.
+pub(crate) fn source_digest() -> Result<String> {
+    digest(&Value::Object(source().map(|(path, text)| (path, sha256(text.as_bytes()).into())).collect()))
 }
 
 /// Refuses unless `checkout` is exactly `revision`, without any change, and this program was built from it.
