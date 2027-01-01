@@ -275,6 +275,10 @@ impl Outcome {
     pub fn ok(&self) -> bool {
         self.status == Status::Completed && self.exit_code == Some(0)
     }
+    /// A regular command exit can return screened edits, even when a test exits nonzero.
+    pub(crate) fn can_harvest(&self) -> bool {
+        self.status == Status::Completed && self.exit_code.is_some() && self.exit_signal.is_none()
+    }
     /// The part that may be stored: digests in place of the output.
     #[must_use]
     pub fn receipt(&self) -> Value {
@@ -499,6 +503,7 @@ impl Runner {
         self.identity = json!({
             "backend": "linux-jail-v2", "image": image["digest"], "seccomp": file_digest(&self.bin.filter).map_err(unwritable)?, "jail": file_digest(&self.bin.jail).map_err(unwritable)?,
             "jail_source": sha256(self.controls.jail.as_bytes()), "kernel": self.facts.kernel, "boot_id": self.facts.boot_id, "cgroup": self.facts.cgroup,
+            "supervisor_source": crate::revision::source_digest()?,
         });
         self.identity_digest = digest(&self.identity)?;
         Ok(())
@@ -693,12 +698,14 @@ impl Runner {
         // This side of the pipe has to be closed, or its end never comes.
         drop(c);
         let ran = Supervisor::watch(&ws.id, &mut child, status, o, l);
-        if ran.is_err() {
+        // The jail itself is outside its process namespace, but it is in the cgroup. It ends now in any case.
+        let killed = host::kill_cgroup(&ws.id);
+        if ran.is_err() || killed.is_err() {
             let _ = child.kill();
         }
-        // The jail itself is outside its process namespace, but it is in the cgroup. It ends now in any case.
-        host::kill_cgroup(&ws.id)?;
-        let _ = child.wait();
+        let waited = child.wait();
+        killed?;
+        waited.map_err(|_| refusal("process_cleanup_failed", "supervisor_wait_failed"))?;
         ran
     }
 }
@@ -783,7 +790,7 @@ impl Supervisor<'_> {
             if Instant::now() >= next {
                 next = Instant::now() + POLL;
             }
-            if s.stop.is_some() && Instant::now() > *give_up.get_or_insert_with(|| Instant::now() + Duration::from_secs(10)) {
+            if open > 0 && (!running || s.stop.is_some()) && Instant::now() > *give_up.get_or_insert_with(|| Instant::now() + Duration::from_secs(10)) {
                 return Err(refusal("process_cleanup_failed", "output_held_open"));
             }
         }
