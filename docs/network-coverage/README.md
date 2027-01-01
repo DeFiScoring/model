@@ -11,6 +11,7 @@ Research code for [#46](https://github.com/DeFiScoring/model/issues/46). It answ
 | The served Compound and Morpho readers, with failed reads | [`live/`](../../evaluation/network-coverage/live) |
 | Network evidence | [`networks.v1.json`](../../evaluation/network-coverage/networks.v1.json), shown in [network-evidence.md](network-evidence.md) |
 | Results | [findings.md](findings.md) |
+| December 29 verification | [Pinned coverage and protocol footprint](verification-2026-12-29.md) |
 
 ## Contract of a snapshot
 

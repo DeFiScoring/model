@@ -218,14 +218,14 @@ pub enum Delivery {
     Failed(Counts),
     /// The same attempt was delivered before. Nothing changed.
     Replayed(Counts),
-    /// The attempt name was used for other items. Nothing changed.
+    /// The attempt name was used for other items or another checkpoint. Nothing changed.
     AttemptIdReused,
 }
 
 /// A page of items with the position that it reaches.
 #[derive(Clone, Debug)]
 pub struct Batch<'a> {
-    /// Name of the attempt. The same name must always carry the same items.
+    /// Name of the attempt. The same name must always carry the same items and checkpoint.
     pub attempt_id: &'a str,
     /// When the ledger learns it.
     pub known_at: &'a str,
@@ -470,7 +470,7 @@ impl Ledger {
         }
         // Work in a canonical order, so arrival order inside a batch cannot matter.
         items.sort_by(|a, b| compare(a.canonical(), b.canonical()));
-        let batch = digest(&items.iter().map(Item::canonical).collect::<Vec<_>>().into())?;
+        let batch = digest(&json!({"items": items.iter().map(Item::canonical).collect::<Vec<_>>(), "checkpoint": m.checkpoint}))?;
         if let Some((prior, counts)) = self.attempts.get(m.attempt_id) {
             return Ok(if *prior == batch { Delivery::Replayed(*counts) } else { Delivery::AttemptIdReused });
         }

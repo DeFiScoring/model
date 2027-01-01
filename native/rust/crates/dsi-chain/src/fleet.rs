@@ -80,7 +80,7 @@ impl Fleet {
         let id = m.get("network").and_then(Value::as_str).unwrap_or_default();
         let Some((replay, origins)) = self.nets.get_mut(id) else { return Err(Error::refused("network_not_configured").with(id)) };
         if m.get("op").and_then(Value::as_str) != Some("origin") {
-            return replay.apply_json(m);
+            return replay.apply_with_reserved(m, origins.order.len());
         }
         if replay.profile().anchor.is_none() {
             return Err(Error::refused("network_has_no_parent_chain").with(id));
