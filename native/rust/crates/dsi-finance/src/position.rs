@@ -23,6 +23,7 @@ use std::collections::HashSet;
 
 /// Schema of an input snapshot.
 pub const SNAPSHOT: &str = "dsi-lending-snapshot/1";
+const MAX_DECIMALS: u32 = 36;
 
 fn bad(code: &'static str, at: &str) -> Error {
     Error::usage(code).with(at)
@@ -114,10 +115,25 @@ pub struct Fixed {
 /// One account in the integers of one release. Only enabled collateral and nonzero balances count.
 ///
 /// # Errors
-/// When a counted leg has a zero price or a step does not fit in 256 bits.
+/// When a counted leg has an invalid scale, index, collateral factor or price, or a step does not fit in 256 bits.
 pub fn fixed_account<'a>(legs: impl IntoIterator<Item = &'a Leg>, p: &Aave) -> Result<Fixed> {
     let (mut collateral, mut debt, mut by_threshold, mut by_ltv) = (U256::ZERO, U256::ZERO, U256::ZERO, U256::ZERO);
     for l in legs.into_iter().filter(|l| active(l.side, l.scaled)) {
+        let token_unit = l.unit.small().is_some_and(|s| s.checked_ilog10().is_some_and(|d| d <= MAX_DECIMALS && s == 10_u128.pow(d)));
+        if !token_unit {
+            return Err(Error::usage("bad_decimals"));
+        }
+        if l.index < RAY {
+            return Err(Error::usage("index_below_one"));
+        }
+        if let Side::Collateral { threshold, ltv, .. } = l.side {
+            if threshold > BPS || ltv > BPS {
+                return Err(Error::usage("expected_bps"));
+            }
+            if ltv > threshold {
+                return Err(Error::usage("ltv_above_threshold"));
+            }
+        }
         match l.side {
             Side::Collateral { threshold, .. } if threshold.is_zero() && !p.zero_threshold_counts => {}
             _ if l.price.is_zero() => return Err(Error::usage("missing_price")),
@@ -191,7 +207,7 @@ struct Context {
 }
 
 fn decimals(v: &Value) -> Option<u32> {
-    whole(v).and_then(|d| u32::try_from(d).ok()).filter(|d| *d <= 36)
+    whole(v).and_then(|d| u32::try_from(d).ok()).filter(|d| *d <= MAX_DECIMALS)
 }
 fn uint(v: &Value, at: &str, field: &str) -> Result<U256> {
     U256::parse(v.as_str().unwrap_or_default()).map_err(|e| Error { detail: Some(format!("{at}.{field}")), ..e })

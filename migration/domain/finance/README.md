@@ -254,6 +254,29 @@ The matched load replay used Rust 1.97.0 release builds on Linux x86-64, seed `2
 
 Lending latency is for one 100-account snapshot. Risk latency is for one 20-account cascade. The observations describe single runs on a shared runner under concurrent verification load. Throughput changes need an isolated repeat. Both builds returned the same output digests at each size: lending `08439dfa7621c88c2b753402f85c2889c8d7f2f441faaf3bee8621e9809f05ee` and `48ffeb97cb31a22ade4073d789b578f58ad731ee606e790342d06e7d75cf4962`, risk `cbb4748a918c0c2ae9a956a74c83f31da21045ff6e950af21036a866afa7925d` and `21ad2f424e27ea6e1a2354cfa2b654dfaf4a88001bf238bdca61dda0f48ad78f`.
 
+## Portfolio evidence and sensitivity
+
+`exposure.positions` treats portfolio searches and individual readings as separate records.
+Each calculation requires evidence pinned to the portfolio's claimed block. A missing block
+or evidence across different heights gives an explicit abstention. The shared call checker
+continues to reject evidence from another chain and to abstain on conflicting hashes or
+unconfirmed blocks. A fresh block observation can still contain an old oracle price.
+The current verdict applies the smaller of the call and input price-age limits. The contract
+verdict retains an observed stale price when the named contract would still read it.
+
+A blank search name or repeated search for the same venue is refused. Named unanswered
+venues remain visible alongside any confirmed breach. The receipt only covers its stated
+search and supported Compound III and Morpho Blue methods. It keeps each position's collateral
+and debt in its own liquidation set. Correlated oracle groups count a position once per upstream
+and refuse negative gross values or two holders for the same position identity.
+
+The Aave fixed-point API checks counted token units, indices, liquidation thresholds and
+loan-to-value limits before doing arithmetic. The mixed-decimal fixture uses two synthetic
+collaterals and a six-decimal debt. Reducing either collateral price alone leaves the account
+healthy. The prices 120 and 45 place it exactly at the `1` health boundary. Reducing the second
+price to 44 moves the exact health ratio to `124/125` and the contract verdict to eligible.
+The same fixture verifies that the v3.7 borrowing limit is rounded down before subtracting debt.
+
 ## Where numbers are not exact
 
 Amounts, prices, thresholds and losses are whole numbers or exact fractions. Floating point is used only for statistics, which have no exact form: volatility, correlation, intervals, p-values and simulated paths. The workspace forbids it elsewhere, and each file that uses it says so at its top. `libm` gives the same bits on every platform.
