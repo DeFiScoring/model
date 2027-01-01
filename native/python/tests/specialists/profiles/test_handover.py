@@ -8,7 +8,7 @@ import pytest
 
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
-from dsi_intelligence.specialists.profiles.handover import handover
+from dsi_intelligence.specialists.profiles.handover import FieldLink, bind_inputs, handover
 
 Json = dict[str, Any]
 AS_OF = "2026-01-01T00:00:00Z"
@@ -120,3 +120,33 @@ def test_rewrapped_results_must_match_their_native_receipt(change: Json) -> None
     r = receipt()
     r["origin"].update(change)
     assert refusal(r) == ("drift", "upstream_receipt_mismatch")
+
+def test_downstream_values_must_match_their_named_fields():
+    r = receipt(output={"collateral": "9", "debt": "6"})
+    links = [FieldLink(r, ("collateral",), ("collateral", 0, "units")), FieldLink(r, ("debt",), ("debt", 0, "units"))]
+    downstream = {"collateral": [{"units": "9"}], "debt": [{"units": "6"}]}
+    (bound,) = bind_inputs(downstream, links)
+    assert bound != handover(r) and bound.known_at == handover(r).known_at and bound.block_hash == handover(r).block_hash
+    assert bind_inputs(downstream, links[::-1]) == [bound]
+    with pytest.raises(DsiError, match="upstream_field_ambiguous"):
+        bind_inputs(downstream, [links[0], links[0]])
+    with pytest.raises(DsiError, match="upstream_field_mismatch"):
+        bind_inputs({"collateral": [{"units": "6"}], "debt": [{"units": "9"}]}, links)
+    with pytest.raises(DsiError, match="upstream_field_missing"):
+        bind_inputs({"collateral": [{"units": "9"}]}, links)
+    with pytest.raises(DsiError, match="upstream_output_changed"):
+        bind_inputs({"collateral": [{"units": "6"}], "debt": [{"units": "9"}]}, [FieldLink(r | {"output": {"collateral": "6"}}, ("collateral",), ("collateral", 0, "units"))])
+
+
+def test_equal_values_in_different_fields_get_different_lineage():
+    r = receipt(output={"collateral": "6", "debt": "6"})
+    a = bind_inputs({"amount": "6"}, [FieldLink(r, ("collateral",), ("amount",))])
+    b = bind_inputs({"amount": "6"}, [FieldLink(r, ("debt",), ("amount",))])
+    assert a[0].digest != b[0].digest
+
+
+@pytest.mark.parametrize("index", [-1, True, "0"])
+def test_field_links_use_explicit_object_names_and_nonnegative_array_indices(index: str | int) -> None:
+    r = receipt(output={"balances": ["6"]})
+    with pytest.raises(DsiError, match="upstream_field_missing"):
+        bind_inputs({"amount": "6"}, [FieldLink(r, ("balances", index), ("amount",))])

@@ -86,9 +86,9 @@ tools = rust_tools(client, admitted={e.digest: e for e in inputs}, max_age_secon
 
 `test_two_incidents.py` puts two incidents into one question, in both orders: a replaced block beside a missing one, and a stopped price beside providers that disagree. The answer has to name both doubts. When one incident is cured, the doubt of the other one has to stay.
 
-`test_timeline.py` sends one history through all layers: the replay of the chain, the price, the loan-to-value over both, and the review of the contract. A liquidation whose block is replaced gives no risk figure until the new block is final. The provider monitor of #229 is not part of it, because its replay takes no records from outside.
+`test_timeline.py` sends one history through chain replay, price freshness, provider comparison, lending risk, liquidity and contract assurance. A liquidation whose block is replaced gives no risk figure until the new block is final. The anomaly shadow monitor of #229 runs its own seeded replay.
 
-A result that feeds a later calculation goes through `handover()` (`handover.py`). It writes the evidence record from the receipt: the oldest event, the block that the result rests on, and whether that block is final. An incomplete result is refused, and a simulated or estimated one can only be an assumption. The host still copies the figures into the next question, and nothing compares them with the earlier result.
+A result that feeds a later calculation goes through `handover()` (`handover.py`). The whole upstream receipt identifies the evidence, including its original cutoff, block and finality. `bind_inputs()` checks every linked field against its slot in the next question and records that link in the new evidence digest. Incomplete results cannot feed a calculation, and simulated or estimated results enter as assumptions. The six cases and their expected cross-system outcomes are recorded in the [incident rehearsal guide](INCIDENT-HANDOVER.md).
 
 ## Criteria
 
