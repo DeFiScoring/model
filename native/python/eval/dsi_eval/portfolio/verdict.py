@@ -22,6 +22,7 @@ from .freshness import cases_digest, may_qualify
 from .lineage import DAY_MS, EVALUATOR, VERDICT, IdentityVerifier, arm_binding, cohort, proof_reference, reference, scan_lineage
 from .lineage import candidate_digest as candidate_digest
 from .plan import ARM_KINDS, plan_problems, rights_problems, shortfall
+from .receipt import receipt
 
 Json = dict[str, Any]
 
@@ -65,10 +66,12 @@ def _missing(arm: Json, report: Json, min_effect: float, attempts: int) -> list[
     found += [f"gate:{g['metric']}:{g['reason']}" for g in arm["gates"] if g["status"] != "pass"]
     if arm["budget_observed"] is not True:
         found.append("budget_not_observed")
+    if arm["over_budget"]:
+        found.append("budget_exceeded")
     for simpler in _simpler(arm, report):
         if simpler["status"] != "completed":
             found.append(f"simpler_arm_unrun:{simpler['arm']}")
-        elif simpler["evidence"] != "measured" or simpler["use"]["attempts"] != attempts or not simpler["budget_observed"]:
+        elif simpler["evidence"] != "measured" or simpler["use"]["attempts"] != attempts or not simpler["budget_observed"] or simpler["over_budget"]:
             found.append(f"simpler_arm_incomplete:{simpler['arm']}")
     for c in _comparisons(arm, report):
         if c["ci95"] is None or not c["ci95"][0] > 0 or c["difference"] < min_effect or c["sign_test_p_holm"] >= 0.05:
@@ -186,26 +189,55 @@ def judge(
     return seal({**head, "status": "judged", "reasons": [], "report_digest": report["digest"], "arms": rows, "lineage": context})
 
 
-def record_for(verdict: Json, plan: Json, report: Json, arm: str, *, scope: str, now: str, valid_until: str) -> Json:
-    """The provisional record that `protocol.record.authorize` puts before a person. Only a `go` has one."""
-    row = next((a for a in verdict["arms"] if a["arm"] == arm), None)
-    if not sealed(verdict) or row is None or row["verdict"] != "go" or verdict["report_digest"] != report["digest"] or verdict["plan_digest"] != plan["digest"]:
+def record_for(
+    verdict: Json,
+    plan: Json,
+    report: Json,
+    arm: str,
+    *,
+    scope: str,
+    now: str,
+    valid_until: str,
+    register: Json | None = None,
+    scan: Any = None,
+    verifier: IdentityVerifier | None = None,
+) -> Json:
+    """Prepare a scoped, provisional record from a current, independently verified receipt."""
+    if register is None or verifier is None:
         raise TypeError("no_go")
-    identity = next(a["identity"] for a in plan["arms"] if a["id"] == arm)
+    try:
+        evaluated = receipt(plan, report, verdict, arm, register=register, scan=scan, verifier=verifier)
+    except (LookupError, TypeError, ValueError):
+        raise TypeError("no_go") from None
+    if evaluated["verdict"] != "go" or evaluated["identity"] != "verified" or evaluated["open"] or evaluated["against"]:
+        raise TypeError("no_go")
+    artifact = next(a for a in plan["arms"] if a["id"] == arm)
+    rights = artifact["rights"]
+    judged, at, until, expires, rights_end = (utc_ms(value) for value in (evaluated["evidence"]["judged_at"], now, valid_until, evaluated["expires_at"], rights["expires_at"]))
+    if (
+        judged is None
+        or at is None
+        or until is None
+        or expires is None
+        or rights_end is None
+        or not judged <= at < until <= min(expires, rights_end)
+        or rights_problems(rights, now)
+    ):
+        raise TypeError("no_go")
+    identity = artifact["identity"]
     subject = {
         "model": {"id": f"{arm}-identity", "digest": candidate_digest(identity)},
         **{k: identity[k] for k in ("corpus", "policy", "runtime")},
         "methodology": {"id": "portfolio-register", "digest": plan["register_digest"]},
         "evaluation": {"id": "portfolio-plan", "digest": plan["digest"]},
     }
-    evidence = [report["digest"], verdict["digest"], *(a["run_digest"] for a in report["arms"] if is_digest(a["run_digest"]))]
-    reasons = ["independent_decision_required"]
+    evidence = [evaluated["digest"], report["digest"], verdict["digest"], *(a["run_digest"] for a in report["arms"] if is_digest(a["run_digest"]))]
     return record(
         track="capability",
         target=plan["capability"],
         scope=scope,
         status="provisional",
-        reasons=reasons,
+        reasons=["independent_decision_required"],
         recorded_at=now,
         subject=subject,
         evidence=evidence,

@@ -172,7 +172,25 @@ jobs:
         run: python3 -m venv "$RUNNER_TEMP/uv" && "$RUNNER_TEMP/uv/bin/pip" install --quiet uv==0.11.32 && echo "$RUNNER_TEMP/uv/bin" >> "$GITHUB_PATH"
       - run: uv sync --locked --python ${{ matrix.python }}
       - run: uv run --no-sync ruff check .
-      - run: uv run --no-sync pytest
+      - id: pytest
+        run: uv run --no-sync pytest --junitxml "$RUNNER_TEMP/native-python.xml"
+      - name: Identify failed Python tests
+        if: failure() && steps.pytest.outcome == 'failure'
+        run: |
+          python3 - "$RUNNER_TEMP/native-python.xml" <<'PY'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          report = Path(sys.argv[1])
+          if report.is_file():
+              for case in ET.parse(report).iter("testcase"):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      name = ".".join(case.get(k, "") for k in ("classname", "name")).partition("[")[0]
+                      safe = re.sub(r"[^A-Za-z0-9._-]", "_", name)[:256]
+                      print(f"::error title=Python test failed::{safe}")
+          PY
       # The wheel must work alone: installed by hash, without the checkout, the network or Node.
       - name: Smoke test of the wheel
         run: |

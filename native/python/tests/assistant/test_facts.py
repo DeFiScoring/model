@@ -33,6 +33,7 @@ from conftest import Repo
 
 from dsi_intelligence.assistant.ask import ask, render
 from dsi_intelligence.assistant.command import run as command
+from dsi_intelligence.assistant.evidence import git_citation
 from dsi_intelligence.assistant.facts import RepositoryFacts, create_repository_facts
 from dsi_intelligence.assistant.plain_text import shown_text
 from dsi_intelligence.assistant.question import unsupported_reason
@@ -106,6 +107,26 @@ def test_history_lists_each_version_of_a_definition_with_the_commit_that_holds_i
     repo.git("checkout", "-q", "--orphan", "elsewhere")
     other = repo.commit({"src/cache.js": "x\n"})
     assert f.facts.historical({"commit": other}) is False
+
+
+def test_history_does_not_read_an_alias_of_held_out_material(repo: Repo) -> None:
+    path, restricted = "notes/method.md", "synthetic restricted fixture"
+    old = repo.commit({path: restricted, "Test/Evaluation/Tasks.json": restricted})
+    current = repo.commit({path: "public methodology", "Test/Evaluation/Tasks.json": None})
+    index = {
+        "schema": "dsi.code-index.v1", "repo": PRODUCT, "commit": current,
+        "files": {path: {"blob": repo.git("rev-parse", f"{current}:{path}"), "role": "doc"}},
+        "tables": [], "routes": [], "symbols": [], "edges": [], "unresolved": [],
+    }
+    facts = create_repository_facts(index=index, clone=repo.dir, now=NOW, exclusion=NONE)
+    result = facts.answer(f"When did {path} change?")
+    assert result is not None
+    assert "evaluation_material_left_out" in result["gaps"]
+    assert [item["evidence"]["citations"][0]["commit"] for item in result["items"]] == [current]
+    denied = git_citation(
+        repo=PRODUCT, commit=old, path=path, blob=repo.git("rev-parse", f"{old}:{path}"), data=restricted.encode(), start_line=1, end_line=1,
+    )
+    assert facts.verify(denied, restricted) == "evaluation_material"
 
 
 def test_without_the_extractor_history_says_what_it_could_not_read(repo: Repo) -> None:

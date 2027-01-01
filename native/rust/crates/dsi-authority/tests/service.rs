@@ -120,6 +120,104 @@ fn model_approval_only_records_the_signed_local_effect() {
         assert_eq!(standing(), no("decision_expired"));
     }
 }
+
+#[test]
+fn dataset_use_only_records_the_signed_research_effect() {
+    let w = world();
+    let r = dsi_policy::decision::Request {
+        audience: "datasets".into(),
+        ..model_request("dataset_use", "dataset_research", &json!({"manifest": d("dataset"), "notice": d("generation one")}))
+    };
+    let req = r.to_value();
+    let envelope = w.approve(&r);
+    let begin = |request: Value, envelope: Value| ask(&w, "host", "operation.begin", json!({"request": request, "envelope": envelope, "asks": false}));
+    let standing = |request: Value| ask(&w, "host", "operation.standing", json!({"request": request}));
+    assert_eq!(begin(with(req.clone(), json!({"purpose": "training"})), envelope.clone()), no("request_malformed"));
+    assert_eq!(begin(with(req.clone(), json!({"audience": "models"})), envelope.clone()), no("request_malformed"));
+    assert_eq!(begin(with(req.clone(), json!({"input_digest": d("changed"), "subject.digest": d("changed")})), envelope.clone()), no("input_changed"));
+    let authored = dsi_policy::decision::Request { authors: vec!["owner-1b".into()], ..r.clone() };
+    assert_eq!(begin(authored.to_value(), w.approve(&authored)), no("reviewer_is_author"));
+    let started = begin(req.clone(), envelope.clone()).unwrap();
+    let ticket = &started["ticket"];
+    ask(&w, "host", "operation.confirm", json!({"ticket": ticket})).unwrap();
+    let ended = ask(&w, "host", "operation.finish", json!({"ticket": ticket, "state": "done", "result_digest": d("dataset evidence"), "code": null}));
+    assert_eq!(ended.unwrap()["state"], "done");
+    assert_eq!(begin(req.clone(), envelope).unwrap()["state"], "already_done");
+    assert_eq!(standing(req.clone()).unwrap()["standing"], true);
+    assert_eq!(standing(with(req.clone(), json!({"actor": "owner-2"}))), no("wrong_actor"));
+
+    let unchecked = dsi_policy::decision::Request {
+        audience: "datasets".into(),
+        ..model_request("dataset_use", "dataset_research", &json!({"manifest": d("another dataset"), "notice": d("generation one")}))
+    };
+    let started = begin(unchecked.to_value(), w.approve(&unchecked)).unwrap();
+    let done = json!({"ticket": started["ticket"], "state": "done", "result_digest": d("unchecked"), "code": null});
+    assert_eq!(ask(&w, "host", "operation.finish", done).unwrap()["state"], "unknown");
+    assert_eq!(standing(unchecked.to_value()), no("not_recorded"));
+
+    w.clock.add(10 * MINUTE);
+    assert_eq!(standing(req.clone()), no("decision_expired"));
+    w.halt();
+    assert_eq!(standing(req.clone()), no("halted"));
+    assert_eq!(w.resume(), "allowed");
+    assert_eq!(standing(req), no("authority_epoch_changed"));
+}
+
+#[test]
+fn a_withdrawn_subject_cannot_keep_a_pending_scoped_decision() {
+    let w = world();
+    for (operation, purpose, audience) in
+        [("dataset_use", "dataset_research", "datasets"), ("model_admit", "local_trial", "models"), ("model_qualify", "specialist_qualification", "models")]
+    {
+        let r = dsi_policy::decision::Request { audience: audience.into(), ..model_request(operation, purpose, &json!({"synthetic_subject": operation})) };
+        let request = r.to_value();
+        let envelope = w.approve(&r);
+        let verify = || ask(&w, "host", "decision.verify", json!({"request": request, "envelope": envelope}));
+        assert!(verify().is_ok());
+        let begun = ask(&w, "host", "operation.begin", json!({"request": request, "envelope": envelope, "asks": true})).unwrap();
+        let ticket = &begun["ticket"];
+        let check = || ask(&w, "host", "operation.check", json!({"ticket": ticket}));
+        assert!(check().is_ok());
+        w.revoke("record-digest", &r.subject_digest);
+        assert_eq!(verify(), no("decision_revoked"));
+        assert_eq!(check(), no("decision_revoked"));
+        assert_eq!(ask(&w, "host", "operation.confirm", json!({"ticket": ticket})), no("decision_revoked"));
+        let finish = json!({"ticket": ticket, "state": "done", "result_digest": d("unchecked"), "code": null});
+        assert_eq!(ask(&w, "host", "operation.finish", finish).unwrap()["state"], "unknown");
+        assert_eq!(ask(&w, "host", "operation.standing", json!({"request": request})), no("not_recorded"));
+    }
+}
+
+#[test]
+fn an_old_anchor_keeps_completed_standing_without_resuming_an_unbound_ticket() {
+    let w = world();
+    let request = |name| dsi_policy::decision::Request {
+        audience: "datasets".into(),
+        ..model_request("dataset_use", "dataset_research", &json!({"synthetic_subject": name}))
+    };
+    let begin = |r: &dsi_policy::decision::Request| {
+        ask(&w, "host", "operation.begin", json!({"request": r.to_value(), "envelope": w.approve(r), "asks": true})).unwrap()
+    };
+    let completed = request("completed");
+    let first = begin(&completed);
+    let ticket = &first["ticket"];
+    ask(&w, "host", "operation.confirm", json!({"ticket": ticket})).unwrap();
+    ask(&w, "host", "operation.finish", json!({"ticket": ticket, "state": "done", "result_digest": d("old result"), "code": null})).unwrap();
+    let pending = begin(&request("pending"));
+    let rows = || dsi_authority::copy::tables(&w.dirs).unwrap().0.remove("anchor.operation_subjects").map(|rows| rows.len());
+    assert_eq!(rows(), Some(2));
+
+    // The old layout kept outcomes and tickets, but had no subject table.
+    w.edit_anchor("DROP TABLE operation_subjects");
+    assert_eq!(rows(), None);
+    let check = |ticket: &Value| ask(&w, "host", "operation.check", json!({"ticket": ticket}));
+    assert_eq!(check(&pending["ticket"]), no("authentication_missing"));
+    assert_eq!(ask(&w, "host", "operation.standing", json!({"request": completed.to_value()})).unwrap()["standing"], true);
+    let fresh = begin(&request("fresh"));
+    assert_eq!(rows(), Some(1));
+    assert!(check(&fresh["ticket"]).is_ok());
+    assert_eq!(check(&pending["ticket"]), no("authentication_missing"));
+}
 fn session_request(w: &W, actor: &str, role: &str, purpose: &str, signer: &str, nonce: &str) -> Value {
     let s = json!({
         "schema": "dsi.session-request.v1", "actor": actor, "role": role, "purpose": purpose, "task_id": "task-1", "ttl_ms": MINUTE, "nonce": d(nonce),

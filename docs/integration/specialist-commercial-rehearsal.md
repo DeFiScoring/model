@@ -15,6 +15,15 @@ unshare --user --map-root-user --net python3 migration/stack/offline.py \
 
 The drill checks the manifest, installed binaries, executable types and content hashes before it starts a workflow. It compares bundle and receipt digests against the files actually emitted. The manifest is a consistency check. Independent reviewers still need a trusted build and provenance.
 
+Run the corpus stages separately on a host without user namespaces. Set the temporary directory outside every checkout, including any parent workspace checkout. This runs the actual intake, release, dataset and readiness readers and checks withdrawal again after restoring an older release. It starts no model.
+
+```bash
+"$PREFIX/current/libexec/dsi/python/bin/python" migration/stack/specialist_corpus.py \
+  --prefix "$PREFIX" --commit "$(git rev-parse HEAD)" > "$CORPUS_REPORT"
+```
+
+The corpus stage calls `datasets build`, `datasets summary` and `models status --verify` from the installation. It binds the evaluation to the dataset manifest digest and retains the signed release and summary identities. The empty rehearsal catalogue documents that no model has standing. The report keeps the verified installed build separate from the simulated dataset-use decision. An expired or withdrawn dataset produces no fresh summary. The older data release cannot override the retained revocation watermark.
+
 The single specialist is `liquidity-liquidation`, with synthetic inputs of 100 into a no-fee pool with 1,000 units on each side. The independent expectation is `floor(100 × 1000 / 1100) = 90` pool units. A separate signed note supplies the requirement for a second source. The workflow pins the Rust program and signed release, reads a Go-built index, and uses the installed Python command. Its separate evaluator observes the exact number and the note against fixed public expectations. Each arm uses the same question. The retrieval arm has no calculation interface, the deterministic arm has no model, and the combined arm has both. The sibling case withholds the note from the specialist's known sources. The judge reads fixed expectations from its own script and accepts observations through a separate process. This tests the evaluation wiring with a known local endpoint. The fixture shares the operating-system user with the judge.
 
 The drill exercises:
@@ -23,7 +32,7 @@ The drill exercises:
 - A re-run from the sealed bundle and a cancelled run after the local endpoint sees the request.
 - Withdrawal from the same signed channel, refusal to replay the original bundle unchanged, and an attempted restore of the old release with the newer watermark kept.
 - A read-only recovery check of a copied home with an enabled inference switch. The copy gets no permission to resume.
-- An expired evaluation using the existing invented readiness fixtures. Those fixtures exercise the expiry gate and do not enter the actual readiness view. The actual run has no admitted-model status and stays blocked.
+- An expired evaluation using the existing invented readiness fixtures in historical replay mode. The actual run uses its installed registry snapshot and stays blocked at model registration.
 
 For the four-language identity check, use the existing wire peers with the report from that same run:
 
