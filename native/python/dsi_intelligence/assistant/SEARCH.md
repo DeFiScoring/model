@@ -10,6 +10,8 @@ Each arm requires a current signed admission, a qualification for its exact prof
 
 Build the v2 index through `retrieval.vectors.build_vectors` using the pinned passage configuration, the signed release's `embedding` view for the same purpose and audience, and the active exclusion digest. The local adapter checks the supplied generation and the retriever checks it against the current release and rights state. Passage ranking and reranking check purpose-specific grants before use. Revoked passages and citations are removed on the final recheck. Stale rights require an index built from the current view.
 
+When a matching prompt counter is configured, the assistant uses the inference planner to count the serialized messages and schema with the completion reserve before dispatch. It keeps whole cited groups and evidence for the supported parts of a question. It removes duplicate optional prose first and retains the original labels of the passages that fit. Review dispatch uses its own allowance and rechecks the author's evidence.
+
 The `retrieval ` line on stderr carries the registry, question and selected profile digests, index generation when loaded, scope and limits, reserve/dispatch/charged-token totals and reasons for unavailable or degraded arms. Use the dispatch totals to distinguish learned retrieval from an exact/lexical result. Roll back by omitting `--retrieval`. Keep it off by default while issues #213 and #220 require independent evidence.
 
 ## Answer verification handoff

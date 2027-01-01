@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from assistant import claim_mutations
-from assistant.assistant_drivers import Ours, compare, node, plain
+from assistant.assistant_drivers import Ours, compare, expected_route, node, plain
 from assistant.assistant_support import (
     INDEXES,
     MADE,
@@ -313,7 +313,7 @@ def test_routed_answers_steps_budgets_and_prompts_are_the_same(repo: Repo, monke
     home = home_of(repo, commit)
     got = Ours(repo, home, commit).answers(jobs)
     for job, actual, baseline in zip(jobs, got, legacy_answers(repo, home, commit, jobs), strict=True):
-        expected = plain(baseline)
+        expected = expected_route(job, baseline)
         if actual != expected:
             assert "ok" in actual and "ok" in expected, job
             _assert_routed_budget_change(job, actual["ok"], expected["ok"])

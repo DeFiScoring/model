@@ -9,8 +9,9 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from typing import Any
 
-from ...assistant.ask import Infer, answer_receipt, ask
+from ...assistant.ask import Infer, answer_receipt, ask, recheck_claim_evidence
 from ...assistant.review import apply_reviews
+from ...assistant.verification import decision_metadata, verify_claim
 from ...core.canonical import digest, sha256
 from ...core.contracts import assert_contract
 from ...core.errors import fail
@@ -141,17 +142,28 @@ def _query(task: Mapping[str, Any]) -> Json:
 
 def _guarded(
     answer: Json, typed: _Typed | None, packet: Packet, receipts: Sequence[Json], family: Json, p: Json, task: Json, ctx: Mapping[str, Any],
+    *, verify_source_claims: bool,
 ) -> tuple[Json, dict[str, str]]:
     """Withhold rejected claims and retain the verified calculation references alongside accepted claims."""
     records = {x["evidence"]["id"]: x for x in packet.items}
     states = {x["evidence"]["id"]: r for x, r in zip(packet.computed, (r for r in receipts if r["output"] is not None), strict=False)}
     requests = {r["request_digest"]: domain_request(asked, task) for asked, r in zip(task["tools"], receipts, strict=False)}
     kept, rejected, kinds = [], list(answer["rejected_claims"]), {}
+    revocations: list[Json] = []
+    evidence = None
+    if verify_source_claims:
+        shown = {x["id"] for x in answer["evidence"]}
+        items = [{**x, "label": i, "known_at": packet.about[i]["known_at"]} for i, x in records.items() if i in shown and i in packet.about]
+        evidence = recheck_claim_evidence(items, _query(task), packet, revocations)
+    gone = {x["id"] for x in revocations}
     for c in answer["claims"]:
         used, kind = [records[i] for i in c["evidence"]], typed.type_of(c) if typed else None
         computed = "\n".join(figures_of(x["text"]) for x in used if x["evidence"]["kind"] == "computation")
         cited = [states[i] for i in c["evidence"] if i in states]
         why = guard(c, kind, family["claim_types"], [x["evidence"] for x in used], packet.about, computed, cited)
+        details = {}
+        if not why and gone.intersection(c["evidence"]):
+            why = "citation_no_longer_admitted"
         if not why and any(map(financial, cited)):
             if kind not in KINDS:
                 why = "calculation_claim_type_required"
@@ -163,13 +175,25 @@ def _guarded(
         if not why:
             mark, why = mark_of(c, str(kind), [x["evidence"] for x in used], states)
             c = {**c, "mark": mark}
+        if not why and evidence is not None and kind in ("source_statement", "reported_finding", "chain_state"):
+            finding = verify_claim(c, evidence, as_of=task["as_of"], question=task["question"])
+            details["verification"] = decision_metadata(finding)
+            if finding.outcome != "supported":
+                why = finding.reason
         if why:
-            rejected.append({"claim_digest": sha256(c["text"]), "reason": why})
+            rejected.append({"claim_digest": sha256(c["text"]), "reason": why, **details})
         else:
-            kept.append(c)
+            kept.append({**c, **details})
             kinds[_key(c)] = str(kind)
     body = {k: v for k, v in answer.items() if k != "receipt"}
     body |= {"claims": kept, "rejected_claims": rejected, "claims_to_review": sum(c["support"] == "needs_review" for c in kept)}
+    if verify_source_claims:
+        notes = body["unchecked_model_notes"]
+        body["unchecked_model_notes"] = {key: [] for key in notes}
+        body["notes_withheld"] += sum(map(len, notes.values()))
+    if gone:
+        body["evidence"] = [x for x in body["evidence"] if x["id"] not in gone]
+        body["rejected_evidence"] = [*body["rejected_evidence"], *revocations]
     if answer["claims"] and not kept:
         body |= {"status": "abstained", "abstention_reason": "no_claim_was_supported", "answered_by": None}
     # ask() signs with the role whose instructions it used. The author of this answer is the specialist.
@@ -184,7 +208,7 @@ def _uncertainty(answer: Json, packet: Packet, receipts: Sequence[Json]) -> list
     checks = {
         "claims_wait_for_a_reader": bool(answer["claims_to_review"]),
         "sources_disagree": (any(c["contested"] for c in answer["claims"])
-                             or any(c["reason"] == "calculation_sources_disagree" for c in answer["rejected_claims"])),
+                             or any(c["reason"] in ("calculation_sources_disagree", "sources_disagree") for c in answer["rejected_claims"])),
         "single_origin": bool(entries) and origins(entries) == 1,
         "not_finalized": any(e["about"]["finality"] == "unfinalized" for e in entries) or any(map(not_final, receipts)),
         "approval_not_checked": any(e["item"]["evidence"]["trust"] == "unreviewed" for e in entries),
@@ -214,7 +238,7 @@ def _wrap(
         "task": task, "task_digest": digest(task), "status": answer["status"], "reason": answer["abstention_reason"],
         "claims": [
             {**{k: c[k] for k in ("text", "quote", "evidence", "support", "questions", "contested")}, "type": kinds.get(_key(c)),
-             **{k: c[k] for k in ("mark", "calculation") if k in c}} for c in answer["claims"]],
+             **{k: c[k] for k in ("mark", "calculation", "verification") if k in c}} for c in answer["claims"]],
         "uncertainty": list(doubts), "escalation": {"needed": bool(reasons), "to": "person" if reasons else None, "reasons": reasons},
         "evidence_left_out": list(left_out), "tool_receipts": list(receipts), "model_run": answer["model_run"], "answer": answer,
         "limitations": list(LIMITATIONS),
@@ -257,7 +281,7 @@ def _receipt(body: Json, ctx: Mapping[str, Any]) -> Json:
 
 async def run_specialist(
     task: Mapping[str, Any], *, evidence: Iterable[Json] = (), port: Any = None, tools: DomainTools | None = None, infer: Infer | None = None,
-    ctx: Mapping[str, Any], literal_needs_reader: bool | None = None, shadow: ShadowObservation | None = None,
+    ctx: Mapping[str, Any], literal_needs_reader: bool | None = None, shadow: ShadowObservation | None = None, verify_source_claims: bool = False,
 ) -> Json:
     """task: {schema, id, profile, family, question, subject, as_of, max_age_seconds, classification, repo, revision, release, tools}.
     subject: {protocol, version, chain_ids, deployment}. tools: [{method, chain_id, numeraire, inputs, evidence_digests}], chosen by the caller.
@@ -265,6 +289,7 @@ async def run_specialist(
     evidence: [{item, about}]. item is one of a retrieval port. about says what the source records know of it, see packet.py.
     port: its verify() reads each citation again. tools: call(request) -> receipt. infer and ctx: as for ask().
     shadow: an optional host-pinned synthetic observation for this task, which may withhold an answer.
+    verify_source_claims: opt into bounded verification of source statements in addition to the receipt field checks.
     Raises for a task that this specialist must not take. A task without enough evidence gives an abstention.
     """
     task = dict(task)
@@ -280,7 +305,7 @@ async def run_specialist(
     packet = Packet(port, [] if stop else kept, [] if stop else computed, [*stop, *gaps])
     typed = _Typed(infer, p, family) if infer is not None and not stop else None
     answer = await ask(_query(task), source=packet, infer=typed, ctx=ctx, role=p["answers_as"], literal_needs_reader=literal_needs_reader)
-    answer, kinds = _guarded(answer, typed, packet, receipts, family, p, task, ctx)
+    answer, kinds = _guarded(answer, typed, packet, receipts, family, p, task, ctx, verify_source_claims=verify_source_claims)
     if stop and answer["abstention_reason"] == "no_verified_evidence":
         answer = _with_reason(answer, stop[0].split(":")[0], task, p, ctx)
     doubts = _uncertainty(answer, packet, receipts)

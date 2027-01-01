@@ -86,6 +86,22 @@ def test_a_revocation_takes_effect_on_the_next_question_of_an_open_session(f: Re
     assert isinstance(s.source.verify(research(before)[0]["citations"][0], NOTE), str)
 
 
+def test_an_in_flight_answer_cannot_reuse_a_passage_under_a_new_release(f: Released) -> None:
+    assert research(f.go(f.open())), "the first release made the passage available"
+    s = f.open()
+    q = {"question": QUESTION, "repo": PRODUCT, "revision": f.revision, "release": f.id, "as_of": None}
+    scripted = replies([])
+
+    async def infer(**request):
+        f.ch.time += 60_000
+        f.store.activate(**f.ch.release(f.records))
+        return await scripted(**request)
+
+    a = run(ask(q, source=s.source, infer=infer, ctx=ctx(iso(f.ch.time)), claim_verification=True))
+    assert not research(a)
+    assert "release_not_pinned" in {e["reason"] for e in a["rejected_evidence"]}
+
+
 def test_a_release_that_expired_another_release_and_excluded_research_give_no_research(f: Released) -> None:
     assert research(f.go(f.open(), release=release_id({"generation": 9, "manifest_sha256": digest("other")}))) == []
     write_list(f.home, digests=[sha256(NOTE)])

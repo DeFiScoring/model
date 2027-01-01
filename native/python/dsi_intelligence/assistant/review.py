@@ -100,7 +100,7 @@ class _Reader:
 
 def apply_reviews(
     answer: Json, decisions: Sequence[Any], *, authenticate: Any = None, identity_of: Callable[[str], str | None] | None = None,
-    author_ids: Sequence[str] = ("model.local",), at: str, query: Mapping[str, Any], ctx: Mapping[str, Any],
+    author_ids: Sequence[str] = ("model.local",), at: str, query: Mapping[str, Any], ctx: Mapping[str, Any], redact_notes: bool = False,
 ) -> Json:
     """decisions: Decision v1 objects of kind "review". With authenticate: {subject, envelope}, where subject is the one of the
     packet item that was reviewed. authenticate(envelope, {purpose, subject, at}) returns the decision or raises.
@@ -132,6 +132,10 @@ def apply_reviews(
     old = {k: v for k, v in answer.items() if k != "receipt"}
     waiting = sum(c["support"] == "needs_review" for c in kept)
     body = {**old, "claims": kept, "claims_to_review": waiting, "rejected_claims": rejected, "refused_reviews": reader.refused}
+    if redact_notes and len(rejected) > len(answer["rejected_claims"]):
+        notes = answer["unchecked_model_notes"]
+        body["unchecked_model_notes"] = {k: [] for k in notes}
+        body["notes_withheld"] += sum(map(len, notes.values()))
     if not kept and not old["facts"]:
         body |= {"status": "abstained", "abstention_reason": old["abstention_reason"] or "no_claim_was_supported", "answered_by": None}
     receipt = answer["receipt"]

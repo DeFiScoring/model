@@ -102,16 +102,25 @@ class _Once:
         self._source, self._found = source, None
         self.passages: dict[str, str] = {}
         self.verify = source.verify
+        self.verify_pinned = getattr(source, "verify_pinned", None)
 
     async def search(self, **q: Any) -> Json:
         if self._found is None:
-            self._found = await self._source.search(**q)
+            search = getattr(self._source, "search_for_prompt", self._source.search)
+            self._found = await search(**q)
         self.passages |= {x["evidence"]["id"]: x["text"] for x in self._found["items"]}
         return self._found
 
-    def still_admitted(self, cited: set[str], query: Json) -> bool:
+    def invalid(self, cited: set[str], query: Json) -> dict[str, str]:
         records = {x["evidence"]["id"]: x for x in (self._found or {}).get("items", ())}
-        return all(i in records and not _problem_of(records[i], query, self) for i in cited)
+        needed, pending = set(cited), list(cited)
+        while pending:
+            item = records.get(pending.pop(), {})
+            for other in set(item.get("conflicts_with") or ()) | set(item.get("support_needs") or ()) | set(item.get("packing_links") or ()):
+                if other not in needed:
+                    needed.add(other)
+                    pending.append(other)
+        return {i: why for i in sorted(needed) if (why := _problem_of(records[i], query, self) if i in records else "citation_not_released")}
 
 
 class _Steps:
@@ -119,11 +128,15 @@ class _Steps:
 
     def __init__(
         self, query: Json, *, source: Any, facts: Any, specialist: str, backend_of: Any, classification: str, at: str, ctx: Any,
-        literal_needs_reader: bool | None,
+        literal_needs_reader: bool | None, claim_verification: bool,
     ) -> None:
         self.answer: Json | None = None
         self._query, self._once, self._facts, self._specialist = query, _Once(source), facts, specialist
         self._backend_of, self._classification, self._at, self._ctx, self._literal = backend_of, classification, at, ctx, literal_needs_reader
+        self._claim_verification = claim_verification
+        self._attempts: dict[tuple[str, str], tuple[Metered, bool | None]] = {}
+        self._removed = 0
+        self.invalid_review_evidence: dict[str, str] = {}
         # The review reads the same passages as the author, so it has their class.
         self._shown_class = "restricted"
 
@@ -158,38 +171,70 @@ class _Steps:
     async def model(self, decision: Json, _task: Json, allowed: Json) -> Json:
         backend = self._backend(decision)
         m = Metered(self._infer(backend), **allowed)
+        self._attempts["model", decision["route"]] = (m, getattr(backend, "synthetic", None))
         fit = (lambda messages, schema: backend.prompt_fits(messages, schema, max_tokens=allowed["tokens"])) if getattr(backend, "hard_budget", False) else None
         answer = self.answer = await answer_as(
-            self._specialist, self._query, source=self._once, infer=m.infer, ctx=self._ctx, literal_needs_reader=self._literal, prompt_fits=fit)
+            self._specialist, self._query, source=self._once, infer=m.infer, ctx=self._ctx, literal_needs_reader=self._literal, prompt_fits=fit,
+            claim_verification=self._claim_verification)
         reason = answer["abstention_reason"]
         status = "answered" if answer["status"] == "answered" else "failed" if (reason or "").startswith("inference_") else "abstained"
         return {"status": status, "output": answer, "reason": reason, "tokens": m.tokens if m.calls else 0}
 
     async def review(self, decision: Json, _task: Json, output: Json, allowed: Json) -> Json:
         cited = {i for claim in output["claims"] for i in claim["evidence"]}
-        if not self._once.still_admitted(cited, self._query):
-            return {"status": "unsure", "reason": "review_evidence_revoked", "tokens": 0}
-        def authorize() -> str | None:
-            if not self._once.still_admitted(cited, self._query):
-                return "review_evidence_revoked"
-            return allowed["authorize"]()
 
-        m = Metered(self._infer(self._backend(decision)), **{**allowed, "authorize": authorize})
+        def recheck() -> str | None:
+            self.invalid_review_evidence.update(self._once.invalid(cited, self._query))
+            return "review_evidence_revoked" if self.invalid_review_evidence else None
+
+        if why := recheck():
+            return {"status": "unsure", "reason": why, "tokens": 0}
+
+        def authorize() -> str | None:
+            return recheck() or allowed["authorize"]()
+
+        backend = self._backend(decision)
+        m = Metered(self._infer(backend), **{**allowed, "authorize": authorize})
+        self._attempts["review", decision["route"]] = (m, getattr(backend, "synthetic", None))
         r = await challenge(
             output, self._once.passages, infer=m.infer, reviewer_id=f"model.{decision['route']}", at=self._at, expires_at=iso(_ms(self._at) + _HOUR_MS),
             query=self._query, ctx=self._ctx, classification=self._shown_class)
         self.answer = r["answer"]
         objected = r["status"] == "objected"
-        # One objection removes one claim. The others can stay, still open for a person.
-        status = "agreed" if objected and self.answer["claims"] else r["status"]
-        return {"status": status, "reason": r.get("reason") or ("claims_removed_after_objection" if objected else None), "tokens": m.tokens if m.calls else 0}
+        self._removed = len(output["claims"]) - len(self.answer["claims"])
+        if why := recheck():
+            return {"status": "objected" if objected else "unsure", "reason": why, "tokens": m.tokens if m.calls else 0}
+        partial = objected and r.get("complete") is True and bool(self.answer["claims"])
+        return {
+            "status": "partial" if partial else r["status"], "output": self.answer if partial else None,
+            "reason": r.get("reason") or ("claims_removed_after_objection" if objected else None), "tokens": m.tokens if m.calls else 0,
+        }
+
+    def trace(self, steps: Sequence[Json]) -> list[Json]:
+        out = []
+        for step in steps:
+            if step["kind"] == "tool":
+                out.append(step)
+                continue
+            attempt = self._attempts.get((step["kind"], step["route"]))
+            sent, synthetic = False, None
+            if attempt is not None:
+                meter, configured = attempt
+                sent = meter.dispatched
+                if sent is True:
+                    synthetic = meter.synthetic if meter.synthetic is not None else configured
+            item = {**step, "dispatched": sent, "synthetic": synthetic}
+            if step["kind"] == "review":
+                item["removed_claims"] = self._removed
+            out.append(item)
+        return out
 
 
 async def ask_routed(
     query: Json, *, source: Any, facts: Any, router: Any, specialist: str = "repository-analyst", backend_of: Callable[[str], Any] | None = None,
     budget: Mapping[str, int] = BUDGET, budget_bytes: int | Callable[[], int] | None = None, needs_review: bool = True,
     classification: str = "restricted", at: str, ctx: Mapping[str, Any], now: Callable[[], float] | None = None,
-    literal_needs_reader: bool | None = None, signal: CancelToken | None = None,
+    literal_needs_reader: bool | None = None, signal: CancelToken | None = None, claim_verification: bool = False,
 ) -> Json:
     """query: as for ask(). source, facts: the ports of open_sources().
 
@@ -206,7 +251,7 @@ async def ask_routed(
     account = RunBudget(budget, now=now or now_ms, signal=signal)
     steps = _Steps(
         query, source=source, facts=facts, specialist=specialist, backend_of=backend_of or (lambda _: None), classification=classification, at=at, ctx=ctx,
-        literal_needs_reader=literal_needs_reader)
+        literal_needs_reader=literal_needs_reader, claim_verification=claim_verification)
     share = budget["tokens"] // (3 if needs_review else 2)
 
     async def go(kind: str) -> Json:
@@ -230,23 +275,39 @@ async def ask_routed(
     finally:
         account.close()
     route = {k: v for k, v in ladder.items() if k != "output"}
-    if route["outcome"] == "abstained" and (answer["status"] == "answered" or route["reason"] in ("budget_exhausted", "budget_exceeded", "cancelled")):
+    route["steps"] = steps.trace(route["steps"])
+    if route["reason"] in ("reviewer_objected", "review_failed"):
+        route["review"] = "objection" if route["reason"] == "reviewer_objected" else "incomplete"
+    if steps.invalid_review_evidence:
+        answer = _withhold(answer, "review_evidence_revoked", query=query, ctx=ctx, invalid=steps.invalid_review_evidence)
+    elif route["outcome"] == "abstained" and (
+        answer["status"] == "answered" or route["reason"] in ("reviewer_objected", "budget_exhausted", "budget_exceeded", "cancelled")
+    ):
         answer = _withhold(answer, route["reason"], query=query, ctx=ctx)
-    run = answer["model_run"]
+    attempts = [s for s in route["steps"] if s["kind"] != "tool"]
+    used = [s["synthetic"] for s in attempts if s["dispatched"] is True]
+    unknown = any(s["dispatched"] is None for s in attempts)
     return {
         "schema": "dsi.routed-answer.v1", "specialist": specialist,
-        "qualification": "unqualified_development_run" if answer["answered_by"] == "model" else "no_model_used",
-        "synthetic_backend": None if run is None else run.get("synthetic") is True, "needs_person": answer["claims_to_review"] > 0,
+        "qualification": "unqualified_development_run" if used else "model_use_unknown" if unknown else "no_model_used",
+        "synthetic_backend": True if True in used else False if used and not unknown and all(s is False for s in used) else None,
+        "needs_person": answer["claims_to_review"] > 0,
         "route": {**route, "policy_digest": router.policy_digest}, "answer": answer,
     }
 
 
-def _withhold(a: Json, reason: str, *, query: Json, ctx: Mapping[str, Any]) -> Json:
+def _withhold(a: Json, reason: str, *, query: Json, ctx: Mapping[str, Any], invalid: Mapping[str, str] | None = None) -> Json:
     """The route ended without an answer, for example over budget. The claims are not shown. Their digests stay."""
     old, receipt = {k: v for k, v in a.items() if k != "receipt"}, a["receipt"]
     hidden = [{"claim_digest": digest(c["text"]), "reason": "route_abstained"} for c in a["claims"]]
+    notes = a["unchecked_model_notes"]
     body = {
         **old, "status": "abstained", "abstention_reason": reason, "answered_by": None, "claims": [], "claims_to_review": 0,
         "rejected_claims": [*a["rejected_claims"], *hidden],
+        "unchecked_model_notes": {k: [] for k in notes}, "notes_withheld": a["notes_withheld"] + sum(map(len, notes.values())),
     }
+    if invalid:
+        body["evidence"] = [e for e in a["evidence"] if e["id"] not in invalid]
+        body["conflicting_proposals"] = [p for p in a["conflicting_proposals"] if p["evidence"] not in invalid]
+        body["rejected_evidence"] = [*a["rejected_evidence"], *({"id": i, "reason": why} for i, why in invalid.items())]
     return {**body, "receipt": answer_receipt(body, query=query, input_digests=receipt["input_digests"], ctx=ctx, role=receipt["author"]["role"])}

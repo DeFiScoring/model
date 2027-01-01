@@ -19,6 +19,7 @@ from ..core.canonical import digest, sha256
 from ..core.contracts import in_scope
 from ..core.errors import fail
 from ..core.kit import is_int
+from ..inference.structured import validate_against
 from .ask import Infer, ask
 from .patterns import rx
 from .review import apply_reviews, review_packet
@@ -59,6 +60,8 @@ class Metered:
         self._infer, self._allowed, self._wall_ms = infer, tokens, wall_ms
         self._remaining_ms, self._signal, self._authorize = remaining_ms, signal, authorize
         self._used, self._known, self.calls = 0, True, 0
+        self.dispatched: bool | None = False
+        self.synthetic: bool | None = None
 
     async def infer(self, **request: Any) -> Json:
         if self._signal is not None and self._signal.cancelled:
@@ -79,8 +82,14 @@ class Metered:
         if self._authorize is not None:
             request["before_dispatch"] = self._authorize
         self.calls += 1
+        self.dispatched = None
+        self.synthetic = None
         r = await self._infer(**request)
         accounting = r.get("accounting")
+        sent = accounting.get("dispatched") if isinstance(accounting, dict) else None
+        self.dispatched = sent if isinstance(sent, bool) else True if r.get("ok") is True else None
+        origin = (r.get("run") or {}).get("synthetic")
+        self.synthetic = origin if self.dispatched is True and isinstance(origin, bool) else None
         n = accounting.get("tokens_charged") if isinstance(accounting, dict) else _spent(r)["tokens"]
         if not is_int(n, 0):
             self._known = False
@@ -98,12 +107,12 @@ class Metered:
 
 async def answer_as(
     name: str, query: Mapping[str, Any], *, source: Any, facts: Any = None, infer: Infer | None, ctx: Mapping[str, Any],
-    literal_needs_reader: bool | None = None, prompt_fits: Callable[[list[Json], Json], bool] | None = None,
+    literal_needs_reader: bool | None = None, prompt_fits: Callable[[list[Json], Json], bool] | None = None, claim_verification: bool = False,
 ) -> Json:
     if name not in ANSWERING:
         fail("usage", "not_an_answering_specialist")
     return await ask(query, source=source, facts=facts, infer=infer, ctx=ctx, role=SPECIALISTS[name]["profile"],
-                     literal_needs_reader=literal_needs_reader, prompt_fits=prompt_fits)
+                     literal_needs_reader=literal_needs_reader, prompt_fits=prompt_fits, claim_verification=claim_verification)
 
 
 class ComputedSource:
@@ -245,6 +254,8 @@ async def challenge(
     )
     if not r["ok"]:
         return {"answer": answer, "status": "unsure", "reason": f"inference_{r['error']['code']}", **_spent(r)}
+    if validate_against(r.get("json"), REVIEW_SCHEMA):
+        return {"answer": answer, "status": "unsure", "reason": "inference_incomplete_response", **_spent(r)}
     said: dict[int, str] = {}
     for v in r["json"]["verdicts"]:
         # Two verdicts for one item: the objection counts.
@@ -260,7 +271,7 @@ async def challenge(
         }
         for n, outcome in said.items()
     ]
-    after = apply_reviews(answer, decisions, at=at, query=query, ctx=ctx)
+    after = apply_reviews(answer, decisions, at=at, query=query, ctx=ctx, redact_notes=True)
     if after["refused_reviews"]:
         # A verdict that could not be recorded is no verdict.
         status = "unsure"
@@ -268,4 +279,5 @@ async def challenge(
         status = "objected"
     else:
         status = "agreed" if all(said.get(i + 1) == "allow" for i in range(len(items))) else "unsure"
-    return {"answer": after, "status": status, **_spent(r)}
+    complete = not after["refused_reviews"] and all(said.get(n) in ("allow", "deny") for n in range(1, len(items) + 1))
+    return {"answer": after, "status": status, "complete": complete, **_spent(r)}
