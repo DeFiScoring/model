@@ -553,13 +553,14 @@ func TestTheCallerCanStopARun(t *testing.T) {
 func TestTheSteadyClockNeverGoesBack(t *testing.T) {
 	t.Parallel()
 	now := at(100)
-	clock := SteadyClock(func() int64 { return now })
+	monotonic := time.Now()
+	clock := steadyClock(func() int64 { return now }, func() time.Time { return monotonic })
 	a := clock()
 	now = at(0) // the clock of the machine jumps back
-	time.Sleep(20 * time.Millisecond)
+	monotonic = monotonic.Add(20 * time.Millisecond)
 	b := clock()
 	now = at(200)
-	if c := clock(); a != at(100) || b < a+20 || b > a+5000 || c != at(200) {
+	if c := clock(); a != at(100) || b != a+20 || c != at(200) {
 		t.Error(a, b, c)
 	}
 	// Another process still has the old clock. Nothing is written with it.
