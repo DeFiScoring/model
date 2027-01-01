@@ -234,7 +234,7 @@ def figures_of(text: str) -> str:
 def as_evidence(r: Mapping[str, Any], request: Mapping[str, Any], *, classification: str) -> Json:
     """An evidence item for ask(). Its citation names the engine build, the request and the output, so the result can be repeated."""
     text = render_result(r, request)
-    name = f"computation.{digest(r)[:24]}"
+    name = f"computation.{digest([r['request_digest'], r['output_digest'], r['engine']['build_digest']])[:24]}"
     citation = {
         "schema": "dsi.citation.v1", "kind": "document", "source_id": name, "revision": f"{r['engine']['name']}@{r['engine']['version']}"[:128],
         "object_digest": r["output_digest"], "text_digest": sha256(text), "locator": {"start_char": 0, "end_char": len(text)},

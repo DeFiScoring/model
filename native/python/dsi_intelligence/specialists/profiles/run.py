@@ -81,12 +81,17 @@ def _run_tools(task: Json, family: Json, tools: DomainTools | None) -> tuple[lis
         needed = bool(family["one_tool_of"])
         return [], [], ["no_domain_tools"] if needed else [], [] if needed else ["no_domain_tools"]
     items, receipts, gaps = [], [], []
+    cited_receipts: dict[str, str] = {}
     for asked in task["tools"]:
         request = domain_request(asked, task)
         receipt = check_receipt(tools(request), request)  # type: ignore[misc]
         receipts.append(receipt)
         if receipt["output"] is not None:
-            items.append(as_evidence(receipt, request, classification=task["classification"]))
+            item = as_evidence(receipt, request, classification=task["classification"])
+            identity = digest(receipt)
+            if cited_receipts.setdefault(item["evidence"]["id"], identity) != identity:
+                fail("drift", "calculation_evidence_ambiguous")
+            items.append(item)
         if receipt["status"] != "ok":
             gaps.append(f"tool_{receipt['status']}:{asked['method']}:{receipt['reason']}")
     # The family needs one of its methods. An incomplete result counts: that a price is stale is the answer to some questions.
@@ -301,7 +306,9 @@ def _check_review_calculations(result: Json, task: Json, kinds: Mapping[str, str
             request = domain_request(asked, task)
             receipt = check_receipt(r, request)
             item = as_evidence(receipt, request, classification=task["classification"])
-            tool_evidence[item["evidence"]["id"]] = (receipt, request)
+            previous, _ = tool_evidence.setdefault(item["evidence"]["id"], (receipt, request))
+            if digest(previous) != digest(receipt):
+                fail("drift", "calculation_evidence_ambiguous")
     for claim in result["answer"]["claims"]:
         fields = [(i, *tool_evidence[i]) for i in claim["evidence"] if i in tool_evidence]
         if not any(binds_fields(r) for _, r, _ in fields) and "calculation" not in claim:

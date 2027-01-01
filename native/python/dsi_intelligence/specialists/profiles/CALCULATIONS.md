@@ -12,6 +12,8 @@ Percent, basis points, prices and balances stay distinct. The verifier uses the 
 
 Each quantitative claim cites a single computation. Its mark follows from the receipt and method, including on review. Research estimates keep their own experiment digest and exact output field. A source statement keeps its separate citation path.
 
+Computation citations keep the established evidence ID derived from the request, output and engine digests. The field binding also carries the full specialist receipt digest and the native call and receipt digests. Execution and review refuse two different receipts that would share one citation ID.
+
 Run from `native/python` in the locked environment. Set `DSI_AUTHORITY_BIN` and `DSI_DOMAIN_TOOLS_BIN` to the programs built from the pinned revision for the real receipt cases. The tests use invented financial inputs and locally generated authority material.
 
 ```sh

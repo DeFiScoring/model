@@ -97,6 +97,20 @@ def test_a_statement_cannot_mix_competing_receipts_even_when_its_quote_is_unique
     assert not result["claims"] and withheld(result) == ["calculation_field_ambiguous"]
 
 
+def test_one_evidence_id_cannot_select_two_different_receipts():
+    t = health()
+    t["tools"].append(deepcopy(t["tools"][0]))
+    calls = 0
+
+    def competing(request):
+        nonlocal calls
+        calls += 1
+        return altered(lambda receipt: receipt["notes"].append(f"assumption: scenario {calls}"))(request)
+
+    with pytest.raises(DsiError, match="calculation_evidence_ambiguous"):
+        go(t, tools=competing, say=[said("computed_figure", "The computed debt value was 6000 USD.", "debt_value: 6000 USD")])
+
+
 def test_a_successful_receipt_cannot_project_stale_or_future_observations():
     t = ltv()
     request = domain_request(t["tools"][0], t)
@@ -161,6 +175,8 @@ def test_replay_preserves_warnings_and_request_identity():
     assert binding["field"] == "debt_value" and binding["value"] == "6000"
     assert binding["subject"] == t["subject"] and binding["effective_at"] == t["as_of"]
     assert binding["chain_id"] == t["tools"][0]["chain_id"] and binding["request_digest"] == receipt["request_digest"]
+    citation = digest([receipt["request_digest"], receipt["output_digest"], receipt["engine"]["build_digest"]])[:24]
+    assert binding["evidence"] == f"evidence.computation.{citation}"
     assert binding["warnings"] == receipt["notes"] and binding["receipt_digest"] == digest(receipt)
     assert first["answer"]["claims"][0]["calculation"] == binding
 
