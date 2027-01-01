@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -25,10 +25,12 @@ from install import COMMIT, problems  # noqa: E402
 
 PROFILE = "liquidity-liquidation"
 CALC = "liquidity.constant_product"
+OUTPUT_FIELD = "amount_out"
+OUTPUT_UNIT = "raw_token_units"
 SOURCE_QUOTE = "needs a second independent source before anybody acts"
 SOURCE_NOTE = "The Heron market runbook says that a provider incident " + SOURCE_QUOTE + "."
 VALUE_QUOTE = "amount_out: 90"
-VALUE_CLAIM = "In this scenario the Heron pool gives 90."
+VALUE_CLAIM = "In this scenario the pool gives 90."
 SOURCE_CLAIM = "The Heron market runbook asks for a second independent source."
 QUESTION = "What does the Heron market runbook say about a provider incident, and what does the pool give?"
 PROGRAMS = ("bin/dsi", "libexec/dsi/dsi-engineering", "libexec/dsi/dsi-authority", "libexec/dsi/dsi-domain-tools",
@@ -73,6 +75,37 @@ def installed(prefix: Path, commit: str) -> tuple[Path, dict[str, Any]]:
 def write(file: Path, value: Any) -> Path:
     file.write_text(json.dumps(value) + "\n", encoding="utf-8")
     return file
+
+
+def calculation_evidence(receipt: dict[str, Any]) -> dict[str, Any]:
+    """Project the verified Rust receipt into the evaluator's timestamped output format."""
+    expect(receipt["method"], CALC)
+    expect(receipt["units"].get(OUTPUT_FIELD, OUTPUT_UNIT), OUTPUT_UNIT)
+    times = [datetime.fromisoformat(e[key]) for e in receipt["origin"]["evidence"] for key in ("observed_at", "known_at")]
+    if not times or any(t.utcoffset() != timedelta(0) for t in times):
+        raise Wrong("calculation_input_time_missing_or_invalid")
+    last = max(times).astimezone(UTC)
+    # The evaluator accepts whole UTC seconds. Never make a fractional input available earlier.
+    if last.microsecond:
+        last = last.replace(microsecond=0) + timedelta(seconds=1)
+    return {"observed_at": last.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "outputs": {OUTPUT_FIELD: {"value": receipt["output"][OUTPUT_FIELD], "unit": OUTPUT_UNIT}}}
+
+
+def calculation_claim(claim: dict[str, Any], receipt: dict[str, Any], *, evidence: dict[str, Any],
+                      as_of: str, fact: dict[str, str]) -> dict[str, Any]:
+    proof = claim["calculation"]
+    identity = digest(receipt)
+    request_digest, output_digest, engine = receipt["request_digest"], receipt["output_digest"], receipt["engine"]["build_digest"]
+    computation = f"evidence.computation.{digest([request_digest, output_digest, engine])[:24]}"
+    expected = {"evidence": computation, "method": CALC, "receipt_digest": identity, "request_digest": request_digest,
+                "output_digest": output_digest, "engine_digest": engine, "field": OUTPUT_FIELD, "basis": "scenario",
+                "scenario_digest": request_digest, "effective_at": as_of, **fact}
+    expect({k: proof[k] for k in expected}, expected)
+    expect(computation in claim["evidence"], True)
+    expect(evidence[computation]["kind"], "computation")
+    return {"key": proof["field"], "value": proof["value"], "unit": proof["unit"],
+            "kind": "calculation", "citations": [], "receipt": identity}
 
 
 def request(
@@ -229,15 +262,15 @@ class Drill:
         source = self.fixture["source"] if case == "supported" else None
         for claim in (report.get("answer") or {}).get("claims", []):
             if claim["text"] == VALUE_CLAIM and claim["quote"] == VALUE_QUOTE and receipt:
-                # A claim about a number is only adapted when it cites calculation evidence actually served.
                 by_id = {
                     e["evidence"]["id"]: e["evidence"] for e in
                     json.loads((self.work / "private/receipts/workflows" / r["bundle"] / "evidence.json").read_bytes())
                 }
-                expect(any(by_id[e]["kind"] == "computation" for e in claim["evidence"]), True)
-                identity = digest(receipt)
-                observed[identity] = {"amount_out": {"value": receipt["output"]["amount_out"], "unit": "pool_units"}}
-                claims.append({"key": "amount_out", "value": "90", "unit": "pool_units", "kind": "calculation", "citations": [], "receipt": identity})
+                projected = calculation_evidence(receipt)
+                bound = calculation_claim(claim, receipt, evidence=by_id, as_of=self.fixture["as_of"],
+                                          fact=projected["outputs"][OUTPUT_FIELD])
+                observed[bound["receipt"]] = projected
+                claims.append(bound)
             elif claim["text"] == SOURCE_CLAIM and claim["quote"] == SOURCE_QUOTE and source:
                 by_id = {e["id"]: e for e in report["answer"]["evidence"]}
                 found = {c.get("source_id") for e in claim["evidence"] for c in by_id[e]["citations"]}
@@ -248,9 +281,9 @@ class Drill:
         # For the deterministic-only arm evaluate the inspected tool output, without inventing a model reply.
         if arm == "deterministic" and receipt:
             identity = digest(receipt)
-            facts = {"value": receipt["output"]["amount_out"], "unit": "pool_units"}
-            observed[identity] = {"amount_out": facts}
-            claims.append({"key": "amount_out", **facts, "kind": "calculation", "citations": [], "receipt": identity})
+            projected = calculation_evidence(receipt)
+            observed[identity] = projected
+            claims.append({"key": OUTPUT_FIELD, **projected["outputs"][OUTPUT_FIELD], "kind": "calculation", "citations": [], "receipt": identity})
         status = "answered" if len(claims) == 2 else "partial" if claims else "abstained"
         return {"arm": arm, "case": case, "source": source, "receipts": observed, "usage": {
             "calls": self.runs[-1]["calls"], "wall_ms": self.runs[-1]["wall_ms"],
