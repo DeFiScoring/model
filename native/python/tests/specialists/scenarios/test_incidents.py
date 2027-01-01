@@ -271,7 +271,7 @@ def test_governance_timeline_preserves_standing_and_withdrawal_in_the_specialist
     inputs["governance_proposal"] = {"id": "test-proposal", "surface": "governance"}
     for name, stage, confidence, when in [
         ("synthetic.proposal", "proposed", "confirmed", "2025-12-01T00:00:00Z"),
-        ("synthetic.queue", "queued", "observed", "2025-12-02T00:00:00Z"),
+        ("synthetic.queue", "queued", "confirmed", "2025-12-02T00:00:00Z"),
     ]:
         inputs["records"].append({
             "kind": "change", "id": name, "revision": 1, "subject_id": "pool", "surface": "governance",
@@ -283,9 +283,16 @@ def test_governance_timeline_preserves_standing_and_withdrawal_in_the_specialist
     timeline = current["tool_receipts"][0]["output"]["governance_timeline"]
     assert shown(current) == [complete_scope[0]]
     assert (timeline["chain_id"], timeline["deployment_id"], timeline["status"]) == (ONE, "pool", "recorded")
-    assert [(row["stage"], row["confidence"]) for row in timeline["events"]] == [("proposed", "confirmed"), ("queued", "observed")]
+    assert [(row["stage"], row["confidence"]) for row in timeline["events"]] == [("proposed", "confirmed"), ("queued", "confirmed")]
     assert timeline["events"][1]["citation"]["sources"] == ["synthetic.queue"]
     assert timeline["events"][1]["citation"]["digest"] == digest(inputs["records"][-1])
+
+    inputs["records"][-1]["confidence"] = "disputed"
+    disputed = ask(world, REVIEW, inputs, complete_scope)
+    disputed_timeline = disputed["tool_receipts"][0]["output"]["governance_timeline"]
+    assert (disputed_timeline["status"], disputed_timeline["reason"]) == ("withheld", "change_disputed")
+    assert disputed_timeline["events"][1]["confidence"] == "disputed"
+    assert "governance_evidence_unresolved" in disputed["escalation"]["reasons"]
 
     inputs["withdrawn"] = [{"source": "synthetic.queue", "known_at": EARLY}]
     withheld = ("The comparison is incomplete, and the assurance statement is withheld.", "completeness.statement: withheld")
