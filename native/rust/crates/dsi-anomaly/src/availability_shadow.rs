@@ -145,7 +145,7 @@ pub struct RemovalReport {
     pub block: String,
     /// `evidence_requested`, `conflicting_reports` or `corroborated_report`.
     pub status: &'static str,
-    /// Independent calibrated origins describing the same replacement and ancestor.
+    /// Independent calibrated origins agreeing on replacement hash, height, block time and ancestor position.
     pub groups: usize,
     /// All active records naming the block.
     pub evidence: Vec<Evidence>,
@@ -368,15 +368,21 @@ impl Monitor {
         Ok(by
             .into_iter()
             .map(|(block, reports)| {
-                let mut transitions = BTreeMap::<(&str, Option<i64>), Vec<Option<&str>>>::new();
+                let mut claims = BTreeSet::new();
+                let mut transitions = BTreeMap::<_, Vec<Option<&str>>>::new();
                 for r in &reports {
-                    let votes = transitions.entry((&r.replacement, r.ancestor)).or_default();
-                    if !lineage_incomplete && !r.linked && r.ancestor.is_some() {
-                        votes.push(r.upstream.as_deref());
+                    let claim = (r.replacement.as_str(), r.ancestor);
+                    claims.insert(claim);
+                    // A restored report with no header coordinates remains evidence, without a vote.
+                    if let Some(coordinates) = r.replacement_coordinates {
+                        let votes = transitions.entry((claim, coordinates)).or_default();
+                        if !lineage_incomplete && !r.linked && r.ancestor.is_some() {
+                            votes.push(r.upstream.as_deref());
+                        }
                     }
                 }
                 let groups = transitions.values().map(|u| origins.count(u.iter().copied())).max().unwrap_or(0);
-                let status = if transitions.len() > 1 {
+                let status = if claims.len() > 1 || transitions.len() > 1 {
                     "conflicting_reports"
                 } else if groups >= super::QUORUM {
                     "corroborated_report"

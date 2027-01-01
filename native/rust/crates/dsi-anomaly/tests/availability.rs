@@ -604,6 +604,52 @@ fn shadow_distinguishes_corroboration_from_a_report_claiming_a_linked_replay() {
     assert_eq!(first.removals[0].status, "evidence_requested");
 }
 #[test]
+fn shadow_quorum_requires_consistent_replacement_header_coordinates() {
+    let x = quiet_tape(TRIO);
+    let records = x.read().unwrap();
+    let rhythms = Rhythms::learn(&records, x.from, x.start, &policy()).unwrap();
+    let key = records.iter().find_map(|r| r.reading()).unwrap().subject_key();
+    let a = reorg(&x, "a", "node.x", "up.nodes-x", &["orphan"], 3);
+    let b = reorg(&x, "b", "node.y", "up.nodes-y", &["orphan"], 3);
+    let second = b.chain().unwrap();
+    let replay = |second: Chain| {
+        let mut m = Monitor::new(rhythms.clone(), policy(), x.start).unwrap();
+        assert!(m.push(a.clone()));
+        assert!(m.push(Draft::Chain(second).read().unwrap()));
+        m.advance(at(4), |_| {}).unwrap();
+        m
+    };
+    let consistent = replay(second.clone());
+    assert_eq!(consistent.shadow(&key).unwrap().removals[0].status, "corroborated_report");
+
+    let [_, state]: [String; 2] = serde_json::from_str(&consistent.snapshot().unwrap()).unwrap();
+    let mut state: serde_json::Value = serde_json::from_str(&state).unwrap();
+    for report in state["removals"].as_array_mut().unwrap() {
+        report.as_object_mut().unwrap().remove("replacement_coordinates");
+    }
+    let old_text = serde_json::to_string(&state).unwrap();
+    let old = serde_json::to_string(&[dsi_replay::canonical::sha256(old_text.as_bytes()), old_text]).unwrap();
+    let legacy = Monitor::restore(rhythms.clone(), policy(), &old).unwrap();
+    let old_view = legacy.shadow(&key).unwrap();
+    let old_report = &old_view.removals[0];
+    assert_eq!((old_report.status, old_report.groups, old_report.evidence.len()), ("evidence_requested", 0, 2));
+
+    let mut height_conflict = second.clone();
+    height_conflict.block.number += 1;
+    let mut time_conflict = second.clone();
+    time_conflict.block.time = time_conflict.block.time.plus(-1);
+    for conflict in [height_conflict, time_conflict] {
+        let m = replay(conflict);
+        let restored = Monitor::restore(rhythms.clone(), policy(), &m.snapshot().unwrap()).unwrap();
+        let view = m.shadow(&key).unwrap();
+        assert_eq!(restored.shadow(&key).unwrap(), view);
+        let removal = &view.removals[0];
+        assert_eq!((removal.status, removal.groups, removal.evidence.len()), ("conflicting_reports", 1, 2));
+        assert!(view.unresolved.contains(&"verified_hash_linked_replay"));
+    }
+}
+
+#[test]
 fn a_noisy_source_cannot_fill_the_memory_or_push_out_another_report() {
     let x = quiet_tape(TRIO);
     let records = x.read().unwrap();

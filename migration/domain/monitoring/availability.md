@@ -180,7 +180,7 @@ Run the release commands with the same toolchain in a second checkout at the bas
 
 To reproduce the specialist handoff, set `DSI_AVAILABILITY_SHADOW_PROGRAM` to the built example's absolute path and `DSI_AVAILABILITY_SHADOW_SHA256` to the SHA-256 of those bytes. From `native/python`, use the locked environment to run `PYTHONPATH=.:tests python -m pytest -q tests/specialists/profiles/test_shadow_monitor.py tests/specialists/profiles/shadow_runtime.py`. From `native/python/eval` run `python -m unittest discover -s tests/monitoring -v`. For the complete release gate use the log validator in #401 with the exact code revision, Rust version and elapsed seconds as documented in [README.md](README.md). For the Session 27 handoff, rehearse #397's timeline tests only with pinned offline authority and calculation binaries.
 
-Checkpoint version `dsi.availability-state/3` includes response dates, revision lineage and alias bounds. The monitor refuses earlier checkpoints. To recover, rebuild from the immutable dated observations and the same calibration window. To roll back, disable the optional shadow reader or return to the earlier build and rebuild its checkpoint from the same replay log.
+Checkpoint version `dsi.availability-state/3` includes response dates, revision lineage and alias bounds. The monitor also records the replacement height and block timestamp for new removal reports. Reports within a chain and orphaned block must agree on replacement hash, height, block time and ancestor position to corroborate. A disagreement keeps the original dated record references and reports `conflicting_reports`. Restoring a version 3 checkpoint that lacks the new coordinates preserves the evidence without permitting those reports to vote. The monitor refuses earlier checkpoint versions. To recover, rebuild from the immutable dated observations and the same calibration window. To roll back, disable the optional shadow reader or return to the earlier build and rebuild its checkpoint from the same replay log.
 
 ### Frozen shadow study results
 
@@ -212,6 +212,12 @@ The base and candidate produced the same study JSON, SHA-256 `4506b7dfd9aaeba027
 | Excluding `chain_stands_feeds_dark` | 160 | 0 | 0 | 0 | 2 |
 
 Across all families 160 of the classifier's 160 alarm runs and 190 of the shadow monitor's 192 alarm runs overlapped labelled intervals. Median delay was four and three one-minute ticks respectively. Longest delays were 13 and 9 ticks. Out of 66,418 quiet feed ticks the shadow monitor flagged two. Its removal view requested evidence on all ten unconfirmed tapes and confirmed zero removals. It also kept five sets of reports from independent groups pending verified replay. The matched false-alarm and independent qualification gates remain open. The change is limited to the opt-in shadow path.
+
+### Reserve balance and verified replay controls
+
+The release integration tests exercise a synthetic reserve balance of 1,000 tokens and a drop to 600 at tick 25. Three independent sources report the common movement in the positive case. The controls hold the balance steady, give the lower value to one provider only, or remove the values from all sources. The test checks the downward finding, detection delay, exact reading digests, and when each cited reading first became available. It records each case and its observed delay under `dsi.synthetic-reserve-control/1` in the Cargo output.
+
+The neighboring chain fixture replaces a branch in the deterministic Rust chain replay, obtains the actual orphaned blocks and converts that result through the existing adapter. The ordinary classifier then identifies the reorganization. The separate shadow view asks for verified replay when a provider reports a removal, even when two independent reports agree or a report claims it used linked headers. Shadow evidence has no path to financial actions, grading or production changes.
 
 ### Offline integration evidence
 

@@ -382,6 +382,9 @@ struct Removal {
     blocks: Vec<String>,
     replacement: String,
     ancestor: Option<i64>,
+    /// Replacement height and block timestamp. Older snapshots did not retain these coordinates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    replacement_coordinates: Option<(i64, i64)>,
     evidence: shadow::Evidence,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -599,6 +602,7 @@ impl Monitor {
                 blocks: c.orphaned.clone(),
                 replacement: c.block.hash.clone(),
                 ancestor: c.ancestor,
+                replacement_coordinates: Some((c.block.number, c.block.time.ms)),
                 evidence: shadow::Evidence::of(r),
             });
             return;
