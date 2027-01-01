@@ -18,6 +18,35 @@ The protocol footprint column reports whether a V3 module appears at the pinned 
 
 A listing gives a research lead. Current deployment activity, historical TVL and the full ranked asset universe need their own dated evidence and reuse rights. The authorized historical snapshot was unavailable, so exact historical replication remains open. Network policy requires its own finality, source and owner evidence.
 
+## Offline chain coverage and product policy
+
+The product revision `cd2ae32530765360e5ebe5626f2a2e4c8bad7a59` contains the same conformance kit, adapter interface, admission record and coverage calculator bytes as the earlier pin. Its production record has 25 entries. [Pinned product admission record](https://github.com/DeFiScoring/website/blob/cd2ae32530765360e5ebe5626f2a2e4c8bad7a59/docs/decisions/cloudflare-network-admission.json)
+
+| Network | Replay coverage | Required evidence or unsupported capability | Product decision |
+|---|---|---|---|
+| Ethereum | Verified for the pinned offline adapter fixture | Exact block hash, complete logs and a canonical finalized checkpoint. Historical account state and proof availability remain unverified. | Candidate-only, effective source is fixture |
+| Optimism | Experimental, synthetic OP Stack histories | Posted batch and canonical Ethereum anchor. Sequencer head alone cannot establish settlement. | Blocked |
+| Arbitrum One | Experimental, synthetic Nitro histories | Posted batch and canonical Ethereum anchor. Historical blobs need retained evidence. | Blocked |
+| Base | Experimental, synthetic OP Stack histories | Posted batch, canonical Ethereum anchor and complete L2 logs. | Blocked |
+| Polygon PoS | Experimental, synthetic milestones | Correct milestone and eligible vote weights for the selected range. | Blocked |
+| BNB Smart Chain | Experimental, synthetic finality votes | Justified block and direct justified child, or an explicitly weaker confirmation policy. | Blocked |
+| Avalanche C-Chain | Experimental, synthetic acceptance records | Regime-specific acceptance. Preserve execution and settlement separately when the regime requires both. | Blocked |
+| Solana | Experimental, synthetic slots | Parent-linked slot coverage and the applicable root or stake certificate. Silence cannot prove a slot was skipped. | Blocked |
+| Bitcoin | Experimental, synthetic most-work forks | Block work and configured confirmation depth. A protocol-finalized head is unsupported. | Blocked |
+| Other 16 production entries | Unsupported by the Rust replay | No chain profiles or conformance claims in this comparison. Cross-chain messages establish evidence on their source network only. | Blocked |
+
+Experimental rows have offline fixtures and pinned policy comparisons. Admission still requires a provider-specific capture, retention and rights evidence and owner approval. Transaction receipt proofs, arbitrary storage, historical state, and fee reads are beyond the offline replay interface. [Rust replay evidence](https://github.com/DeFiScoring/model/pull/422)
+
+| Source class | Product requirement it could support | Required verification |
+|---|---|---|
+| Full node | Validate headers and recent event history on a separately operated service | Prove retained ranges and recovery to the last finalized checkpoint. A pruned node leaves historical gaps. |
+| Archive node | Retrieve past state or receipts where the client retains them | Check each method at pinned oldest and newest blocks. EVM historical proofs also need the relevant trie data and a trusted header. |
+| RPC | Bounded hash-pinned reads behind the existing adapter | Verify chain ID and genesis, exact requested range, independent upstream provenance and errors on gaps. Record egress, retention and terms. |
+| Indexer | Search and candidate selection | Check each returned event against canonical evidence and track the index watermark. Absence of a row cannot establish a zero observation. |
+| Hybrid | Keep authoritative backfill and search independently verifiable | Reconcile both against identical ranges and pinned checkpoints. Record the cost of the same workload, including recovery. |
+
+The opt-in strict policy currently excludes self-hosted nodes, external RPC, tunnels to third-party nodes and public fallback endpoints. The comparison leaves egress, restore time, rights and monthly cost unresolved until each deployment has dated evidence. A future Worker interface can serve bounded immutable result pages from a separately authorized evidence store. Bind each page to chain and genesis, range and block hashes, effective and knowledge cutoffs, source generation, finality, and the checkpoint and response digests. Serve an explicit gap or stale result when the latest complete cohort is unavailable. Keep node operation, bulk backfill and replay outside request handling, subject to the selected product policy. [Pinned product chain-state contract](https://github.com/DeFiScoring/website/blob/cd2ae32530765360e5ebe5626f2a2e4c8bad7a59/docs/data-contracts/chain-state-inputs.json)
+
 ## Reproduction
 
 With `DSI_WEBSITE_REPO` pointing to local Git objects and `AAVE_BOOK_REPO` pointing to the local public Address Book repository, run from the model root:
