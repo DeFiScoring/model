@@ -20,12 +20,13 @@ from ..core.jsre import js
 from ..core.kit import has_exactly, is_digest, is_int
 from ..core.times import utc_ms
 from ..knowledge.release.record import check_grant, grant_allows
-from .facts import check_facts
+from .facts import check_facts, check_historical
 from .materials import material_excluded
 from .near import LIMIT, near_duplicates
 
 Record = dict[str, Any]
 SCHEMA = "dsi.dataset-manifest.v1"
+HISTORICAL_SCHEMA = "dsi.dataset-manifest.v2"
 #: The rights that a purpose needs, and the purpose that the grant has to name. With None the caller names the working purpose.
 #: A right for one purpose is never read as a right for another one.
 PURPOSES: Mapping[str, tuple[tuple[str, ...], str | None]] = MappingProxyType({
@@ -63,7 +64,7 @@ def _name(value: object, what: str) -> str:
 
 
 def descendants(materials: Sequence[Record], roots: Collection[str], *, copies: bool = False) -> set[str]:
-    """Follow source and dependency links, and exact passage copies when applying evaluation exclusions."""
+    """Follow source and dependency links, including copies and corrections for evaluation exclusions."""
     if not roots:
         return set()
     below: dict[str, list[str]] = defaultdict(list)
@@ -71,10 +72,18 @@ def descendants(materials: Sequence[Record], roots: Collection[str], *, copies: 
     copy_keys: dict[str, tuple[tuple[str, str], ...]] = {}
     for m in materials:
         i = m["id"]
-        for parent in {i, m["source_id"], *m["lineage"], *m["original_ids"], *m["depends_on"]}:
+        parents = {i, m["source_id"], *m["lineage"], *m["original_ids"], *m["depends_on"]}
+        if copies and m["correction_of"]:
+            parents.add(m["correction_of"])
+        for parent in parents:
             below[parent].append(i)
-        if copies and m["kind"] == "passage":
-            copy_keys[i] = tuple((k, m[k]) for k in ("digest", "source_digest"))
+        if copies:
+            identities = {("source_digest", m["source_digest"])}
+            if m["kind"] == "observation":
+                identities.update(_partition_marks(m))
+            elif m["kind"] == "passage":
+                identities.add(("digest", m["digest"]))
+            copy_keys[i] = tuple(identities)
             for key in copy_keys[i]:
                 by_copy[key].append(i)
     pending, seen = deque(roots), set()
@@ -103,8 +112,11 @@ def _problem(m: Record, *, purpose: str, corrected: Mapping[str, str], at: int) 
     """The first reason why a material that was known then is left out."""
     if m["facts"] != "given":
         return f"facts_{m['facts']}"
-    if purpose != "research" and m["id"] in corrected:
-        return "corrected"
+    if purpose != "research":
+        if m["id"] in corrected:
+            return "corrected"
+        if "block" in m and m["block"]["finality"] != "finalized":
+            return "block_not_finalized"
     # An old text that was refuted or replaced can be shown as history. It must not teach or test anything.
     if purpose in ("evaluation", "training") and m["state"] in ("rejected", "superseded"):
         return f"source_{m['state']}"
@@ -129,6 +141,17 @@ def _corrects(m: Record) -> list[tuple[str, str]]:
 def corrections_of(facts: Iterable[Any]) -> list[tuple[str, str]]:
     """The corrections of all facts, also of those whose passage no release shows any more."""
     return [x for f in facts for x in _corrects({**check_facts(f), "supersedes": []})]
+
+
+def known_corrections(
+    materials: Sequence[Record], cut: int, corrections: Iterable[tuple[str, str]] = (),
+) -> dict[str, str]:
+    """The earliest known correction to each item, even if the correcting item is no longer usable."""
+    corrected: dict[str, str] = {}
+    for old, since in (*corrections, *(x for m in materials for x in _corrects(m))):
+        if _ms(since, "correction") <= cut:
+            corrected[old] = min(corrected.get(old, since), since, key=lambda value: (_ms(value, "correction"), value))
+    return corrected
 
 
 # What belongs together
@@ -367,7 +390,9 @@ def build_dataset(
     if split["method"] == "group" and any(m["kind"] == "observation" for m in materials):
         # Rows of one series know each other's neighbours in time.
         refuse("split_needs_time", "observations are split by time")
-    before, retired = _before(previous, name, version, purpose)
+    before, retired = _before(previous, name, version, purpose, audience, named)
+    if before and split["method"] == "none":
+        refuse("dataset_input", "a later version must preserve its partitions")
     if previous is not None and _ms(previous["as_of"], "previous as_of") > cut:
         refuse("dataset_from_the_future", "previous manifest")
 
@@ -375,10 +400,7 @@ def build_dataset(
     gone = descendants(materials, set(withdrawn))
     tainted = excluded_materials(materials, exclusion)
     times: dict[str, int] = {}
-    corrected: dict[str, str] = {}
-    for old, since in (*corrections, *(x for m in materials for x in _corrects(m))):
-        if _ms(since, "correction") <= cut:
-            corrected[old] = min(corrected.get(old, since), since, key=lambda value: (_ms(value, "correction"), value))
+    corrected = known_corrections(materials, cut, corrections)
     for m in materials:
         i, known = m["id"], _known_at(m) if m["facts"] == "given" else None
         if known is not None and known > cut:
@@ -417,6 +439,7 @@ def build_dataset(
         {
             **{k: m[k] for k in _COPIED}, "grant": digest(m["grant"]), "corrected_at": corrected.get(m["id"]), "group": group_of[m["id"]],
             "split": placed[m["id"]],
+            **({"block": m["block"], "observation_group": m["group"]} if "block" in m else {}),
         }
         for m in kept if m["id"] in placed
     ]
@@ -425,7 +448,8 @@ def build_dataset(
     out_then = {i: why for i, why in left.items() if i in times}
     listed = {x["id"] for x in items}
     manifest = _sealed({
-        "schema": SCHEMA, "name": _name(name, "name"), "version": version, "status": "not_approved", "purpose": purpose, "grant_purpose": named,
+        "schema": HISTORICAL_SCHEMA if any("block" in x for x in items) else SCHEMA,
+        "name": _name(name, "name"), "version": version, "status": "not_approved", "purpose": purpose, "grant_purpose": named,
         "audience": _name(audience, "audience"), "as_of": as_of, "rights_checked_at": at,
         "release": None if release is None else {k: release[k] for k in ("channel", "generation", "manifest_sha256")},
         "exclusion": getattr(exclusion, "digest", None), "previous": None if previous is None else previous["digest"],
@@ -441,13 +465,15 @@ def build_dataset(
     return {"manifest": check_dataset(manifest), "report": report}
 
 
-def _before(previous: Record | None, name: str, version: int, purpose: str) -> tuple[dict[str, str], dict[str, str]]:
+def _before(
+    previous: Record | None, name: str, version: int, purpose: str, audience: str, grant_purpose: str,
+) -> tuple[dict[str, str], dict[str, str]]:
     if previous is None:
         if version != 1:
             refuse("dataset_input", "a later version needs the one before")
         return {}, {}
     p = check_dataset(previous)
-    if (p["name"], p["purpose"]) != (name, purpose) or p["version"] != version - 1:
+    if (p["name"], p["purpose"], p["audience"], p["grant_purpose"]) != (name, purpose, audience, grant_purpose) or p["version"] != version - 1:
         refuse("dataset_input", "previous has to be the version before of the same dataset")
     had = {x["id"]: x["split"] for x in (*p["items"], *p["retired"])}
     return {i: s for i, s in had.items() if s is not None}, had
@@ -465,15 +491,28 @@ def _counts(items: Sequence[Record], left: Mapping[str, str]) -> Record:
 
 def check_dataset(m: Any) -> Record:
     """A manifest that still has its digest and keeps its own rules. That is no proof of who made it."""
-    if not has_exactly(m, _TOP) or m["schema"] != SCHEMA or digest({k: v for k, v in m.items() if k != "digest"}) != m["digest"]:
+    if not has_exactly(m, _TOP) or m["schema"] not in (SCHEMA, HISTORICAL_SCHEMA) or digest({k: v for k, v in m.items() if k != "digest"}) != m["digest"]:
         refuse("dataset_manifest_changed")
     items, cut, names = m["items"], _ms(m["as_of"], "as_of"), None
     split = check_split(m["split"], cut)
     if split["method"] != "none":
         names = set(split["shares"]) if split["method"] == "group" else {c["split"] for c in split["cuts"]}
     wrong = m["purpose"] not in PURPOSES or m["status"] != "not_approved" or not is_int(m["version"], 1)
-    if wrong or not isinstance(items, list) or not all(has_exactly(x, _ITEM) and is_digest(x["digest"]) and is_digest(x["source_digest"]) for x in items):
+    if wrong or not isinstance(items, list):
         refuse("dataset_manifest_malformed")
+    historical = False
+    for x in items:
+        has_block = isinstance(x, dict) and "block" in x
+        fields = (*_ITEM, "block", "observation_group") if has_block else _ITEM
+        if not has_exactly(x, fields) or not is_digest(x["digest"]) or not is_digest(x["source_digest"]):
+            refuse("dataset_manifest_malformed")
+        if has_block:
+            check_historical(x, "dataset_manifest_malformed")
+            if x["kind"] != "observation" or (m["purpose"] != "research" and x["block"]["finality"] != "finalized"):
+                refuse("dataset_manifest_malformed", "historical finality")
+            historical = True
+    if historical != (m["schema"] == HISTORICAL_SCHEMA):
+        refuse("dataset_manifest_malformed", "historical schema")
     ids = [x["id"] for x in items]
     if ids != sorted(set(ids), key=u16):
         refuse("dataset_manifest_malformed", "order or a repeated ID")

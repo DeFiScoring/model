@@ -10,12 +10,13 @@ from collections.abc import Mapping
 from typing import Any
 
 from ..core.canonical import digest, u16len
-from ..core.errors import refuse
+from ..core.errors import DsiError, refuse
 from ..core.jsre import js
 from ..core.kit import SOURCE_KEY, has_exactly, is_digest, secret_kind, trim
 from ..core.times import utc_ms
 
 FACTS_SCHEMA, OBSERVATION_SCHEMA = "dsi.source-facts.v1", "dsi.observation.v1"
+HISTORICAL_OBSERVATION_SCHEMA = "dsi.observation.v2"
 SCOPE = ("network", "protocol", "deployment", "version", "market")
 #: The specialists of the portfolio (#209) that a source can serve.
 ROLES = ("protocol", "blockchain", "oracle", "contract-security", "governance", "incident", "quantitative-risk", "engineering", "method")
@@ -24,6 +25,11 @@ _FACTS = (
     "group",
 )
 _ROW = ("schema", "id", "entity", "event_at", "known_at", "fetched_at", "values", "missing", "source_id", "source_digest", "correction_of", "group", "scope")
+_HISTORICAL_ROW = (*_ROW, "published_at", "revision", "block")
+_BLOCK = ("number", "hash", "finality", "finality_at")
+_OBSERVATION_ID = js(r"^obs\.[0-9a-f]{40}$")
+_BLOCK_NUMBER = js(r"^(0|[1-9][0-9]{0,19})$")
+_BLOCK_HASH = js(r"^0x[0-9a-f]{64}$")
 _TIMES = ("event_at", "published_at", "known_at", "fetched_at")
 _ID, _NAME = js(r"^[a-z][a-z0-9_.:-]{2,127}$"), js(r"^[a-z][a-z0-9_]{0,63}$")
 
@@ -78,15 +84,46 @@ def check_facts(f: Any) -> dict[str, Any]:
     return f
 
 
+def check_historical(r: Mapping[str, Any], code: str) -> None:
+    scope = r["scope"]
+    _check_scope(scope, code)
+    if scope["network"] is None or (
+        scope["protocol"] is not None and (scope["deployment"] is None or scope["version"] is None)
+    ):
+        refuse(code, "historical scope")
+    _check_times(r, _TIMES, code)
+    event, published, known, fetched = (utc_ms(r[k]) for k in _TIMES)
+    if event is None or published is None or known is None or fetched is None or event > published:
+        refuse(code, "historical times")
+    if not _text(r["revision"]):
+        refuse(code, "source revision")
+    block = r["block"]
+    if (
+        not has_exactly(block, _BLOCK) or not _named(_BLOCK_NUMBER, block["number"])
+        or int(block["number"]) >= 2**64 or not _named(_BLOCK_HASH, block["hash"])
+        or block["finality"] not in ("observed", "safe", "finalized", "reorged")
+    ):
+        refuse(code, "block")
+    finality_at = utc_ms(block["finality_at"])
+    if finality_at is None or not event <= finality_at <= known:
+        refuse(code, "finality time")
+    if r["correction_of"] is not None and not _named(_OBSERVATION_ID, r["correction_of"]):
+        refuse(code, "historical correction")
+
+
 def observation_id(row: Mapping[str, Any]) -> str:
     """The ID follows from the content, so a changed value cannot keep its ID."""
-    return f"obs.{digest({k: row[k] for k in _ROW if k != 'id'})[:40]}"
+    fields = _HISTORICAL_ROW if row["schema"] == HISTORICAL_OBSERVATION_SCHEMA else _ROW
+    return f"obs.{digest({k: row[k] for k in fields if k != 'id'})[:40]}"
 
 
 def check_observation(r: Any) -> dict[str, Any]:
     """One row. Values are exact text, because a number of a chain does not fit into a double."""
     code = "observation_malformed"
-    if not has_exactly(r, _ROW) or r["schema"] != OBSERVATION_SCHEMA or not _text(r["entity"]) or not _optional(r["group"]):
+    if not isinstance(r, dict) or r.get("schema") not in (OBSERVATION_SCHEMA, HISTORICAL_OBSERVATION_SCHEMA):
+        refuse(code, "schema")
+    historical = r["schema"] == HISTORICAL_OBSERVATION_SCHEMA
+    if not has_exactly(r, _HISTORICAL_ROW if historical else _ROW) or not _text(r["entity"]) or not _optional(r["group"]):
         refuse(code, "fields")
     if not _named(SOURCE_KEY, r["source_id"]) or not is_digest(r["source_digest"]):
         refuse(code, "source")
@@ -103,6 +140,23 @@ def check_observation(r: Any) -> dict[str, Any]:
     _check_scope(r["scope"], code)
     if r["correction_of"] is not None and not _named(_ID, r["correction_of"]):
         refuse(code, "correction_of")
+    if historical:
+        check_historical(r, code)
     if r["id"] != observation_id(r):
         refuse(code, "the ID does not belong to this content")
     return r
+
+
+def observation_matches(item: Mapping[str, Any], body: Any, *, group: Any) -> bool:
+    """Reconstruct the original observation, using metadata from the manifest and values from the payload."""
+    if not has_exactly(body, ("values", "missing")) or not isinstance(body["values"], dict):
+        return False
+    historical = "block" in item
+    fields = _HISTORICAL_ROW if historical else _ROW
+    row = {key: item[key] for key in fields if key not in ("schema", "group", "values", "missing")}
+    row.update(body, schema=HISTORICAL_OBSERVATION_SCHEMA if historical else OBSERVATION_SCHEMA, group=group)
+    try:
+        check_observation(row)
+    except DsiError:
+        return False
+    return digest(body["values"]) == item["digest"]
