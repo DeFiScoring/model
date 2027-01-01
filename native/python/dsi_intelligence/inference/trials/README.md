@@ -2,7 +2,7 @@
 
 Measures one admitted model on this machine against a scripted control ([#211](https://github.com/DeFiScoring/model/issues/211)). It downloads nothing, uses no hosted model, and a result is no qualification.
 
-**No model has been tried yet.** No model is admitted, and the authority does not know the needed operation (see the [registry](../../model_registry/README.md)). Until then `trial run` ends as `blocked` and prints the next steps.
+The checked-in trials exercise synthetic local stand-ins. A real trial needs installed artifacts and current authority for [local model admission](../../model_registry/OPERATING.md). When an input is missing, `trial check` reports the reason before startup.
 
 ## Commands
 
@@ -19,14 +19,14 @@ Exit codes: 0 completed, 1 failed or cancelled, 6 blocked.
 
 ## Order of a trial
 
-1. Every check that needs no server: files, licence, admission, expiry, memory, runtime, prompt, session, off switch. One refusal blocks the trial.
+1. Check the files, licence, admission, expiry, observed host memory, runtime, prompt, session and off switch. An operator budget supplies a separate cap. Unknown host memory blocks startup.
 2. The control, with the same requests.
-3. The server starts under the supervisor: pinned program, no network, own folder for its socket. A file that changed after the check stops the start.
+3. Recheck admission after the control. The server then starts under the supervisor with a pinned program, no network and its own socket folder. A file that changed after verification stops the start.
 4. The server has to say that it is the pinned build with the pinned weights, template, context and slots. No prompt goes out before that.
 5. One request on the cold server, then a load that fills every slot, then twice that load, then one long answer that is cancelled.
 6. The end, always: the server and all its workers are killed, because its slots still hold the last prompts.
 
-The authority is asked for every request. The trial ends when it refuses, when the off switch is thrown, when the server ends or uses more memory than the profile reserves, after `--total-ms`, or with Ctrl-C. A receipt is made each time.
+Before generation, recheck the admission selected for this trial and ask the inference broker for the individual request. The trial ends on refusal, emergency stop, server exit, a memory overrun, the run deadline or Ctrl-C. The run deadline covers the control and candidate after initial artifact verification. A trial receipt records the result and cleanup.
 
 ## Receipt
 
@@ -40,6 +40,7 @@ The authority is asked for every request. The trial ends when it refuses, when t
 
 - Only a stand-in server has run here. It proves the order, the limits and the clean-up, and says nothing about a model.
 - vLLM and adapters cannot be started yet.
+- Split GGUF profiles can be sized with every shard named. Candidate trials require a single GGUF until the runtime can verify the exact loaded shard set.
 - MLX-LM runs as a module of a Python program. The program is resolved to its real path, so a virtual environment is not found. Its packages have to be listed in the runtime manifest.
 - Memory is resident memory. The memory of a separate graphics card is not in it.
 - If this program is killed outright (SIGKILL), a guard process ends the server, but no receipt is written and an empty folder of its socket stays in the temporary directory.

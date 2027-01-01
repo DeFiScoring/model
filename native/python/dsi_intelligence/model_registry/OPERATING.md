@@ -54,14 +54,33 @@ Keep the catalogue, the places file and all receipts outside Git, in a folder th
    ```
 
 6. **Evaluate.** The evaluator runs fresh cases that nobody here has seen, and releases a receipt of totals. This program cannot start it or read its cases.
-7. **Qualify.** Prepare a `dsi.model-qualification.v2` statement using purpose `specialist_qualification`. Set `task_kind` to an exact task from [the qualification map](qualification-map.v1.json). Use the `qualification_mapping` digest from model status as `binding.mapping`. Copy the evaluator candidate and part digests into the binding, together with the specialist reference and model kind. Include each required aggregate evaluation receipt in `receipts` and its full canonical document digest in `statement.evidence`. The signed scope and context must fit the mapping and evaluation. A reviewer who took no part in building or evaluating the profile signs the request.
+7. **Qualify.** Prepare a `dsi.model-qualification.v2` statement using purpose `specialist_qualification`. Set `task_kind` to an exact task from [the qualification map](qualification-map.v1.json). Use the `qualification_mapping` digest from model status as `binding.mapping`. Copy the evaluator candidate and part digests into the binding, together with the specialist reference and model kind. Include each required `dsi.portfolio-receipt/2` in `receipts` and its full canonical document digest in `statement.evidence`. This binds the task, evaluator version, criteria, verdict, exact model parts and evidence lineage. The signed scope and context must fit the mapping and evaluation. A reviewer who took no part in building or evaluating the profile signs the request.
 
    ```bash
    dsi-intelligence models request qualification INPUT --catalogue CATALOGUE
    dsi-intelligence models apply qualification INPUT --catalogue CATALOGUE --envelope ENVELOPE --program P --state S --anchor A --policy L --tools T
    ```
 
-   Retain the statement, request and receipts together in the catalogue qualification record. Add further aggregate evaluations to the catalogue’s `evaluations` array so current status can reflect a newer comparable stop or defer. The catalogue can retain legacy signed statements for history. A v1 qualification needs a new review and v2 signature before use.
+   Retain the statement, request and receipts together in the catalogue qualification record. Add further aggregate evaluations to the catalogue’s `evaluations` array so current status can reflect a newer stop or defer under the same task and criteria. Request preparation and apply both check for withdrawn and superseded evidence. Apply uses the live clock. Keep older statements and v1 aggregate receipts for history. Qualification requires a fresh task-bound evaluation and a signed review.
+
+### Specialist evaluation coverage
+
+The mapping pins exact specialist profiles and a public, low-risk scope. All profiles here require owner-accepted criteria, current evidence and independent review. The listed capability families refer to the current evaluator interfaces.
+
+| Specialist task | Required capabilities | Additional evidence needed |
+|---|---|---|
+| `protocol_intelligence` | Protocol intelligence | |
+| `cross_chain_reasoning` | Blockchain intelligence and protocol intelligence | |
+| `contract_assurance` | Security research and deterministic tools | Task-bound engine evidence |
+| `oracle_integrity` | Blockchain intelligence and security research | |
+| `risk_explanation` | Financial reasoning and deterministic tools | Task-bound engine evidence |
+| `liquidity_liquidation` | Financial reasoning and deterministic tools | Task-bound engine evidence |
+| `systemic_stress` | Financial reasoning and research forecasting | Task-bound forecast evidence |
+| `anomaly_incident` | Blockchain intelligence and security research | |
+| `scenario_forecasting` | Financial reasoning and research forecasting | Task-bound forecast evidence |
+| `research_synthesis` | Protocol intelligence and retrieval | |
+
+The existing portfolio observations command issues model receipts. The engine and forecast evaluators need a reviewed receipt interface for the listed multi-capability tasks. The retrieval tasks `retrieval_embed`, `retrieval_rerank` and `retrieval_entail` also need independently issued exact registry-profile lineage. The adaptation rehearsal's historical qualification statement can still be inspected in the catalogue. It cannot provide an admission or qualification. The integrated trial can use the typed availability and failure results from `trial check` and `trial run`.
 8. **Look.** Make a report regularly and after every change. It names the first blocked step of each specialist.
 
    ```bash

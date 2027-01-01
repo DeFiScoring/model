@@ -4,10 +4,13 @@ use crate::catalog::{Method, NO_ASSURANCE_WITHDRAWALS, Rule};
 use crate::methods::{Context, Outcome};
 use dsi_replay::canonical::digest;
 use dsi_replay::{Error, Result};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Name of the receipt.
 pub const RECEIPT: &str = "dsi.domain-receipt/1";
+/// A receipt carrying explicit version 2 request bindings.
+pub const BOUND_RECEIPT: &str = "dsi.domain-receipt/2";
 /// Reasons of the engines that mean: the input is right, and there is still no number for it.
 const NO_NUMBER: [&str; 9] = [
     "u64_overflow",
@@ -22,7 +25,8 @@ const NO_NUMBER: [&str; 9] = [
 ];
 
 /// Which program calculated. Both are the same for the same binary.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Build {
     /// Version of this crate.
     pub version: String,
@@ -65,6 +69,9 @@ fn sources(m: &Method, chain: Option<&str>) -> Result<Vec<Value>> {
 /// # Errors
 /// When an engine refuses the input. Evidence that is too weak, or a missing number, is an abstention and no error.
 pub fn calculate(raw: &Value, x: &Checked, build: &Build) -> Result<Calculated> {
+    if x.call.binding.as_ref().is_some_and(|binding| &binding.engine != build) {
+        return Err(Error::refused("tool_mismatch"));
+    }
     let Checked { call, method, now, abstain } = x;
     let c = Context { as_of: call.as_of.clone(), now: *now, chain_id: call.chain_id.clone() };
     let outcome = match abstain {
@@ -101,6 +108,14 @@ pub fn calculate(raw: &Value, x: &Checked, build: &Build) -> Result<Calculated> 
         "call_digest": digest(raw)?, "input_digest": call.input_digest, "state": state, "reason": reason, "result_digest": digest(&result)?,
         "limitation": "A calculation from the given evidence. It is no score, grade, probability, approval or advice.",
     });
+    let receipt = if let Some(binding) = &call.binding {
+        let mut bound = receipt;
+        bound["schema"] = json!(BOUND_RECEIPT);
+        bound["binding"] = json!(binding);
+        bound
+    } else {
+        receipt
+    };
     Ok(Calculated { state, reason, result, receipt })
 }
 

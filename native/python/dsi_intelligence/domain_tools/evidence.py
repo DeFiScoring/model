@@ -40,6 +40,9 @@ def passage(c: Calculation) -> str:
         "Basis: a scenario with assumed inputs" if c.is_scenario else "Basis: observed inputs", *(f"Assumption: {a}" for a in m["assumptions"]),
         f"State: {c.state}" + (f" ({c.reason})" if c.reason else ""),
     ]
+    if deployment := r.get("binding", {}).get("deployment"):
+        block = deployment["block"]
+        head.insert(1, f"Deployment {deployment['id']} on {deployment['chain_id']} at block {block['position']} ({block['hash']})")
     text = "\n".join([*head, *_leaves("", c.result)]) + "\n"
     return text if len(text) <= MAX_TEXT else fail("refused", "result_too_large_to_cite")
 

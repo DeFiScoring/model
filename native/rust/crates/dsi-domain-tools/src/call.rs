@@ -1,4 +1,5 @@
 //! What a caller says, and the checks that need no engine: which chain, how old, how final, and whether it contradicts itself.
+use crate::calculate::Build;
 use crate::catalog::{Method, Rule, Scope};
 use dsi_chain::profiles::network;
 use dsi_replay::canonical::{canonical, digest};
@@ -10,12 +11,18 @@ use std::collections::HashMap;
 
 /// Name of the message.
 pub const SCHEMA: &str = "dsi.domain-call/1";
+/// A request that explicitly pins its units, build and deployment context.
+pub const BOUND_SCHEMA: &str = "dsi.domain-call/2";
 /// Most evidence of one call.
 pub const MAX_EVIDENCE: usize = 256;
 
 /// `null` is allowed, and leaving the field out is not.
 fn stated<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> std::result::Result<Option<T>, D::Error> {
     Option::deserialize(d)
+}
+
+fn optional_deployment_id<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Option<String>, D::Error> {
+    String::deserialize(d).map(Some)
 }
 
 /// Whether somebody saw it, or it is a what-if.
@@ -47,6 +54,33 @@ pub struct Block {
     /// Its hash.
     pub hash: String,
 }
+
+/// A caller-supplied deployment identity anchored to one of the input observations.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Deployment {
+    /// Stable deployment identifier in the source register.
+    pub id: String,
+    /// Network of the deployment.
+    pub chain_id: String,
+    /// Position and hash of the observation about this deployment.
+    pub block: Block,
+    /// Content digest of the observation about this deployment.
+    pub evidence_digest: String,
+}
+
+/// The expectations fixed by a version 2 caller before calculation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Binding {
+    /// Exact method units from the catalogue.
+    pub units: String,
+    /// Expected build and binary digest.
+    pub engine: Build,
+    /// A specific deployment, or explicitly none for an aggregate or hypothetical calculation.
+    #[serde(deserialize_with = "stated")]
+    pub deployment: Option<Deployment>,
+}
 /// One thing that the input was taken from. Only its digest is here, never a link or its text.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -70,12 +104,15 @@ pub struct Evidence {
     pub observed_at: String,
     /// When it became known.
     pub known_at: String,
+    /// Deployment named by the admitted observation, on version 2 only.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "optional_deployment_id")]
+    pub deployment_id: Option<String>,
 }
 /// One request for a calculation.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Call {
-    /// Always [`SCHEMA`].
+    /// [`SCHEMA`] or [`BOUND_SCHEMA`].
     pub schema: String,
     /// A name of the catalog.
     pub method: String,
@@ -99,6 +136,8 @@ pub struct Call {
     pub input_digest: String,
     /// The fields of the method.
     pub input: Value,
+    /// Present only on the version 2 wire.
+    pub binding: Option<Binding>,
 }
 
 fn need(ok: bool, code: &'static str) -> Result<()> {
@@ -145,7 +184,11 @@ impl Call {
     /// `call_malformed` when a field is missing, unknown or of another type.
     pub fn read(v: &Value) -> Result<Self> {
         let call = Self::deserialize(v).map_err(|_| Error::usage("call_malformed"))?;
-        need(call.schema == SCHEMA, "call_schema_unknown")?;
+        match call.schema.as_str() {
+            SCHEMA => need(v.get("binding").is_none() && call.evidence.iter().all(|e| e.deployment_id.is_none()), "call_malformed")?,
+            BOUND_SCHEMA if v.get("binding").is_some() => need(call.binding.is_some(), "call_malformed")?,
+            _ => return Err(Error::usage("call_schema_unknown")),
+        }
         Ok(call)
     }
 
@@ -169,7 +212,45 @@ impl Call {
         let now = instant(&self.as_of).map_err(|_| Error::usage("as_of_malformed"))?;
         self.right_chain(method)?;
         let abstain = self.evidence_problem(method, now)?;
+        if let Some(binding) = &self.binding {
+            self.check_binding(binding, method)?;
+        }
         Ok(Checked { call: self, method, now, abstain })
+    }
+
+    fn check_binding(&self, binding: &Binding, method: &Method) -> Result<()> {
+        if binding.units != method.units {
+            return Err(Error::drift("tool_units_changed"));
+        }
+        need(name(&binding.engine.version) && hex(&binding.engine.digest, 64), "binding_malformed")?;
+        let Some(deployment) = &binding.deployment else { return Ok(()) };
+        need(name(&deployment.id) && hex(&deployment.evidence_digest, 64), "deployment_malformed")?;
+        let block_matches = self.input.get("block").is_none_or(|block| {
+            if block.is_object() {
+                block["position"].as_i64() == Some(deployment.block.position) && block["hash"].as_str() == Some(&deployment.block.hash)
+            } else {
+                block.as_i64() == Some(deployment.block.position)
+            }
+        });
+        if self.chain_id.as_ref().is_some_and(|chain| chain != &deployment.chain_id)
+            || self.input.get("deployment_id").is_some_and(|id| id.as_str() != Some(&deployment.id))
+            || !block_matches
+        {
+            return Err(Error::refused("deployment_scope_mismatch"));
+        }
+        if !self.evidence.iter().any(|e| {
+            e.basis == Basis::Observed
+                && e.chain_id.as_ref() == Some(&deployment.chain_id)
+                && e.block.as_ref() == Some(&deployment.block)
+                && e.digest == deployment.evidence_digest
+                && e.deployment_id.as_ref() == Some(&deployment.id)
+        }) {
+            return Err(Error::refused("deployment_evidence_mismatch"));
+        }
+        if self.chain_id.is_none() && self.evidence.iter().any(|e| e.chain_id.as_ref().is_some_and(|chain| chain != &deployment.chain_id)) {
+            return Err(Error::refused("deployment_scope_mismatch"));
+        }
+        Ok(())
     }
 
     fn right_chain(&self, method: &Method) -> Result<()> {
@@ -192,7 +273,7 @@ impl Call {
         let mut blocks: HashMap<(&str, i64), &str> = HashMap::new();
         let mut conflict = None;
         for e in &self.evidence {
-            need(name(&e.id) && hex(&e.digest, 64), "evidence_malformed")?;
+            need(name(&e.id) && hex(&e.digest, 64) && e.deployment_id.as_deref().is_none_or(name), "evidence_malformed")?;
             let time = |t: &str| instant(t).map_err(|_| Error::usage("evidence_malformed"));
             let (observed, known) = (time(&e.observed_at)?, time(&e.known_at)?);
             if observed > now || known > now {

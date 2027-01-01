@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +25,8 @@ from install import COMMIT, problems  # noqa: E402
 
 PROFILE = "liquidity-liquidation"
 CALC = "liquidity.constant_product"
+OUTPUT_FIELD = "amount_out"
+OUTPUT_UNIT = "raw_token_units"
 SOURCE_QUOTE = "needs a second independent source before anybody acts"
 SOURCE_NOTE = "The Heron market runbook says that a provider incident " + SOURCE_QUOTE + "."
 VALUE_QUOTE = "amount_out: 90"
@@ -75,6 +77,37 @@ def write(file: Path, value: Any) -> Path:
     return file
 
 
+def calculation_evidence(receipt: dict[str, Any]) -> dict[str, Any]:
+    """Project the verified Rust receipt into the evaluator's timestamped output format."""
+    expect(receipt["method"], CALC)
+    expect(receipt["units"].get(OUTPUT_FIELD, OUTPUT_UNIT), OUTPUT_UNIT)
+    times = [datetime.fromisoformat(e[key]) for e in receipt["origin"]["evidence"] for key in ("observed_at", "known_at")]
+    if not times or any(t.utcoffset() != timedelta(0) for t in times):
+        raise Wrong("calculation_input_time_missing_or_invalid")
+    last = max(times).astimezone(UTC)
+    # The evaluator accepts whole UTC seconds. Never make a fractional input available earlier.
+    if last.microsecond:
+        last = last.replace(microsecond=0) + timedelta(seconds=1)
+    return {"observed_at": last.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "outputs": {OUTPUT_FIELD: {"value": receipt["output"][OUTPUT_FIELD], "unit": OUTPUT_UNIT}}}
+
+
+def calculation_claim(claim: dict[str, Any], receipt: dict[str, Any], *, evidence: dict[str, Any],
+                      as_of: str, fact: dict[str, str]) -> dict[str, Any]:
+    proof = claim["calculation"]
+    identity = digest(receipt)
+    request_digest, output_digest, engine = receipt["request_digest"], receipt["output_digest"], receipt["engine"]["build_digest"]
+    computation = f"evidence.computation.{digest([request_digest, output_digest, engine])[:24]}"
+    expected = {"evidence": computation, "method": CALC, "receipt_digest": identity, "request_digest": request_digest,
+                "output_digest": output_digest, "engine_digest": engine, "field": OUTPUT_FIELD, "basis": "scenario",
+                "scenario_digest": request_digest, "effective_at": as_of, **fact}
+    expect({k: proof[k] for k in expected}, expected)
+    expect(computation in claim["evidence"], True)
+    expect(evidence[computation]["kind"], "computation")
+    return {"key": proof["field"], "value": proof["value"], "unit": proof["unit"],
+            "kind": "calculation", "citations": [], "receipt": identity}
+
+
 def request(
     root: Path, fixture: dict[str, str], product_revision: str, tool: str, *, missing: bool = False,
 ) -> tuple[Path, Path]:
@@ -114,7 +147,7 @@ class Drill:
         parts = self.program.parent
         self.authority = parts / "dsi-authority"
         self.fixture = json.loads(helper(
-            program, "specialist_fixture.py", str(work), str(self.authority), str(parts / "dsi-domain-tools"), SOURCE_NOTE,
+            program, "specialist_fixture.py", str(work), str(self.authority), str(parts / "dsi-domain-tools"), SOURCE_NOTE, PROFILE,
         ))
         self.paths = request(work, self.fixture, self.revision, tools)
         self.knowledge = work / "channel/knowledge.json"
@@ -229,15 +262,15 @@ class Drill:
         source = self.fixture["source"] if case == "supported" else None
         for claim in (report.get("answer") or {}).get("claims", []):
             if claim["text"] == VALUE_CLAIM and claim["quote"] == VALUE_QUOTE and receipt:
-                # A claim about a number is only adapted when it cites calculation evidence actually served.
                 by_id = {
                     e["evidence"]["id"]: e["evidence"] for e in
                     json.loads((self.work / "private/receipts/workflows" / r["bundle"] / "evidence.json").read_bytes())
                 }
-                expect(any(by_id[e]["kind"] == "computation" for e in claim["evidence"]), True)
-                identity = digest(receipt)
-                observed[identity] = {"amount_out": {"value": receipt["output"]["amount_out"], "unit": "pool_units"}}
-                claims.append({"key": "amount_out", "value": "90", "unit": "pool_units", "kind": "calculation", "citations": [], "receipt": identity})
+                projected = calculation_evidence(receipt)
+                bound = calculation_claim(claim, receipt, evidence=by_id, as_of=self.fixture["as_of"],
+                                          fact=projected["outputs"][OUTPUT_FIELD])
+                observed[bound["receipt"]] = projected
+                claims.append(bound)
             elif claim["text"] == SOURCE_CLAIM and claim["quote"] == SOURCE_QUOTE and source:
                 by_id = {e["id"]: e for e in report["answer"]["evidence"]}
                 found = {c.get("source_id") for e in claim["evidence"] for c in by_id[e]["citations"]}
@@ -248,9 +281,9 @@ class Drill:
         # For the deterministic-only arm evaluate the inspected tool output, without inventing a model reply.
         if arm == "deterministic" and receipt:
             identity = digest(receipt)
-            facts = {"value": receipt["output"]["amount_out"], "unit": "pool_units"}
-            observed[identity] = {"amount_out": facts}
-            claims.append({"key": "amount_out", **facts, "kind": "calculation", "citations": [], "receipt": identity})
+            projected = calculation_evidence(receipt)
+            observed[identity] = projected
+            claims.append({"key": OUTPUT_FIELD, **projected["outputs"][OUTPUT_FIELD], "kind": "calculation", "citations": [], "receipt": identity})
         status = "answered" if len(claims) == 2 else "partial" if claims else "abstained"
         return {"arm": arm, "case": case, "source": source, "receipts": observed, "usage": {
             "calls": self.runs[-1]["calls"], "wall_ms": self.runs[-1]["wall_ms"],
@@ -320,6 +353,7 @@ def rehearse(program: Path, work: Path, identity: dict[str, Any]) -> dict[str, A
     switch = next(row for row in recovery["stores"] if row["store"] == "attempts/inference.switch")
     expect(switch["code"], "inference_enabled")
     research(program, work / "channel", "revoke")
+    withdrawn = json.loads(helper(program, "specialist_fixture.py", "withdrawal", str(work), str(d.program), "current"))
     _, replay = d.replay(bundle)
     expect(replay.get("same"), False)
     d.workflow("withdrawn", words=both)
@@ -327,6 +361,7 @@ def rehearse(program: Path, work: Path, identity: dict[str, Any]) -> dict[str, A
     shutil.copytree(old, release)
     d.workflow("restored", words=both)
     expect((d.runs[-1]["reason"], d.runs[-1]["calls"]), ("retrieval_stale_revocation_state", 0))
+    restored_corpus = json.loads(helper(program, "specialist_fixture.py", "withdrawal", str(work), str(d.program), "restored"))
 
     judged = subprocess.run(
         [sys.executable, "-I", str(HERE / "specialist_judge.py")],
@@ -339,38 +374,21 @@ def rehearse(program: Path, work: Path, identity: dict[str, Any]) -> dict[str, A
     expect([r["outcome"] for r in outcomes], ["fail", "fail", "pass", "pass"])
     evaluation = {"workflow_bundle": bundle, "evaluation_request": sha(workflow / "evaluation-request.json"),
                   "product_revision": d.revision, "corpus_digest": d.fixture["corpus_digest"],
+                  "corpus_evidence": d.fixture["corpus_evidence"], "release_digest": d.fixture["release_digest"],
                   "profile": profile, "model": model, "calculator_sha256": d.tool_digest,
                   "classification": "synthetic", "observations": outcomes}
-    plan = {"schema": "dsi.readiness-scope.v1", "specialists": [
-        {"id": PROFILE, "model": "unregistered-synthetic", "tasks": ["depth-under-stress"], "corpus": "rehearsal-corpus"},
-    ]}
-    expiry_date = datetime.fromisoformat(d.fixture["as_of"]) + timedelta(days=1)
-    corpus = {
-        "schema": "dsi.corpus-summary.v1", "id": "rehearsal-corpus", "digest": d.fixture["corpus_digest"],
-        "synthetic": True, "items": 1, "purpose": "evaluation", "rights_checked_at": d.fixture["as_of"],
-        "rights_expire_at": expiry_date.strftime("%Y-%m-%dT%H:%M:%SZ"), "withdrawn": False,
-    }
-    scope_file = write(work / "readiness.json", plan)
-    corpus_file = write(work / "corpus.json", corpus)
-    code, ready, _ = d.cli("readiness", "report", str(scope_file), str(corpus_file), "--at", d.fixture["as_of"])
-    expect(code, 0)
-    expect(ready["specialists"][0]["next"]["reason"], "no_model_status")
-    write(corpus_file, {**corpus, "withdrawn": True})
-    code, withdrawn_ready, _ = d.cli("readiness", "report", str(scope_file), str(corpus_file), "--at", d.fixture["as_of"])
-    expect(code, 0)
-    rights = next(g for g in withdrawn_ready["specialists"][0]["gates"] if g["gate"] == "corpus")
-    expect((rights["state"], rights["reason"]), ("revoked", "corpus_withdrawn"))
     # This fixture deliberately reaches the expiry gate. It is never registered and carries no
     # genuine model or evaluation. Keep its hypothetical result separate from the installed run.
     sample = HERE.parents[1] / "native/python/tests/readiness/fixtures/ready"
-    code, stale, _ = d.cli("readiness", "report", *[str(p) for p in sorted(sample.glob("*.json"))], "--at", "2027-03-22T00:00:00Z")
+    code, stale, _ = d.cli("readiness", "report", *[str(p) for p in sorted(sample.glob("*.json"))], "--at", "2027-03-22T00:00:00Z", "--historical")
     expect(code, 0)
     expiry = next(g for g in stale["specialists"][0]["gates"] if g["gate"] == "evaluation")
     expect((expiry["state"], expiry["reason"]), ("expired", "evaluation_expired"))
     body = {
         "schema": "dsi.installed-specialist-rehearsal.v1", "build": identity, "evidence_class": "synthetic",
         "qualified": False, "authorizations": [], "runs": d.runs, "profile": profile, "model": model,
-        "evaluation": {**evaluation, "digest": digest(evaluation)}, "readiness": ready, "withdrawn_readiness": rights,
+        "evaluation": {**evaluation, "digest": digest(evaluation)}, "readiness": d.fixture["readiness"], "withdrawn_readiness": withdrawn,
+        "restored_corpus_readiness": restored_corpus,
         "synthetic_stale_evaluation": expiry,
         "fresh_execution": bundle, "replay_same": True, "post_withdrawal_replay_same": False, "recovery": switch,
         "trial": {"state": "not_run", "reason": "requires_admitted_model_and_independent_evaluation"},
