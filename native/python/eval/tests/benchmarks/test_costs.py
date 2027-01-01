@@ -103,6 +103,19 @@ class Costs(Case):
         rates = {**RATES, "amortization_micros_per_hour": 0.5, "energy_micros_per_kwh": 0}
         self.assertEqual(cost_report([settle("a", 0)], rates, WRITERS)["parts_micros"]["amortization"], 1)
 
+    def test_supplied_token_tariff_charges_retries_and_uses_whole_counts(self):
+        rates = {**RATES, "tokens_micros_per_million": 2_500_000}
+        good = settle("a", 1, tokens_charged=2)
+        accepted = review("a", "r", "accepted", attempt=1)
+        failed = settle("a", 0, tokens_charged=3, outcome="failed")
+        priced = cost_report([failed, good, accepted], rates, WRITERS)
+        self.assertEqual(priced["parts_micros"]["tokens"], 13)  # five tokens at 2.5 micros each, rounded once
+        self.assertEqual(priced["per_accepted_micros"], priced["total_micros"])
+        for count in (None, -1, 1.5, True):
+            unknown = cost_report([{**failed, "tokens_charged": count}, good, accepted], rates, WRITERS)
+            self.assertIsNone(unknown["per_accepted_micros"])
+            self.assertIn("tokens_charged", unknown["missing"])
+
     def test_percentiles_use_nearest_rank_and_report_missing_values(self):
         self.assertIsNone(percentile([], 95))
         self.assertIsNone(percentile([None, True, float("nan")], 95))

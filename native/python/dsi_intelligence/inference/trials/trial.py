@@ -77,7 +77,10 @@ def bindings(m: Model) -> Json:
     }
 
 
-def _gateway(binding: Json, serving: Json, provider: Any, broker: Any, ledger: Ledger, evidence_ref: str, settings: Settings | None) -> Any:
+def _gateway(
+    binding: Json, serving: Json, provider: Any, broker: Any, ledger: Ledger, evidence_ref: str, settings: Settings | None,
+    *, authorize_model: Callable[[str, str], Any] | None = None,
+) -> Any:
     id, slots, room = binding["model_id"], serving["parallel"], 10**15
     budget = {"max_tokens": room, "max_wall_ms": room, "max_steps": 10**9}  # the authority and the total time limit a trial
     memory = max(serving["memory_bytes"], binding["shared_bytes"] + 1)
@@ -88,7 +91,8 @@ def _gateway(binding: Json, serving: Json, provider: Any, broker: Any, ledger: L
     }
     return create_gateway(
         upstream=PORTS, providers=[provider], models=[binding], registry=[entry], hardware={"memory_mb_available": ceil(memory / 1e6)},
-        limits={"max_concurrent": slots, "max_queued": 2 * slots}, broker=broker, grant_poll_ms=1000, meter=meter, authorize_model=lambda _p, m: m == id,
+        limits={"max_concurrent": slots, "max_queued": 2 * slots}, broker=broker, grant_poll_ms=1000, meter=meter,
+        authorize_model=authorize_model if authorize_model is not None else lambda _p, m: m == id,
         switch_file=settings.switch_file if settings else None,
     )
 
@@ -117,9 +121,15 @@ def refusals(registry: Registry, m: Model, settings: Settings, sessions: Session
         out.append("adapter_cannot_be_loaded")
     if (m.weights["format"] == "gguf") != (m.runtime["dialect"] == "llama.cpp"):
         out.append("format_not_for_runtime")
+    if m.weights["format"] == "gguf" and len(m.weights["files"]) > 1:
+        out.append("split_gguf_trial_unverified")
+    if s["memory_bytes"] < sum(f["size_bytes"] for f in m.weights["files"]):
+        out.append("reservation_below_weight_size")
     if s["memory_bytes"] > settings.budget_bytes:
         out.append("memory_over_budget")
-    if free is not None and s["memory_bytes"] > free:
+    if free is None:
+        out.append("host_memory_unknown")
+    elif s["memory_bytes"] > free:
         out.append("memory_not_free")
     if s["max_output_tokens"] < max(c["max_output_tokens"] for c in CASES):
         out.append("output_limit_too_small")
@@ -237,19 +247,22 @@ class _Server:
 
 
 class _Trial:
-    def __init__(self, registry: Registry, m: Model, settings: Settings, sessions: Sessions | None, stop: CancelToken) -> None:
+    def __init__(
+        self, registry: Registry, m: Model, settings: Settings, sessions: Sessions | None, stop: CancelToken, clock: Callable[[], float],
+    ) -> None:
         self.registry, self.m, self.settings, self.sessions, self.operator = registry, m, settings, sessions, stop
+        self.clock = clock
         self.reasons: list[str] = []
         self.arms: Json = {"control": None, "candidate": None}
         self.found: Json = {"identity": None, "preflight": None, "cold_load_ms": None, "after_load_bytes": None, "peak_bytes": None}
         self.cleanup: Json = {"server_started": False, "server_gone": True, "prompts_erased": True}
         self.cost: Json | None = None
 
-    async def run(self, at: str) -> str:
+    async def run(self) -> str:
         """The result. self holds the rest."""
         try:
             await asyncio.to_thread(self.registry.verify, self.m)
-            self.reasons = refusals(self.registry, self.m, self.settings, self.sessions, at)
+            self.reasons = refusals(self.registry, self.m, self.settings, self.sessions, iso(self.clock()))
         except DsiError as e:
             self.reasons = [e.code]
         if self.reasons:
@@ -264,7 +277,12 @@ class _Trial:
         try:
             self.arms["control"] = await self._control(everything)
             if not everything.cancelled:
-                await self._candidate(everything, abort)
+                admission, reasons = await asyncio.to_thread(self.registry.admission, self.m, iso(self.clock()))
+                if reasons:
+                    self.reasons.extend(reasons)
+                    return "blocked"
+                if not everything.cancelled:
+                    await self._candidate(everything, abort, digest(admission))
         except DsiError as e:
             if not everything.cancelled:
                 self.reasons.append(e.code)
@@ -285,7 +303,7 @@ class _Trial:
         binding = {**bindings(self.m), "model_id": "control", "provider": "control", "synthetic": True, "digest": PROMPTS_DIGEST}
         return await control_arm(serving, binding, self.settings, stop)
 
-    async def _candidate(self, stop: CancelToken, abort: Callable[[str], object]) -> None:
+    async def _candidate(self, stop: CancelToken, abort: Callable[[str], object], admitted: str) -> None:
         server, ledger, gateway = _Server(self.registry, self.m, self.settings, stop, abort), open_ledger(), None
         try:
             await server.load()
@@ -305,9 +323,20 @@ class _Trial:
                 if error["code"] == "halted" and not stop.cancelled:
                     abort("kill_switch")
 
+            async def allowed(provider: str, model_id: str) -> bool:
+                if model_id != self.m.id or provider != binding["provider"]:
+                    return False
+                reasons = await asyncio.to_thread(self.registry.run_refusals, self.m, iso(self.clock()), statement_digest=admitted)
+                if reasons and not stop.cancelled:
+                    self.reasons.extend(reasons[:-1])
+                    abort(reasons[-1])
+                return not reasons and not stop.cancelled
+
             binding = bindings(self.m)
-            admitted = next(digest(r["statement"]) for r in self.registry.catalogue.admissions if r["statement"]["profile"] == self.m.digest)
-            gateway = _gateway(binding, self.m.profile["serving"], server.lease.provider, self.sessions, ledger, f"model-admission:{admitted}", self.settings)
+            gateway = _gateway(
+                binding, self.m.profile["serving"], server.lease.provider, self.sessions, ledger, f"model-admission:{admitted}", self.settings,
+                authorize_model=allowed,
+            )
             self.arms["candidate"] = await _arm(
                 gateway, self.sessions.task_of(self.settings.role), self.m.id, self.m.profile["serving"], self.settings, stop, failed, wait_ms=5000)
             if self.arms["candidate"]["loads"][0]["structured"]["valid"] == 0 and not stop.cancelled:
@@ -369,8 +398,8 @@ def _wall() -> float:
 async def run_trial(
     registry: Registry, m: Model, settings: Settings, *, sessions: Sessions | None, stop: CancelToken | None = None, clock: Callable[[], float] = _wall,
 ) -> Json:
-    started, trial = iso(clock()), _Trial(registry, m, settings, sessions, stop or CancelToken())
-    result = await trial.run(started)
+    started, trial = iso(clock()), _Trial(registry, m, settings, sessions, stop or CancelToken(), clock)
+    result = await trial.run()
     s = m.profile["serving"]
     return seal({
         "result": result, "reasons": sorted(set(trial.reasons)), "synthetic": m.synthetic, "identity": trial.found["identity"], "profile": m.digest,

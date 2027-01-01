@@ -25,17 +25,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..core.canonical import CanonicalError, loads, pretty, seal, sealed, sha256
+from ..core.canonical import CanonicalError, is_digest, loads, pretty, seal, sealed, sha256
 from ..core.errors import ROOT, DsiError, fail
 from . import host
 from .costs import percentile
-from .sheets import positive, whole
+from .sheets import number, positive, whole
 
 SCHEMA = "dsi.eval-measurement/1"
 KINDS = ("real", "stub")
 LOADS = (1, 2)
 _STARTER = Path(__file__).with_name("_run_one.py")
 _POLL_S = 0.05
+_COMPARABLE = ("wall_ms_p50", "wall_ms_p95", "cpu_ms_p50", "throughput_per_s", "peak_rss_bytes")
 
 
 @dataclass(frozen=True)
@@ -187,16 +188,30 @@ def measure(work: Work, *, runs: int, timeout_s: float, cancel: threading.Event 
 
 
 def _refuse_row(a: Mapping[str, Any], b: Mapping[str, Any]) -> None:
-    if "unrun" in (a["kind"], b["kind"]):
+    if not isinstance(a, Mapping) or not isinstance(b, Mapping):
+        fail("refused", "impossible_measurement")
+    if "unrun" in (a.get("kind"), b.get("kind")):
         fail("refused", "row_did_not_run")
+    if a.get("kind") not in KINDS or b.get("kind") not in KINDS:
+        fail("refused", "impossible_measurement")
     if a["kind"] != b["kind"]:
         fail("refused", "stub_compared_with_real")
-    if a["load"] != b["load"] or a["planned"] != b["planned"]:
+    if a.get("load") != b.get("load") or a.get("planned") != b.get("planned"):
         fail("refused", "different_load")
-    if any(row["completed"] != row["planned"] for row in (a, b)):
+    if any(row.get("completed") != row.get("planned") for row in (a, b)):
         fail("refused", "runs_not_completed")
-    if a["output_digest"] is None or a["output_digest"] != b["output_digest"]:
+    if not is_digest(a.get("output_digest")) or a["output_digest"] != b.get("output_digest"):
         fail("refused", "different_result")
+    for row in (a, b):
+        if (
+            any(not whole(row.get(k)) or row[k] < 1 for k in ("planned", "completed", "load"))
+            or any(not whole(row.get(k)) or row[k] != 0 for k in ("failed", "timeouts", "cancelled"))
+            or any(not number(row.get(k)) or row[k] < 0 for k in _COMPARABLE[:-1])
+            or row["wall_ms_p50"] > row["wall_ms_p95"]
+            or row["throughput_per_s"] <= 0
+            or (row.get("peak_rss_bytes") is not None and (not whole(row["peak_rss_bytes"]) or row["peak_rss_bytes"] < 1))
+        ):
+            fail("refused", "impossible_measurement")
 
 
 def compare(first: Any, second: Any) -> dict[str, Any]:
@@ -204,9 +219,11 @@ def compare(first: Any, second: Any) -> dict[str, Any]:
     for document in (first, second):
         if not sealed(document) or document.get("schema") != SCHEMA:
             fail("refused", "changed_or_unknown_measurement")
-    if first["input_digest"] != second["input_digest"]:
+        if not isinstance(document.get("rows"), list):
+            fail("refused", "impossible_measurement")
+    if not is_digest(first.get("input_digest")) or first["input_digest"] != second.get("input_digest"):
         fail("refused", "different_input")
-    if first["host"] != second["host"]:
+    if not isinstance(first.get("host"), Mapping) or first["host"] != second.get("host"):
         fail("refused", "different_host")
     if len(first["rows"]) != len(second["rows"]) or not first["rows"]:
         fail("refused", "different_load")
@@ -214,8 +231,8 @@ def compare(first: Any, second: Any) -> dict[str, Any]:
     for a, b in zip(first["rows"], second["rows"], strict=True):
         _refuse_row(a, b)
         ratios = {
-            f"{key}_ratio": b[key] / a[key] if a[key] and b[key] else None
-            for key in ("wall_ms_p50", "wall_ms_p95", "cpu_ms_p50", "throughput_per_s", "peak_rss_bytes")
+            f"{key}_ratio": b[key] / a[key] if a.get(key) and b.get(key) else None
+            for key in _COMPARABLE
         }  # fmt: skip
         rows.append({"load": a["load"], "kind": a["kind"], **ratios})
     return seal({"schema": "dsi.eval-comparison/1", "first": first["digest"], "second": second["digest"], "input_digest": first["input_digest"], "rows": rows})
