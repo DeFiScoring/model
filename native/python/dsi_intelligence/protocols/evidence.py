@@ -196,16 +196,18 @@ class EvidenceResolver:
         point = None
         if o.block is not None:
             position, block_hash = o.block
-            if not is_int(position, 0):
+            if not is_int(position, 0) or not isinstance(block_hash, str) or not block_hash.strip():
                 refuse("block_lineage_unknown")
             point = self._replay(identity.chain_id, position, known_at)
             if point is None or (point.chain_id, point.position) != (identity.chain_id, position):
                 refuse("block_lineage_unknown")
             if point.hash != block_hash or point.finality == "orphaned":
                 refuse("reorged")
-            if (not is_digest(point.evidence_digest) or _time(point.cutoff) != cutoff or _time(point.known_at) > cutoff
+            block_time, replay_known = _time(point.effective_at), _time(point.known_at)
+            if (not is_digest(point.evidence_digest) or _time(point.cutoff) != cutoff or not block_time <= replay_known <= cutoff
                     or point.finality not in ("finalized", "safe", "policy_depth", "observed")
-                    or _time(point.effective_at) > seen or (position > 0 and not point.parent_hash)):
+                    or block_time > seen or point.parent_hash == point.hash
+                    or (position > 0 and (not isinstance(point.parent_hash, str) or not point.parent_hash.strip()))):
                 refuse("block_lineage_unknown")
         finality = None if point is None else "finalized" if point.finality == "finalized" else "unfinalized"
         if require_finalized and finality != "finalized":
@@ -215,9 +217,9 @@ class EvidenceResolver:
         if point is not None:
             times.append(point.known_at)
         known = max(times, key=_time)
-        proof = digest({"release": self.release, "record_digest": p["digest"], "observation": o.evidence_digest,
+        proof = digest({"release": self.release, "record": record, "record_digest": p["digest"], "observation": o.evidence_digest,
                         "citation_digest": digest(citation), "origin": origin, "replay": asdict(point) if point else None, "relation": relation_digest,
-                        "identity": asdict(identity), "observed_at": o.observed_at, "known_at": known, "finality": finality})
+                        "locator": locator, "identity": asdict(identity), "observed_at": o.observed_at, "known_at": known, "finality": finality})
         classification = {"public": "public", "programme-internal": "internal", "restricted": "restricted"}.get(p["access_class"])
         if classification is None:
             refuse("rights_exceeded")

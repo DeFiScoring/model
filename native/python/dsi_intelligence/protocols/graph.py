@@ -1,4 +1,4 @@
-"""Versioned graph over many protocols and networks (dsi.protocol-graph.v1).
+"""Versioned graph over many protocols and networks.
 
 A dossier describes one deployment by block. The graph connects deployments, versions, audits, incidents and methods by
 time. Every relation has two clocks: `effective` says when it holds, and `known_at` when we first knew it. Relations are
@@ -62,6 +62,13 @@ PREDICATES: Mapping[str, Mapping[str, Any]] = MappingProxyType({
     "changes": _rule(["governance_action"], [*_PRODUCT, *_ONCHAIN]),
     "applies_to": _rule(["methodology"], [*_PRODUCT, "token", "network"]),
 })
+GRAPH_V1 = "dsi.protocol-graph.v1"
+GRAPH_V2 = "dsi.protocol-graph.v2"
+_KINDS_V2 = MappingProxyType({**KINDS, "service_provider": False})
+PREDICATES_V2: Mapping[str, Mapping[str, Any]] = MappingProxyType({
+    **PREDICATES,
+    "relies_on_service": _rule([*_ONCHAIN, "protocol", "governance", "service_provider"], ["service_provider"], depends=True),
+})
 #: How we know a relation. `unverified` is an idea to check. It is no part of the graph.
 EVIDENCE_STATUS = ("observed", "documented", "reported", "inferred", "unverified")
 # A part is on the network of the whole, and a proxy cannot run code of another network.
@@ -83,11 +90,12 @@ def _label(s: object) -> bool:
 def check_graph(g: Any) -> dict[str, Any]:
     """Raises at the first problem. The result is the same object."""
     if (
-        not has_exactly(g, ["schema", "graph_id", "synthetic", "sources", "entities", "relations"]) or g["schema"] != "dsi.protocol-graph.v1"
+        not has_exactly(g, ["schema", "graph_id", "synthetic", "sources", "entities", "relations"]) or g["schema"] not in (GRAPH_V1, GRAPH_V2)
         or not is_id(g["graph_id"]) or not isinstance(g["synthetic"], bool)
         or not all(isinstance(g[k], list) for k in ("sources", "entities", "relations"))
     ):
         _bad("fields")
+    kinds, predicates = (_KINDS_V2, PREDICATES_V2) if g["schema"] == GRAPH_V2 else (KINDS, PREDICATES)
     sources: dict[str, Any] = {}
     for s in g["sources"]:
         _check_source(s, sources, g["synthetic"])
@@ -95,7 +103,7 @@ def check_graph(g: Any) -> dict[str, Any]:
     entities: dict[str, Any] = {}
     addresses: set[str] = set()
     for e in g["entities"]:
-        _check_entity(e, entities, sources, addresses, g["synthetic"])
+        _check_entity(e, entities, sources, addresses, g["synthetic"], kinds)
         entities[e["id"]] = e
     networks: set[str] = set()
     for e in entities.values():
@@ -105,12 +113,14 @@ def check_graph(g: Any) -> dict[str, Any]:
             networks.add(e["network"])
     relations: dict[str, Any] = {}
     for r in g["relations"]:
-        _check_relation(r, relations, entities, sources)
+        _check_relation(r, relations, entities, sources, predicates)
         relations[r["id"]] = r
     for r in relations.values():
         old = r["replaces"]
         if old is not None and not (known(relations, old) and old != r["id"] and ms(relations[old]["known_at"]) < ms(r["known_at"])):
             _bad(f"relation {r['id']}: replaces a missing or later relation")
+        if old is not None and (r["subject"], r["predicate"]) != (relations[old]["subject"], relations[old]["predicate"]):
+            _bad(f"relation {r['id']}: replaces another relation slot")
     return g
 
 
@@ -127,10 +137,12 @@ def _check_source(s: Any, sources: Mapping[str, Any], synthetic: bool) -> None:
         _bad(f"source {s['id']}: only a synthetic graph can have a source without a citation")
 
 
-def _check_entity(e: Any, entities: Mapping[str, Any], sources: Mapping[str, Any], addresses: set[str], synthetic: bool) -> None:
+def _check_entity(
+    e: Any, entities: Mapping[str, Any], sources: Mapping[str, Any], addresses: set[str], synthetic: bool, kinds: Mapping[str, bool],
+) -> None:
     if (
         not has_exactly(e, ["id", "kind", "label", "aliases", "network", "version", "address"]) or not is_id(e["id"]) or e["id"] in entities
-        or not known(KINDS, e["kind"]) or not _label(e["label"])
+        or not known(kinds, e["kind"]) or not _label(e["label"])
     ):
         _bad("entity")
 
@@ -139,7 +151,7 @@ def _check_entity(e: Any, entities: Mapping[str, Any], sources: Mapping[str, Any
 
     if not isinstance(e["aliases"], list) or not all(_label(a) for a in e["aliases"]):
         no("aliases")
-    if not is_network(e["network"]) if KINDS[e["kind"]] else e["network"] is not None:
+    if not is_network(e["network"]) if kinds[e["kind"]] else e["network"] is not None:
         no("network")
     if (e["kind"] == "protocol_version") != (e["version"] is not None) or (e["version"] is not None and not _label(e["version"])):
         no("version")
@@ -157,16 +169,18 @@ def _check_entity(e: Any, entities: Mapping[str, Any], sources: Mapping[str, Any
         addresses.add(key)
 
 
-def _check_relation(r: Any, relations: Mapping[str, Any], entities: Mapping[str, Any], sources: Mapping[str, Any]) -> None:
+def _check_relation(
+    r: Any, relations: Mapping[str, Any], entities: Mapping[str, Any], sources: Mapping[str, Any], predicates: Mapping[str, Mapping[str, Any]],
+) -> None:
     if not has_exactly(r, _RELATION_FIELDS) or not is_id(r["id"]) or r["id"] in relations:
         _bad("relation")
 
     def no(what: str) -> NoReturn:
         _bad(f"relation {r['id']}: {what}")
 
-    if not known(entities, r["subject"]) or not known(entities, r["object"]) or r["subject"] == r["object"] or not known(PREDICATES, r["predicate"]):
+    if not known(entities, r["subject"]) or not known(entities, r["object"]) or r["subject"] == r["object"] or not known(predicates, r["predicate"]):
         no("type")
-    s, o, p = entities[r["subject"]], entities[r["object"]], PREDICATES[r["predicate"]]
+    s, o, p = entities[r["subject"]], entities[r["object"]], predicates[r["predicate"]]
     if s["kind"] not in p["from"] or o["kind"] not in p["to"]:
         no("type")
     if r["predicate"] == "supersedes" and s["kind"] != o["kind"]:

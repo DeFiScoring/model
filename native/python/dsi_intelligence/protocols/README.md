@@ -18,7 +18,8 @@ This package has no command and no store. A dossier or a graph is a JSON value t
 
 - A claim has a block range (`effective`) and a date when it became known (`known_at`). A question needs both a block and a date.
 - Anything learned after that date is not mentioned at all. A change that was known but not yet in force is listed under `scheduled`.
-- Claims are not edited. A correction is a new claim that names the old one in `replaces`.
+- Claims are immutable. A correction names an older claim in the same subject and predicate slot in `replaces`.
+- A successor that changes the value at a later effective block takes over at that block. An explicit withdrawal takes effect when it becomes known.
 - Independent support counts upstream groups, not sources. A mirror adds nothing. A conclusion counts as many groups as its weakest premise. Claims in a circle are dropped, with everything derived from them. This also applies to one that has a source of its own: record what the source says as a separate claim without premises. While such a claim names an implementation, the lookup abstains.
 - A conclusion is also only as good as its weakest premise (`weakest_class`). A calculation on a hypothesis stays a hypothesis.
 - Two current claims for one fact are both kept as a conflict. The deployment lookup then abstains.
@@ -49,6 +50,7 @@ A dossier describes one deployment by block. The graph (`dsi.protocol-graph.v1`)
 - `audit_scope()` says `covered` only when an audit names the code that runs now. It follows a proxy that points to a proxy, and abstains when a proxy is known but its code is not. That is no statement about safety.
 - A shared name returns every entity that has it.
 - `conflicts` lists two current values for a relation that can have one. Nothing chooses between them.
+- A replacement stays in the same subject and predicate slot. A dated successor with a different target takes over when it becomes effective.
 
 A graph of 2,305 relations takes 106 ms to view as of a date, and one of 4,609 takes 202 ms. A dependency query takes 0.11 ms and 0.14 ms. Median of five on one machine, synthetic data.
 
@@ -91,6 +93,8 @@ at the requested cutoff. An unclassified upstream contributes no independent
 origin. Reworded mirrors with one provider stay together, as do exact copies
 and records connected by lineage. A relation uses an admitted statement digest
 and its exact UTF-16 locator. A late claim cannot support an earlier query.
+Replay must place knowledge at or after the block's effective time and provide
+a distinct parent for a non-genesis block.
 
 `protocols.profile_evidence.run_verified_specialist` adapts the verified
 metadata to the established specialist packet. It refreshes provenance before

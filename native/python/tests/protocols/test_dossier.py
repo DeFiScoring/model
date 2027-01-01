@@ -74,6 +74,16 @@ def test_one_upgraded_proxy_has_the_right_implementation_on_both_sides_of_the_bl
     assert code(lambda: compare_views(view(199, 20), {**view(199, 20), "dossier_id": "other"})) == "different_dossiers"
 
 
+def test_a_known_successor_does_not_replace_the_current_implementation_before_its_block() -> None:
+    def transition(dossier, claims):
+        dossier["claims"].remove(claims["impl-1-ended"])
+        claims["impl-2"]["replaces"] = claims["impl-1"]["id"]
+
+    dossier = edit_dossier(transition)
+    assert impl_of(as_of(dossier, block=199, known_at=day(20))) == ["pool-impl-1"]
+    assert impl_of(as_of(dossier, block=200, known_at=day(20))) == ["pool-impl-2"]
+
+
 def test_two_pools_with_one_name_stay_two_pools() -> None:
     r = create_registry([synthetic_aave_v3_core()])
     assert [x["entity_id"] for x in r.find_by_label("pool", **AT)] == ["pool", "pool-etherfi"]

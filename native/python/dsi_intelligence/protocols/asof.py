@@ -82,7 +82,7 @@ def as_of(dossier: Any, *, block: int, known_at: str, withdrawn: Iterable[str] =
         source_ids, record_ids = basis(c)
         excluded.append({"claim_id": c["id"], "reason": reason, "source_ids": source_ids, "record_ids": record_ids})
 
-    standing = _standing(learned, sources, drop)
+    standing = _standing(learned, by_id, sources, block, drop)
     scheduled, current = [], {}
     for c in standing.values():
         start, end = c["effective"]["from_block"], c["effective"]["to_block"]
@@ -136,9 +136,17 @@ def as_of(dossier: Any, *, block: int, known_at: str, withdrawn: Iterable[str] =
     }
 
 
-def _standing(learned: Sequence[Claim], sources: Mapping[str, Any], drop: Any) -> dict[str, Claim]:
+def _standing(learned: Sequence[Claim], by_id: Mapping[str, Claim], sources: Mapping[str, Any], block: int, drop: Any) -> dict[str, Claim]:
     """A claim stands while a source of its own stands, or every claim it was derived from."""
-    replaced = {c["replaces"] for c in learned if c["replaces"] is not None}
+    replaced = set()
+    for c in learned:
+        if c["replaces"] is None:
+            continue
+        old = by_id[c["replaces"]]
+        start = c["effective"]["from_block"]
+        upcoming = start > block and start > old["effective"]["from_block"] and not c["withdraws"] and canonical(c["object"]) != canonical(old["object"])
+        if not upcoming:
+            replaced.add(old["id"])
     for c in learned:
         if c["id"] in replaced:
             drop(c, "replaced")

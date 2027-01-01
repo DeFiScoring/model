@@ -81,6 +81,15 @@ def test_cutoff_provisional_reorg_staleness_and_exact_identity(witness):
         got(resolver, first, known_at=LATER)
 
 
+def test_impossible_block_lineage_cannot_establish_finality(witness):
+    resolver, _, _, (first, _, _), _, _, block = witness
+    original = block[0]
+    for mismatch in ({"parent_hash": original.hash}, {"known_at": "2026-01-31T23:59:59Z"}):
+        block[0] = replace(original, **mismatch)
+        with pytest.raises(DsiError, match="block_lineage_unknown"):
+            got(resolver, first)
+
+
 def test_locator_statement_release_and_passage_are_bound(witness):
     resolver, channel, store, (first, _, _), rows, _, _ = witness
     with pytest.raises(DsiError, match="passage_identity_mismatch"):

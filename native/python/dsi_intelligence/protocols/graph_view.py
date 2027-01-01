@@ -12,7 +12,7 @@ from ..core.errors import refuse
 from ..core.jsre import js
 from ..core.kit import trim
 from ._values import ms, sorted_ids
-from .graph import PREDICATES, check_graph, graph_digest
+from .graph import PREDICATES_V2, check_graph, graph_digest
 from .origins import visible_origins
 
 Relation = dict[str, Any]
@@ -61,7 +61,16 @@ def as_of_graph(
     sources = {s["id"]: s for s in captured if s["id"] not in gone and s["record_id"] not in unseen}
     origins = visible_origins(captured, sources)
     known = [r for r in graph["relations"] if ms(r["known_at"]) <= now]
-    replaced = {r["replaces"] for r in known if r["replaces"] is not None}
+    by_id = {r["id"]: r for r in known}
+    replaced = set()
+    for r in known:
+        if r["replaces"] is None:
+            continue
+        old = by_id[r["replaces"]]
+        start = ms(r["effective"]["from"])
+        upcoming = start > time and start > ms(old["effective"]["from"]) and not r["withdraws"] and r["object"] != old["object"]
+        if not upcoming:
+            replaced.add(old["id"])
     current: list[Relation] = []
     hypotheses: list[Relation] = []
     scheduled: list[dict[str, Any]] = []
@@ -85,7 +94,7 @@ def as_of_graph(
             excluded.append({**_edge(r), "reason": reason, "source_ids": [x["source_id"] for x in r["sources"]]})
         else:
             (hypotheses if r["evidence_status"] == "unverified" else current).append(_shown(r, sources, origins))
-    slots = _group((r for r in current if PREDICATES[r["predicate"]]["single"]), lambda r: f"{r['subject']} {r['predicate']}")
+    slots = _group((r for r in current if PREDICATES_V2[r["predicate"]]["single"]), lambda r: f"{r['subject']} {r['predicate']}")
     conflicts = [
         {"slot": slot, "relation_ids": sorted_ids(r["id"] for r in rs)} for slot, rs in slots.items() if len({r["object"] for r in rs}) > 1
     ]
@@ -147,11 +156,11 @@ def _walk(
 
 
 def _out(view: View, entity: str, rule: str) -> list[Relation]:
-    return [r for r in view["from"].get(entity, ()) if PREDICATES[r["predicate"]][rule]]
+    return [r for r in view["from"].get(entity, ()) if PREDICATES_V2[r["predicate"]][rule]]
 
 
 def _into(view: View, entity: str, rule: str) -> list[Relation]:
-    return [r for r in view["to"].get(entity, ()) if PREDICATES[r["predicate"]][rule]]
+    return [r for r in view["to"].get(entity, ()) if PREDICATES_V2[r["predicate"]][rule]]
 
 
 def _of(view: View, entity: str, predicate: str) -> list[Relation]:
@@ -159,18 +168,26 @@ def _of(view: View, entity: str, predicate: str) -> list[Relation]:
     return [r for r in view["to"].get(entity, ()) if r["predicate"] == predicate]
 
 
+def dependency_steps(view: View, entity: str, whole: bool) -> Iterable[Step]:
+    """The same direction and part/whole rules for ranked and evidence-backed walks."""
+    outgoing = view["from"].get(entity, ())
+    for r in outgoing:
+        if PREDICATES_V2[r["predicate"]]["depends"]:
+            yield r, (r["object"], False)
+    for r in outgoing:
+        if PREDICATES_V2[r["predicate"]]["structure"]:
+            yield r, (r["object"], True)
+    if not whole:
+        for r in view["to"].get(entity, ()):
+            if PREDICATES_V2[r["predicate"]]["structure"]:
+                yield r, (r["subject"], False)
+
+
 def dependencies_of(view: View, id: str) -> dict[str, Any]:
     """Everything whose failure can reach this entity, with the relations along the way."""
     if id not in view["entities"]:
         return _abstain("unknown_entity")
-
-    def steps(x: str, whole: bool) -> Iterable[Step]:
-        yield from ((r, (r["object"], False)) for r in _out(view, x, "depends"))
-        yield from ((r, (r["object"], True)) for r in _out(view, x, "structure"))
-        if not whole:
-            yield from ((r, (r["subject"], False)) for r in _into(view, x, "structure"))
-
-    return {"status": "ok", "dependencies": _walk(view, [(id, False)], steps)}
+    return {"status": "ok", "dependencies": _walk(view, [(id, False)], lambda x, whole: dependency_steps(view, x, whole))}
 
 
 def dependents_of(view: View, id: str) -> dict[str, Any]:
@@ -311,7 +328,7 @@ def timeline_of(graph: Any, *, subject: str, predicate: str, known_at: str, with
     For contract versions, governance or prices over time. A relation that was replaced or that lost its sources is left
     out, because it is no history.
     """
-    if predicate not in PREDICATES:
+    if predicate not in PREDICATES_V2:
         refuse("unknown_predicate")
     v = as_of_graph(graph, at=known_at, known_at=known_at, withdrawn=withdrawn)
     state = {r["id"]: "current" for r in v["relations"]} | {r["id"]: "hypothesis" for r in v["hypotheses"]}
