@@ -94,8 +94,16 @@ def build_manifest(repo: str, root: str, pulls: Sequence[Pull], tips: Mapping[st
             raise StackError("refused", "two_pull_requests_share_a_branch", at)
         numbers.add(p["number"])
         heads[p["head"]] = p["number"]
-    nodes: list[Pull] = []
-    for p in opened:
+    by_number = {p["number"]: p for p in opened}
+    for wanted in only or []:
+        if wanted not in numbers:
+            raise StackError("usage", "unknown_pull_request", f"#{wanted}")
+    pending = set(numbers if only is None else only)
+    selected: dict[int, Pull] = {}
+    while pending:
+        number = min(pending)
+        pending.remove(number)
+        p = by_number[number]
         at = f"#{p['number']}"
         if p["head"] not in tips:
             raise StackError("drift", "branch_deleted", at)
@@ -111,16 +119,11 @@ def build_manifest(repo: str, root: str, pulls: Sequence[Pull], tips: Mapping[st
             needs = sorted(o["number"] for o in opened if o is not p and is_ancestor(o["tip"], tips[p["base"]]))
         else:
             needs = [] if parent is None else [parent]
-        nodes.append({"number": p["number"], "head": p["head"], "tip": p["tip"], "base": p["base"], "base_tip": tips[p["base"]], "depends_on": needs})
+        selected[number] = {"number": number, "head": p["head"], "tip": p["tip"], "base": p["base"], "base_tip": tips[p["base"]], "depends_on": needs}
+        pending.update(n for n in needs if n not in selected)
+    nodes = list(selected.values())
     topological(nodes)
-    scope = "all_open"
-    if only is not None:
-        for wanted in only:
-            if wanted not in numbers:
-                raise StackError("usage", "unknown_pull_request", f"#{wanted}")
-        keep = {m for n in only for m in (n, *below(nodes, n))}
-        scope = "partial" if len(keep) < len(nodes) else scope
-        nodes = [n for n in nodes if n["number"] in keep]
+    scope = "partial" if len(nodes) < len(opened) else "all_open"
     for n in nodes:
         n["contains_base_tip"] = is_ancestor(n["base_tip"], n["tip"])
         # Without the commits the graph would be a guess.
@@ -150,6 +153,7 @@ def stale_reasons(manifest: Pull, pulls: Sequence[Pull], tips: Mapping[str, str]
     if tips.get(manifest["root"]["ref"]) != manifest["root"]["tip"]:
         out.append("root_moved")
     now = {p["number"]: p for p in pulls if p["state"] == "open"}
+    pinned_branches = {manifest["root"]["ref"], *(n["head"] for n in manifest["pulls"])}
     for n in manifest["pulls"]:
         at, p = f"#{n['number']}", now.get(n["number"])
         if p is None:
@@ -157,6 +161,8 @@ def stale_reasons(manifest: Pull, pulls: Sequence[Pull], tips: Mapping[str, str]
             continue
         if p["base"] != n["base"]:
             out.append(f"base_changed:{at}")
+        elif n["base"] not in pinned_branches and tips.get(n["base"]) != n["base_tip"]:
+            out.append(f"base_tip_moved:{at}")
         if p["head"] != n["head"] or p["repo"] != manifest["repo"]:
             out.append(f"head_changed:{at}")
             continue

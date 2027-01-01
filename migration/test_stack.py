@@ -110,6 +110,21 @@ class StackTest(unittest.TestCase):
         gone = {**s.tips, "c": NINE}
         self.refused("unavailable", "commit_not_fetched", lambda: s.manifest(s.change(3, tip=NINE), gone))
 
+    def test_partial_stack_checks_only_selected_pull_requests_and_dependencies(self) -> None:
+        s = Stack(self.work)
+        pulls = s.change(3, base="gone")
+        self.refused("refused", "unknown_base", lambda: s.manifest(pulls))
+        scoped = s.manifest(pulls, only=[2])
+        self.assertEqual((scoped["order"], scoped["scope"]), ([1, 2], "partial"))
+        self.refused("refused", "unknown_base", lambda: s.manifest(s.change(1, base="gone"), only=[2]))
+        self.refused("refused", "head_in_another_repository", lambda: s.manifest(s.change(1, repo="someone/fork"), only=[2]))
+
+    def test_a_moved_join_base_invalidates_the_manifest(self) -> None:
+        s = Stack(self.work)
+        s.tips["join"] = s.tips["a"]
+        rows = s.change(2, base="join")
+        self.assertEqual(stale_reasons(s.manifest(rows), rows, {**s.tips, "join": s.root}, s.ask), ["base_tip_moved:#2"])
+
     def test_an_older_state_names_what_changed(self) -> None:
         s = Stack(self.work)
         m = s.manifest()
@@ -204,6 +219,13 @@ class ReportTest(unittest.TestCase):
 
     def check(self, name: str, **over: Any) -> dict[str, Any]:
         return {"checks": [{**c, **over} if c["id"] == name else c for c in self.good["checks"]]}
+
+    def test_missing_installed_specialist_evidence_cannot_be_a_pass(self) -> None:
+        for name in ("installed-specialist", "installed-specialist-identity", "python-with-go"):
+            remaining = [row for row in self.good["checks"] if row["id"] != name]
+            result = seal({**self.good, "checks": remaining})
+            self.assertEqual(result["result"], "incomplete")
+            self.assertIn(f"check_missing:{name}", result["blockers"])
 
     def test_only_a_complete_run_passes_and_claims_no_qualification(self) -> None:
         r = seal(self.good)
