@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from dataclasses import asdict
 from types import MappingProxyType
 from typing import Any
 
@@ -19,7 +18,7 @@ from .claims import Passage, note_allowed
 from .prompt_budget import fit_evidence
 from .question import unsupported_reason
 from .support import judge_support
-from .verification import CitationText, verify_claim
+from .verification import CitationText, decision_metadata, verify_claim
 
 ANSWER_SCHEMA = "dsi.answer.v2"
 _TOOL = MappingProxyType({"id": "tool.dsi-ask", "role": "documentation-evidence-editor", "kind": "tool"})
@@ -155,14 +154,14 @@ def _passages(items: Sequence[Json]) -> dict[str, Passage]:
 
 
 def _judge(replied: Sequence[Json], items: Sequence[Json], literal_needs_reader: bool | None, *,
-           verified: Mapping[str, CitationText] | None = None, as_of: str = "") -> tuple[list[Json], list[Json]]:
+           verified: Mapping[str, CitationText] | None = None, as_of: str = "", question: str = "") -> tuple[list[Json], list[Json]]:
     """(claims that may be shown, claims that are withheld)"""
     passages, claims, rejected = _passages(items), [], []
     for c in replied:
         details = {}
         if verified is not None:
-            finding = verify_claim(c, verified, as_of=as_of)
-            details["verification"] = asdict(finding)
+            finding = verify_claim(c, verified, as_of=as_of, question=question)
+            details["verification"] = decision_metadata(finding)
             if finding.outcome != "supported":
                 rejected.append({"claim_digest": sha256(c["text"]), "reason": finding.reason, **details})
                 continue
@@ -198,8 +197,10 @@ def recheck_claim_evidence(items: list[Json], query: Mapping[str, Any], port: An
             live.append(item)
     items[:] = live
     return {
-        x["label"]: CitationText(x["evidence"]["id"], x["text"], x["evidence"]["trust"] in ("deterministic", "reviewed") and not x["proposal"],
-                                 original[x["label"]].contested, x.get("known_at")) for x in live
+        x["label"]: CitationText(
+            x["evidence"]["id"], x["text"], x["evidence"]["trust"] in ("deterministic", "reviewed") and not x["proposal"],
+            original[x["label"]].contested, x.get("known_at"), historical=x.get("historical") is True,
+        ) for x in live
     }
 
 
@@ -218,7 +219,7 @@ async def _asked_model(infer: Infer, query: Mapping[str, Any], items: list[Json]
     said = r.get("json")
     if validate_against(said, OUTPUT_SCHEMA):
         return {**out, "abstention": "inference_incomplete_response"}
-    claims, rejected = _judge(said["claims"], items, literal_needs_reader, verified=verified, as_of=as_of)
+    claims, rejected = _judge(said["claims"], items, literal_needs_reader, verified=verified, as_of=as_of, question=query["question"])
     notes = {k: [s for s in said[k] if note_allowed(s)] if verification is None else [] for k in ("uncertainty", "missing")}
     return {
         **out, "abstention": None if claims else "no_claim_was_supported" if rejected else "evidence_does_not_answer", "claims": claims,
@@ -258,18 +259,24 @@ async def ask(
         search = getattr(source, "search_for_prompt", None) if prompt_fits is not None else None
         found = known or await _settled((search or source.search)(question=question, revision=revision, release=query["release"], as_of=as_of))
     port, items, rejected_evidence = facts if known else source, [], []
+    lost_required = False
     for n, x in enumerate(found["items"], 1):
         if why := _problem_of(x, query, port):
             rejected_evidence.append({"id": x["evidence"]["id"], "reason": why})
+            lost_required |= x.get("required") is True
         else:
             items.append({**x, "label": f"E{n}" if claim_verification or prompt_fits is not None else f"E{len(items) + 1}"})
-    prompt_refused = False
+    prompt_problem = None
     if not unsupported and not known and items and infer is not None and prompt_fits is not None:
-        fitted = fit_evidence(items, lambda kept: prompt_fits(build_messages(question, kept, role), output_schema()))
-        prompt_refused = fitted is None
-        if fitted is not None and len(fitted) != len(items):
-            found = {**found, "gaps": [*found["gaps"], "prompt_evidence_omitted"]}
-            items = fitted
+        if lost_required:
+            prompt_problem = "required_prompt_evidence_unavailable"
+        else:
+            fitted = fit_evidence(items, lambda kept: prompt_fits(build_messages(question, kept, role), output_schema()))
+            if fitted is None:
+                prompt_problem = "prompt_budget_exhausted"
+            elif len(fitted) != len(items):
+                found = {**found, "gaps": [*found["gaps"], "prompt_evidence_omitted"]}
+                items = fitted
     ids = {x["evidence"]["id"] for x in items}
     input_digests = [x["evidence"]["content_digest"] for x in items]
     shown, model = [f for f in known["facts"] if f["evidence"] in ids] if known else [], {}
@@ -281,8 +288,8 @@ async def ask(
         abstention = "no_verified_evidence"
     elif infer is None:
         abstention = "no_model_available"
-    elif prompt_refused:
-        abstention = "prompt_budget_exhausted"
+    elif prompt_problem is not None:
+        abstention = prompt_problem
     else:
         verification = (port, rejected_evidence, as_of or ctx["started_at"]) if claim_verification else None
         model = await _asked_model(infer, query, items, role, literal_needs_reader, verification=verification)

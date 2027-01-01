@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
 from ..core.canonical import u16len
@@ -18,6 +18,8 @@ _IDENTIFIER = r"[A-Za-z0-9][A-Za-z0-9_-]*"
 _QUALIFIED_CONTEXT = re.compile(r"\b(?:draft|unverified|unconfirmed|preliminary|alleged|rehearsal|dry run|testnet|unresolved)\b", re.I | re.ASCII)
 _CHAIN = r"(?:eip155:[1-9]\d{0,14}|Ethereum|Base|Arbitrum|Optimism|Polygon)"
 _CHAIN_IDS = {"ethereum": "eip155:1", "base": "eip155:8453", "arbitrum": "eip155:42161", "optimism": "eip155:10", "polygon": "eip155:137"}
+_REQUEST_CHAIN = re.compile(rf"\bon ({_CHAIN})(?![\w:-])", re.I | re.ASCII)
+_REQUEST_VERSION = re.compile(r"(?<![\w.])v[0-9]+(?:\.[0-9]+){0,2}(?!\w|\.[0-9])", re.I | re.ASCII)
 _SUBJECT = (
     rf"(?P<entity>[A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z][A-Za-z_-]*){{0,2}}?)"
     rf"(?: (?P<version>v\d+(?:\.\d+){{0,2}}))?(?: deployment (?P<deployment>{_IDENTIFIER}))?"
@@ -66,6 +68,7 @@ class CitationText:
     reviewed: bool
     conflicts: Sequence[str] = ()
     known_at: str | None = None
+    historical: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +89,18 @@ class Decision:
     warnings: tuple[str, ...] = field(default=())
 
 
+def decision_metadata(decision: Decision) -> dict[str, Any]:
+    """Publish the evidence spans and reasons without releasing propositions from withheld claims."""
+    data = asdict(decision)
+    if decision.outcome != "supported":
+        del data["propositions"]
+    return data
+
+
+def _chain_id(chain: str) -> str:
+    return _CHAIN_IDS.get(chain.lower(), chain.lower())
+
+
 def _proposition(text: str) -> Proposition | None:
     for relation, rule in _RULES.items():
         if m := rule.fullmatch(text):
@@ -96,8 +111,9 @@ def _proposition(text: str) -> Proposition | None:
             unit = v.get("unit")
             if unit is not None:
                 unit = _UNITS.get(unit.lower(), unit.lower())
-            chain = v["chain"].lower() if v["chain"] else None
-            return Proposition(v["entity"].lower(), v["deployment"], v["version"], _CHAIN_IDS.get(chain, chain), relation,
+            chain = _chain_id(v["chain"]) if v["chain"] else None
+            version = v["version"].lower() if v["version"] else None
+            return Proposition(v["entity"].lower(), v["deployment"], version, chain, relation,
                                v["scenario"], v["value"].lower(), unit, not (v["negative"] or "cannot pause" in text.lower()), day)
     return None
 
@@ -110,7 +126,7 @@ def _span(citation: CitationText, start: int, end: int, *, clause: int | None = 
     return Span(citation.evidence_id, u16len(citation.text[:start]), u16len(citation.text[:end]), clause, citation.known_at)
 
 
-def verify_claim(claim: Mapping[str, Any], evidence: Mapping[str, CitationText], *, as_of: str) -> Decision:
+def verify_claim(claim: Mapping[str, Any], evidence: Mapping[str, CitationText], *, as_of: str, question: str = "") -> Decision:
     """Check every complete clause against a single sentence of the cited evidence.
 
     Other admitted passages may expose a disagreement. Text alone never certifies a quantitative assertion.
@@ -130,6 +146,10 @@ def verify_claim(claim: Mapping[str, Any], evidence: Mapping[str, CitationText],
     assertions = tuple(p for p in parsed if p is not None)
     if any(not _timely(p, cutoff) for p in assertions):
         return Decision("insufficient_evidence", "claim_after_as_of", assertions)
+    chains = {_chain_id(c) for c in _REQUEST_CHAIN.findall(question)}
+    versions = {v.lower() for v in _REQUEST_VERSION.findall(question)}
+    if any((chains and p.chain_id not in chains) or (versions and p.version not in versions) for p in assertions):
+        return Decision("insufficient_evidence", "claim_outside_requested_scope", assertions)
     if any(evidence[label].conflicts for label in labels):
         sources = {i for label in labels for i in [label, *evidence[label].conflicts]}
         return Decision("insufficient_evidence", "sources_disagree", assertions,
@@ -138,17 +158,26 @@ def verify_claim(claim: Mapping[str, Any], evidence: Mapping[str, CitationText],
     if any(p.unit is not None for p in assertions):
         return Decision("insufficient_evidence", "calculation_field_required", assertions)
     accepted, quote_seen, bound = [], False, set()
+    missing: tuple[str, list[Span]] | None = None
     for clause, assertion in enumerate(assertions):
         supporting, opposed, qualified = [], [], []
+        conflicting_provider = False
         for label, source in evidence.items():
             known = utc_ms(source.known_at) if source.known_at is not None else cutoff
             if not source.reviewed or known is None or known > cutoff or len(source.text) > MAX_PASSAGE or injection_suspect(source.text):
                 continue
+            qualified_source = (source.historical and assertion.effective_at is None) or _QUALIFIED_CONTEXT.search(source.text) is not None
             for sentence in _SENTENCE.finditer(source.text):
                 statement = _proposition(sentence[0]) if len(sentence[0]) <= 400 else None
-                if statement is None or statement.scope != assertion.scope or statement.value != assertion.value or statement.unit != assertion.unit:
+                if statement is None or statement.scope != assertion.scope or statement.unit != assertion.unit:
                     continue
-                if _QUALIFIED_CONTEXT.search(source.text):
+                if statement.value != assertion.value:
+                    # The grammar says "its oracle provider". Multiple auditors or council members can all be valid.
+                    if assertion.relation == "oracle_provider" and statement.positive and assertion.positive and not qualified_source:
+                        conflicting_provider = True
+                        opposed.append(_span(source, *sentence.span(), clause=clause))
+                    continue
+                if qualified_source:
                     if label in labels:
                         qualified.append(_span(source, *sentence.span(), clause=clause))
                 elif statement.positive != assertion.positive:
@@ -160,12 +189,14 @@ def verify_claim(claim: Mapping[str, Any], evidence: Mapping[str, CitationText],
         if opposed:
             if supporting:
                 return Decision("insufficient_evidence", "sources_disagree", assertions, tuple([*supporting, *opposed]), ("sources_disagree",))
-            return Decision("contradicted", "opposite_polarity", assertions, tuple(opposed))
-        if not supporting:
-            if qualified:
-                return Decision("insufficient_evidence", "claim_context_qualified", assertions, tuple(qualified), ("qualified_source",))
-            return Decision("insufficient_evidence", "claim_clause_not_cited", assertions, tuple(accepted))
+            reason = "conflicting_oracle_provider" if conflicting_provider else "opposite_polarity"
+            return Decision("contradicted", reason, assertions, tuple(opposed))
+        if not supporting and missing is None:
+            missing = ("claim_context_qualified" if qualified else "claim_clause_not_cited", qualified)
         accepted.extend(supporting)
+    if missing is not None:
+        reason, qualified = missing
+        return Decision("insufficient_evidence", reason, assertions, tuple([*accepted, *qualified]), ("qualified_source",) if qualified else ())
     if not quote_seen:
         return Decision("insufficient_evidence", "quote_does_not_bind_claim", assertions, tuple(accepted))
     if set(labels) != bound:

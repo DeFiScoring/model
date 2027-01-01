@@ -7,12 +7,11 @@ unqualified and for research only. It holds no score, no advice and no permissio
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from dataclasses import asdict
 from typing import Any
 
 from ...assistant.ask import Infer, answer_receipt, ask, recheck_claim_evidence
 from ...assistant.review import apply_reviews
-from ...assistant.verification import verify_claim
+from ...assistant.verification import decision_metadata, verify_claim
 from ...core.canonical import digest, sha256
 from ...core.contracts import assert_contract
 from ...core.errors import fail
@@ -177,8 +176,8 @@ def _guarded(
             mark, why = mark_of(c, str(kind), [x["evidence"] for x in used], states)
             c = {**c, "mark": mark}
         if not why and evidence is not None and kind in ("source_statement", "reported_finding", "chain_state"):
-            finding = verify_claim(c, evidence, as_of=task["as_of"])
-            details["verification"] = asdict(finding)
+            finding = verify_claim(c, evidence, as_of=task["as_of"], question=task["question"])
+            details["verification"] = decision_metadata(finding)
             if finding.outcome != "supported":
                 why = finding.reason
         if why:

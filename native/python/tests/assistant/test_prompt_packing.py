@@ -117,3 +117,19 @@ def test_assistant_never_accepts_a_citation_removed_from_the_measured_prompt(rep
     assert "prompt_evidence_omitted" in r["gaps"]
     refuse = run(ask(q, source=fixed, infer=replies(claims), ctx=ctx(), prompt_fits=lambda *_: False))
     assert refuse["abstention_reason"] == "prompt_budget_exhausted" and refuse["model_run"] is None
+
+
+def test_unverifiable_required_evidence_refuses_before_prompt_dispatch(repo):
+    kept, lost = "Aster uses a council.", "The council can pause new loans."
+    revision = repo.commit({"docs/council.md": kept + "\n", "docs/controls.md": lost + "\n"})
+    base = create_git_evidence(clone=repo.dir, repo=PRODUCT, scope=["docs/"], proposals=[], now=NOW)
+    items = [next(x for x in base.search(question=text, revision=revision)["items"] if text in x["text"]) for text in (kept, lost)]
+    items[1] = {**items[1], "required": True, "text": "The council has unrestricted permissions."}
+    q = {"question": "Who governs Aster, and what can they pause?", "repo": PRODUCT, "revision": revision, "release": "none"}
+
+    async def infer(**request):
+        pytest.fail("a partial prompt was dispatched after losing required evidence")
+
+    result = run(ask(q, source=Altered(base, items), infer=infer, ctx=ctx(), prompt_fits=lambda *_: True))
+    assert result["abstention_reason"] == "required_prompt_evidence_unavailable"
+    assert result["rejected_evidence"][0]["reason"] == "text_differs_from_evidence"

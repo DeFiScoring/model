@@ -59,11 +59,42 @@ def test_both_polarities_are_kept_even_when_one_is_not_cited():
     assert verify_claim(claim(DENIED, DENIED, ("E2",)), {"E2": second}, as_of=NOW).outcome == "supported"
 
 
+def test_distinct_oracle_providers_for_the_same_deployment_remain_disputed():
+    other = ORACLE.replace("Gull", "Delphin")
+    docs = {"E1": cited(ORACLE), "E2": CitationText("source.two", other, True)}
+    result = verify_claim(claim(ORACLE, ORACLE), docs, as_of=NOW)
+    assert (result.outcome, result.reason) == ("insufficient_evidence", "sources_disagree")
+    assert {s.evidence_id for s in result.spans} == {"source.one", "source.two"}
+
+
+def test_a_shared_protocol_name_cannot_erase_deployment_and_chain_scope():
+    other = BASE.replace("market-a on Base", "market-b on Ethereum").replace("Delphin", "Gull")
+    docs = {"E1": cited(BASE), "E2": CitationText("source.two", other, True)}
+    unscoped = "Aster v2 was audited by Delphin."
+    result = verify_claim(claim(unscoped), docs, as_of=NOW, question="Who audited Aster v2?")
+    assert (result.outcome, result.reason) == ("insufficient_evidence", "claim_clause_not_cited")
+
+
+def test_an_unproved_clause_cannot_hide_a_later_contradiction():
+    docs = {"E1": cited(DENIED)}
+    result = verify_claim(claim(ORACLE + " " + BASE, DENIED), docs, as_of=NOW)
+    assert (result.outcome, result.reason) == ("contradicted", "opposite_polarity")
+    assert result.spans[0].clause == 1
+
+
 def test_future_corrections_and_future_effective_times_do_not_change_as_of_evidence():
     docs = {"E1": cited(), "E2": CitationText("source.two", DENIED, True, known_at="2027-01-01T00:00:00Z")}
     assert verify_claim(claim(), docs, as_of=NOW).outcome == "supported"
     dated = "As of 2027-01-01, " + BASE
     assert verify_claim(claim(dated, dated), {"E1": cited(dated)}, as_of=NOW).reason == "claim_after_as_of"
+
+
+def test_historical_evidence_requires_the_claim_to_preserve_the_stated_time():
+    undated = verify_claim(claim(), {"E1": cited(historical=True)}, as_of=NOW)
+    assert (undated.outcome, undated.reason) == ("insufficient_evidence", "claim_context_qualified")
+    dated = "As of 2026-03-01, " + BASE
+    result = verify_claim(claim(dated, dated), {"E1": cited(dated, historical=True)}, as_of=NOW)
+    assert result.outcome == "supported" and result.propositions[0].effective_at == "2026-03-01"
 
 
 def test_stale_price_text_cannot_supply_a_current_financial_calculation():
@@ -97,6 +128,30 @@ def test_the_opt_in_ask_withholds_an_unsupported_relation_and_preserves_a_valid_
     checked = run(ask(q, source=source, infer=infer, ctx=ctx(), claim_verification=True))
     assert [c["text"] for c in checked["claims"]] == [audit]
     assert [r["reason"] for r in checked["rejected_claims"]] == ["claim_clause_not_cited"]
+
+
+@pytest.mark.parametrize("question", ["Who audited Aster v2 on Ethereum?", "Who audited Aster v3 on Base?"])
+def test_the_opt_in_ask_cannot_answer_for_another_chain_or_version(repo, question):
+    revision = repo.commit({"docs/control.md": BASE + "\n"})
+    source = create_git_evidence(clone=repo.dir, repo=PRODUCT, scope=["docs/"], proposals=[], now=NOW)
+    q = {"question": question, "repo": PRODUCT, "revision": revision, "release": "none"}
+    result = run(ask(q, source=source, infer=replies([claim()]), ctx=ctx(), claim_verification=True))
+    assert result["status"] == "abstained" and not result["claims"]
+    assert [r["reason"] for r in result["rejected_claims"]] == ["claim_outside_requested_scope"]
+
+
+def test_rejected_claim_diagnostics_do_not_serialize_an_invented_financial_value(repo):
+    import json
+
+    revision = repo.commit({"docs/control.md": BASE + "\n"})
+    source = create_git_evidence(clone=repo.dir, repo=PRODUCT, scope=["docs/"], proposals=[], now=NOW)
+    q = {"question": "Who audited Aster v2?", "repo": PRODUCT, "revision": revision, "release": "none"}
+    fabricated = "Aster v2 deployment market-a on Base has debt of 999918273 USD."
+    result = run(ask(q, source=source, infer=replies([claim(), claim(fabricated)]), ctx=ctx(), claim_verification=True))
+    assert [c["text"] for c in result["claims"]] == [BASE]
+    [rejected] = result["rejected_claims"]
+    assert rejected["verification"]["reason"] == "calculation_field_required"
+    assert "999918273" not in json.dumps(result)
 
 
 def test_revocation_after_inference_removes_the_citation_and_claim(repo):
@@ -159,4 +214,5 @@ def test_specialist_opt_in_combines_passage_verification_and_calculation_binding
     calculation, research = result["claims"]
     assert calculation["calculation"]["field"] == "debt_value"
     assert research["verification"]["outcome"] == "supported"
-    assert [r["reason"] for r in result["answer"]["rejected_claims"]] == ["claim_clause_not_cited"]
+    [rejected] = result["answer"]["rejected_claims"]
+    assert rejected["reason"] == "conflicting_oracle_provider" and rejected["verification"]["outcome"] == "contradicted"
