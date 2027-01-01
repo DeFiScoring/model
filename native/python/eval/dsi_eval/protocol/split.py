@@ -56,6 +56,8 @@ def assign_splits(cases: Sequence[Case], *, cutoff: str) -> dict[str, Any]:
         raise TypeError("cutoff must be a UTC timestamp")
     if not all(text(own(c, k)) for c in cases for k in ("id", "family", "root_cause", "lineage", "text")):
         raise TypeError("a case is incomplete")
+    if len({c["id"] for c in cases}) != len(cases):
+        raise TypeError("duplicate case id")
     assignment = {c["id"]: _side(group, at) for group in components(cases) for c in group}
     kept = [{**c, "split": assignment[c["id"]]} for c in cases if assignment[c["id"]] != "excluded"]
     return {"assignment": assignment, "scan": scan(cases=kept)}

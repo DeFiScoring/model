@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from collections import deque
 from collections.abc import Iterable, Mapping
+from functools import lru_cache
 from math import floor
 from pathlib import Path
 from types import MappingProxyType
@@ -16,17 +17,18 @@ from typing import Any
 
 from ..core.canonical import canonical, sha256, u16
 from ..core.errors import fail
+from ..core.git import list_tree
 from ..core.jsre import js
-from ..core.kit import EVALUATION_DIGEST
+from ..core.kit import EVALUATION_DIGEST, evaluation_contents, evaluation_path
 
-#: The JavaScript extractor of the reference. Its indexes stay readable until the native program replaces it.
+#: The JavaScript extractor reference. Cached results need a path and content check against Git.
 EXTRACTOR: Mapping[str, Any] = MappingProxyType({
     "name": "dsi-index", "version": "1", "js": MappingProxyType({"name": "dsi-tree-sitter", "version": "1+0.3.1"}),
     "digest": "f8a1b32d87c6c5355412730feeeed21cdffd153fbd3c53f3dc1b0eed1ebac55c",
 })
 #: The Go extractor (native/go/internal/index). Its version is raised when its facts change. Its digest covers the source
 #: text, so it also changes when no fact does, and only the Go program compares it.
-NATIVE = ("dsi-index", "4")
+NATIVE = ("dsi-index", "5")
 _REPO, _DOTS, _COMMIT = js(r"^[\w.-]+\/[\w.-]+$"), js(r"(?:^|\/)\.{1,2}(?:\/|$)"), js(r"^[0-9a-f]{40}$")
 Index = Mapping[str, Any]
 
@@ -41,14 +43,30 @@ def _known(extractor: Any) -> bool:
     """Other rules give other answers, so an index of any other extractor never answers a question."""
     if not isinstance(extractor, dict):
         return False
-    if extractor.get("digest") == EXTRACTOR["digest"]:
-        return True
     # An index that was made under other rules for evaluation material can hold files that must not be shown.
     return (extractor.get("name"), extractor.get("version")) == NATIVE and extractor.get("evaluation") == EVALUATION_DIGEST
 
 
-def load_index(dir: str | Path, repo: str, commit: str) -> dict[str, Any]:
-    """{index, digest, facts, facts_digest}. A damaged file, one of another extractor and one of another commit are refused."""
+@lru_cache(maxsize=32)
+def held_blobs(clone: str | Path, commit: str) -> frozenset[str]:
+    """Nonempty Git objects reserved for evaluation at this exact revision."""
+    return evaluation_contents((e.path, e.oid, e.bytes) for e in list_tree(clone, commit) if e.type == "blob" and e.valid_path)
+
+
+def _respects_exclusions(index: Index, clone: str | Path, commit: str) -> bool:
+    files = index.get("files")
+    if not isinstance(files, dict):
+        return False
+    tree = {e.path: e for e in list_tree(clone, commit) if e.type == "blob" and e.valid_path}
+    held = evaluation_contents((p, e.oid, e.bytes) for p, e in tree.items())
+    return all(
+        p in tree and not evaluation_path(p) and isinstance(file, dict) and file.get("blob") == tree[p].oid and tree[p].oid not in held
+        for p, file in files.items()
+    )
+
+
+def load_index(dir: str | Path, repo: str, commit: str, *, clone: str | Path | None = None) -> dict[str, Any]:
+    """Read an index only after checking its extractor and every path and blob against the pinned clone."""
     try:
         raw = _file_of(dir, repo, commit).read_bytes()
     except FileNotFoundError:
@@ -61,11 +79,14 @@ def load_index(dir: str | Path, repo: str, commit: str) -> dict[str, Any]:
     index = built.get("index") if isinstance(built, dict) else None
     if not isinstance(index, dict):
         fail("drift", "index_corrupt")
-    if not _known(index.get("extractor")):
-        fail("drift", "index_not_reusable", "the extractor changed, run a full build")
     # A sound index under the name of another commit would answer for the wrong code.
     if (index.get("repo"), index.get("commit")) != (repo, commit):
         fail("drift", "index_corrupt")
+    extractor = index.get("extractor")
+    legacy = isinstance(extractor, dict) and extractor.get("digest") == EXTRACTOR["digest"]
+    usable = (legacy or _known(extractor)) and clone is not None and _respects_exclusions(index, clone, commit)
+    if not usable:
+        fail("drift", "index_not_reusable", "the extractor or evaluation policy changed, run a full build")
     return built
 
 

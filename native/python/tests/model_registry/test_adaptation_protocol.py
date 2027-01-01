@@ -15,8 +15,10 @@ from model_registry.test_models_command import run
 from dsi_intelligence.approvals.adapters import request_of
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.core.times import utc_ms
 from dsi_intelligence.model_registry.decisions import subject_problem
 from dsi_intelligence.model_registry.documents import Catalogue, check, load_catalogue
+from dsi_intelligence.model_registry.qualification import evaluation_problem, receipt_problem
 
 
 def test_adaptation_statement_crosses_the_process_boundary_without_qualification(tmp_path: Path) -> None:
@@ -74,3 +76,17 @@ def test_adaptation_statement_crosses_the_process_boundary_without_qualification
     assert "withdrawn" in model["qualification_refusals"][TASK_KIND]
     with pytest.raises(DsiError, match="catalogue_downgrade"):
         load_catalogue(before, min_version=shelf.version)
+
+
+def test_independently_issued_portfolio_receipt_is_readable_without_granting_qualification(tmp_path: Path) -> None:
+    evaluator = Path(__file__).resolve().parents[2] / "eval"
+    produced = subprocess.run(
+        [sys.executable, "-P", "-c", "import json; from tests.portfolio.test_receipt import made; print(json.dumps(made()[1]))"],
+        cwd=tmp_path, env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(evaluator)},
+        capture_output=True, text=True, timeout=30, check=True,
+    )
+    receipt = json.loads(produced.stdout)
+    assert receipt_problem(receipt) is None
+    now = utc_ms(AT)
+    assert now is not None
+    assert evaluation_problem(receipt, now) == "evaluation_with_a_stand_in"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator, Mapping, Sequence
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -132,7 +133,7 @@ class Catalogue:
     """A checked catalogue. `digest` does not depend on the order in which somebody wrote the lists."""
 
     def __init__(self, value: Any) -> None:
-        c = check("catalogue", value)
+        c = deepcopy(check("catalogue", value))
         self.by: dict[str, dict[str, Json]] = {part: {digest(d): d for d in c[part]} for part in NAMED}
         found = [f for part in NAMED for d in c[part] for f in _own_rules(part.removesuffix("s") if part != "weights" else part, d)]
         found += [*_names(c), *_links(c, self.by), *_statements(c, self.by["profiles"])]

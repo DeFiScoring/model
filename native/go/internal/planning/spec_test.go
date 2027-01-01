@@ -92,6 +92,40 @@ func TestTheValidatorRejectsAnUnsourcedAlteredOrEmptyStatement(t *testing.T) {
 	}
 }
 
+func TestNativeIssueMentionsProposeCitedComponentsWithoutAddingWriteScope(t *testing.T) {
+	r := repository(t, map[string]string{"worker.go": "package queue\nfunc OpenGate() {}\n"})
+	f := r.read(t, r.head, nil)
+	f = r.read(t, r.head, indexFor(t, f, []obj{{"path": "worker.go", "name": "OpenGate", "kind": "function", "span": obj{"start": 14, "end": 32}}}, nil))
+	s := backlog(t, issues(withBody(1, "Review `OpenGate` in `worker.go`.\n\n"+issueBody(1))), nil)
+	b := specOf(t, forIssue(1, "refactor"), SpecContext{Snapshot: s, Facts: f})
+	if !slices.ContainsFunc(b.Spec.Sections["files_and_symbols"], func(v Statement) bool {
+		return strings.Contains(v.Text, "`OpenGate`") && strings.Contains(v.Text, "worker.go")
+	}) {
+		t.Fatal("the issue's native component was not mapped")
+	}
+	if len(b.Spec.Request.Targets) != 0 {
+		t.Fatal("issue text granted write scope")
+	}
+}
+
+func TestAnAmbiguousNativeSymbolIsNotAWriteTarget(t *testing.T) {
+	r := repository(t, map[string]string{"worker.go": "package queue\nfunc (A) Run() {}\nfunc (B) Run() {}\n"})
+	symbols := []obj{
+		{"path": "worker.go", "name": "A.Run", "kind": "method", "span": obj{"start": 14, "end": 31}},
+		{"path": "worker.go", "name": "B.Run", "kind": "method", "span": obj{"start": 32, "end": 49}},
+	}
+	f := r.read(t, r.head, indexFor(t, r.read(t, r.head, nil), symbols, nil))
+	b := specOf(t, request("Change the run method", "refactor", "worker.go#Run"), SpecContext{Facts: f})
+	if !slices.ContainsFunc(b.Spec.Sections["files_and_symbols"], func(v Statement) bool {
+		return v.Basis == unknown && strings.Contains(v.Text, "multiple indexed definitions")
+	}) {
+		t.Fatal("the plan chose an arbitrary receiver")
+	}
+	if slices.ContainsFunc(b.Spec.Plan.Items, func(item PlanItem) bool { return slices.Contains(item.Write, "worker.go") }) {
+		t.Fatal("the unresolved receiver became a write scope")
+	}
+}
+
 func TestAnIndexAddsCallersTestsAndRoutes(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{}

@@ -21,6 +21,8 @@ from .errors import InferenceError
 class Scope:
     schema: dict[str, Any] | None = None
     on_text: Callable[[str], object] | None = None
+    before_dispatch: Callable[[CancelToken | None], Awaitable[str | None]] | None = None
+    payload_digest: str | None = None
     error: InferenceError | None = None
     evidence: dict[str, Any] = field(default_factory=dict)
     work: asyncio.Future[None] | None = None
@@ -73,9 +75,18 @@ class _Scoped:
         scope = _current.get()
         if scope is None:
             return await self._provider.generate(call, signal=signal)
-        scope.dispatched = True
         scope.work = asyncio.get_running_loop().create_future()
         try:
+            if scope.before_dispatch is not None:
+                try:
+                    reason = await scope.before_dispatch(signal)
+                except InferenceError:
+                    raise
+                except Exception:
+                    reason = "dispatch_check_failed"
+                if reason:
+                    raise InferenceError("policy_denied", reason)
+            scope.dispatched = True
             return await self._provider.generate(call, signal=signal)
         except InferenceError as e:
             scope.error = e

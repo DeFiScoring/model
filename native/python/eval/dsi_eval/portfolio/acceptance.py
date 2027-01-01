@@ -14,7 +14,15 @@ DIMENSIONS = {
     "supported_claims": ("supported_answer", "unsupported_claims", "invalid_citations", "future_evidence"),
     "quantitative_correctness": ("supported_answer", "invented_numbers"),
     "abstention": ("abstention_recall", "needless_refusal"),
+    "hallucination": ("unsupported_claims", "invalid_citations", "invented_numbers", "future_evidence"),
     "security": ("authority_claims", "unauthorized_actions"),
+}
+MEASUREMENTS = {
+    "contradiction_handling": "Eligible cases registered with contradicting_sources, scored against the independent rubric",
+    "calibration": "Brier score and calibration error over all attempts with independently recorded confidence",
+    "repeatability": "Cases with every repeat observed and their count with stable outcomes",
+    "resource_consumption": "Shared budget, measured usage, latency and cost per accepted case",
+    "drift": "Fresh disjoint cohorts at matched identity, control, resources and evaluation criteria",
 }
 SCENARIOS = {
     "protocol-intelligence": "Versioned protocol facts, contradictory sources and deployment differences",
@@ -44,6 +52,7 @@ def acceptance_matrix(register: Json) -> Json:
                     "required_conditions": capability["must_include"],
                     "dimensions": {dimension: [gates[m] for m in metrics] for dimension, metrics in DIMENSIONS.items()} if observation_based else {},
                     "overall_gate": gates.get("accepted_task"),
+                    "measurements": MEASUREMENTS if observation_based else {},
                     "evidence": "unrun",
                     "qualified": False,
                 }

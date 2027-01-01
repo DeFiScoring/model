@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from ..approvals.worker import Sessions, open_sessions
-from ..core.canonical import pretty
+from ..core.canonical import canonical, pretty
 from ..core.errors import EXIT, fail
 from ..core.git import git_read, resolve_commit
 from ..core.jsre import js
@@ -21,6 +21,7 @@ from .ask import ask, render
 from .backend import create_backend
 from .evidence import create_git_evidence
 from .routed import BUDGET, ask_routed, check_backends, development_router, production_router
+from .search import SearchPorts, open_search
 from .sources import exclusion_for, open_sources, read_json
 from .specialists import SPECIALISTS
 
@@ -57,6 +58,8 @@ def _check(v: Mapping[str, Any], questions: Sequence[str], clone: str) -> None:
     # --path is a plain word search over the named paths, without the index. It cannot read research.
     if v.get("path") and (v["release"] != "none" or v.get("knowledge")):
         fail("usage", "path_search_has_no_research")
+    if v.get("retrieval") and (v.get("path") or v["release"] == "none"):
+        fail("usage", "learned_search_requires_research_release")
     if v.get("proposal") and not v.get("path"):
         fail("usage", "proposal_needs_path")
     if any(v.get(k) for k in (_NOT_ROUTED if v.get("routed") else _ONLY_ROUTED)):
@@ -132,6 +135,21 @@ async def answer(
         fail("usage", "website_clone_required", "pass --website DIR or set DSI_WEBSITE_REPO")
     _check(v, questions, clone)
     now, revision = iso(clock()), v["revision"]
+    query = {"question": questions[0], "repo": v["repo"], "revision": revision, "release": v["release"], "as_of": v.get("as-of")}
+    if v.get("retrieval"):
+        async with open_search(v["retrieval"], query, classification=v["classification"], env=env, clock=clock) as learned:
+            try:
+                return await _answer_over(v, query, io, clone=clone, env=env, now=now, clock=clock, provider=provider, learned=learned)
+            finally:
+                io.err(f"retrieval {canonical(learned.receipt())}\n")
+    return await _answer_over(v, query, io, clone=clone, env=env, now=now, clock=clock, provider=provider)
+
+
+async def _answer_over(
+    v: Mapping[str, Any], query: dict[str, Any], io: Any, *, clone: str, env: Mapping[str, str], now: str, clock: Callable[[], float],
+    provider: Any, learned: SearchPorts | None = None,
+) -> int:
+    revision = query["revision"]
     if v.get("path"):
         proposals = [{"ref": "proposal", "commit": c} for c in v.get("proposal") or ()]
         source = create_git_evidence(
@@ -140,12 +158,11 @@ async def answer(
     else:
         source = open_sources(
             clone=clone, repo=v["repo"], revision=revision, release=v["release"], exclusion_file=v.get("exclusion"), knowledge_file=v.get("knowledge"), env=env,
-            clock=clock, now=now)
+            clock=clock, now=now, learned=learned)
         facts = source.facts
     made = int(git_read(clone, ["show", "-s", "--format=%ct", revision])[1]) * 1000
     environment = {"platform": sys.platform, "runtime": f"python {platform.python_version()}", "isolation": "none", "network": "unverified"}
     ctx = {"started_at": now, "clock": lambda: iso(clock()), "revision_time": iso(made), "environment": environment}
-    query = {"question": questions[0], "repo": v["repo"], "revision": revision, "release": v["release"], "as_of": v.get("as-of")}
     if v.get("routed"):
         return await _routed(v, io, {"source": source, "facts": facts, "ctx": ctx}, query, env=env, now=now, provider=provider)
     config = read_json(v["backend"], "bad_backend_file") if v.get("backend") else None

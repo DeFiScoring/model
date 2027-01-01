@@ -28,23 +28,24 @@ dsi-intelligence lab requirements
 | `models.py` | Baselines and one small candidate, in plain Python |
 | `metrics.py` | Error, calibration, cost at a threshold, intervals, drift |
 | `synthetic.py` | The five made-up histories, with gaps, late reports, corrections and a change of regime |
-| `experiment.py` | Runs one experiment and writes `dsi.lab-experiment.v1` with a model card |
+| `experiment.py` | Runs one prediction experiment and writes `dsi.lab-experiment.v2` with a model card |
+| `comparison.py` | Pairs outer losses by decision and measures uncertainty across related entity histories |
 | `factors.py` | Freezes and runs a factor study: does one value put the entities in the order of a later outcome? |
 | `tool.py` | Gives a finished experiment or study to the forecasting [specialist](../profiles/README.md) |
 
 ## Rules
 
 - **A value counts only when it was known.** A row has `event_at` and `known_at`. A correction is a new row and counts from its own `known_at`. A value older than its limit is a gap, and a gap needs a reason.
-- **A label counts only when its horizon is over and it was known.** Training uses the labels that were known when the test window starts.
-- **Failed entities stay in.** A cohort (`dsi.lab-cohort.v1`) lists each entity with its start, its end and when each was known. A date asks for the entities that a reader counted in then. A missing one ends the run, unless the cohort records the reason. Without a cohort the result says `survivorship_unchecked`, and a specialist gets it as `partial`.
-- **Folds go forward in time.** An incident stays on one side, and so do examples with equal features and label.
-- **A leak ends the run without a result.** The checks run again on the finished folds: late features or labels, shared groups or copies, and one feature that gives the label away. The limit for the last one (0.98) was chosen on this made-up data.
+- **A label counts after its horizon ends and its value is known.** Each fold rebuilds its training data at the test start minus the embargo. A late correction changes only folds whose cutoffs include it.
+- **Removed and returning entities keep their recorded history.** A cohort (`dsi.lab-cohort.v1`) records each eligibility spell and the disclosure dates of its beginning and end. A decision uses the spells visible on that date. An unexplained gap in a completed horizon ends the run. A recorded end or gap can explain it when visible at the scoring cutoff. A gap without `known_at` is declared available from its `from` date. Without a cohort the result says `survivorship_unchecked` and the specialist receives it as `partial`.
+- **Folds follow the declared calendar.** Freeze eligible training examples before attaching outer outcomes. Quarantine predictions sharing a declared source lineage with training. Equal features alone leave both independent observations eligible.
+- **A leak ends the run.** Checks look for late features or labels, duplicate decisions, shared lineage across the split and proxy features. The proxy limit is 0.98 on this synthetic data.
 - **Equal budget.** All models get the same rows and features, and the report counts their steps. Thresholds and interval widths come from training rows only.
-- **A candidate is compared with the best baseline on the same test rows.** The interval draws whole groups again. "Better" needs an interval above zero.
-- **Abstention.** A model gives no class or interval for a case with too many gaps, and no class below a confidence of 0.5. The report counts these cases.
+- **The reference is fixed by label kind.** The classification reference is `prior-rate`. The numeric reference is `last-observation`. Lowest outer loss is shown only in `outer_test_diagnostic`. Join candidate and reference losses by fold, entity, observation time, horizon and stable example ID.
+- **Abstention.** A model gives no class or interval for a case with too many gaps, and no class below a confidence of 0.5. The report counts both arms' abstentions on the paired observations. Loss still measures the underlying estimates on those rows.
 - The digest of a result covers the data, the split and all numbers, rounded to six decimals. The tests pin it on Python 3.12 and 3.13.
 
-## What the candidates achieve on ten seeds
+## Historical version 1 results on ten seeds
 
 | Family | Candidate | Better than the best baseline | No difference shown | Worse |
 |---|---|---|---|---|
@@ -53,18 +54,26 @@ dsi-intelligence lab requirements
 | `failure-class` | logistic | 9 | 1 | 0 |
 | `scenario-forecast` | ridge | 1 | 8 | 1 |
 
-Seeds are `seed-0` to `seed-9`. For the forecast, "the last value stays" is as good as the candidate. The rare anomalies are too few for the logistic model. The data follows invented rules, so they say nothing about real markets.
+Seeds are `seed-0` to `seed-9`. The historical comparison selected its baseline on those test rows and resampled within-entity groups as independent. The version 1 digests remain in `tests/specialists/quant_lab/result-lock.json`. The version 2 digests are in `tests/specialists/quant_lab/prediction-result-lock.v2.json`.
 
 ## What a cleaned history hides
 
 `lab survivorship` runs `wind-down` twice: with all 13 entities, and after somebody removed the five that ended. The ended ones fail without a warning in the features.
 
-| Seed `lab-1` | Brier error of the candidate | On ended entities | On living ones |
+| Historical v1, seed `lab-1` | Brier error of the candidate | On ended entities | On living ones |
 |---|---|---|---|
 | All entities | 0.313 | 0.564 (167 rows) | 0.225 (472 rows) |
 | Survivors only, the mistake | 0.248 | not there | 0.248 (472 rows) |
 
-The cleaned run has the lower error on all nine of `seed-0` to `seed-9` that give a result, and a larger gain over the best baseline on eight. It says "better than the best baseline" on three of them, the whole history on none. `seed-6` gives no result, because its cleaned history trips the check for a feature that gives the label away. The history was made to show this mistake, so the size of the effect says nothing about real data.
+On v2 with seed `lab-1`, candidate Brier error is 0.312524 with all 13 entities and 0.238645 after keeping only the eight survivors. The registered baseline also benefits from the cleaned cohort. Mean paired gain falls from 0.053697 to 0.043081. This fixture isolates how removing ended entities can improve absolute error and also change the reference comparison.
+
+## Reading the version 2 model card
+
+Each fold logs its cutoff, counts, exclusions and a digest over the full training inputs. Candidate records also digest their pre-outcome predictions, including decisions for which no label was available. Prediction digests use six decimals. A probability-loss or absolute-error point estimate includes all observed paired decisions. Its research interval resamples whole synthetic entity histories. Entities that share source lineage form a single cluster. The reported bounds also include a cluster-robust Student t interval with degrees of freedom based on the effective cluster count. Dependence over time within each history is preserved, and comparisons condition on the fixed calendar and deterministic regime of the fixture. The interval does not estimate variability from shared random calendar shocks. Fewer than six effective clusters yields `insufficient_evidence` with no interval or superiority verdict. Effective cluster count is squared total observations divided by the sum of squared cluster sizes.
+
+From `native/python`, reproduce the locked tests with `uv run --locked pytest tests/specialists/quant_lab`. Run the seeded comparison with `uv run --locked python tests/specialists/quant_lab/bench_prediction_comparison.py`. The simulation fixes 120 worlds for each of an independent null, a shared-source null and a shared-source planted gain. A proportion near 50% has about ±9 percentage points of Monte Carlo uncertainty at this size. The benchmark reports the pairing and resampling cost for 472 and 4,720 rows. Its timing samples and separately traced allocation peaks exclude model fitting and input construction.
+
+In the shared-source null, resampling individual row groups excluded the true zero gain in 77 of 120 worlds. The v2 interval excluded it in 5. For the planted gain, the v2 interval contained the true effect in 111 of 120 worlds and showed a positive gain in 87. These counts apply to the seeded synthetic process.
 
 ## Factor study
 
@@ -85,17 +94,15 @@ The tests repeat this on 200 worlds of each kind. The stated rate is 5%, so enti
 
 ## Libraries
 
-The lab needs no new dependency. NumPy, SciPy, Polars, scikit-learn, XGBoost, LightGBM and PyTorch were considered and not added: about 600 examples with five features fit in two seconds without them. scikit-learn and NumPy would come first, as an optional group with exact versions, when approved data is large enough or a tree model is needed as a candidate. That is a separate pull request under #120. PyTorch, Hugging Face and fine-tuning wait for approved data, an authorization and a gain that these simple models do not reach (#221).
+The lab's synthetic fixtures have roughly 600 labelled examples and five features. It uses the Python standard library. Any new modelling dependency or optional package group requires a separate pull request under #120. Fine-tuning requires approved data and authorization (#221).
 
 ## Open
 
 - No real data has been used. `lab requirements` names what a real run needs.
-- The interval treats groups as independent. Groups of one entity still depend on each other, so it is too narrow.
 - The cohort finds an entity that is missing in the rows. When the rows and the list both leave it out, nothing here can see it, so the list needs another source.
 - A label of an entity that ends within the horizon comes from fewer days. The report counts these as `label_cut_short_by_an_end`.
 - Nothing proves that nobody looked at the outcomes before a freeze. The digest shows only that nothing changed after it.
-- Baselines are chosen by their test result. That favours the baselines and makes a gain harder to show.
-- The embargo is 0 because labels are already cut by the time they were known. `walk_forward()` accepts another one.
+- The embargo defaults to zero. A synthetic experiment can declare `embargo_ms` before the run.
 - Exact financial figures stay with the Rust tools. Floating-point numbers here serve statistics only.
 
 Rollback: revert the merge commit. Nothing outside this folder uses it.

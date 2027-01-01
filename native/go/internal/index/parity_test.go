@@ -96,7 +96,9 @@ func firstPolicy(t *testing.T) string {
 	}
 	p.Exclude = slices.Insert(p.Exclude, 0, Rule{firstHeldout, "restricted-heldout"})
 	// It read neither Python nor Rust. Nothing else in the policy is new.
-	p.Languages = slices.DeleteFunc(p.Languages, func(l LanguageRule) bool { return slices.Contains([]string{"python", "rust", "cargo"}, l.Name) })
+	p.Languages = slices.DeleteFunc(p.Languages, func(l LanguageRule) bool {
+		return slices.Contains([]string{"python", "rust", "cargo", "go", "go-mod"}, l.Name)
+	})
 	added := []string{`(?:^|/)(?:site-packages|\.venv)/`, `(?:^|/)__pycache__/`, `_pb2(?:_grpc)?\.py$`, `(?:^|/)target/(?:debug|release|doc)/`}
 	for i := range p.Exclude {
 		p.Exclude[i].Patterns = slices.DeleteFunc(slices.Clone(p.Exclude[i].Patterns), func(x string) bool { return slices.Contains(added, x) })
@@ -518,9 +520,14 @@ func TestOtherVectorsNeedAnotherVersion(t *testing.T) {
 		"2": "51c0da80e8cb2bdfcfb26687398bb9ed8892ac32117a8d4ccb7523f111f17ff2",
 		"3": "51c0da80e8cb2bdfcfb26687398bb9ed8892ac32117a8d4ccb7523f111f17ff2", // the same answers, but fewer files: the rules of evalpath
 		"4": "fe394ef19a7efa3c0e5688450b9d4f1347346053a6ac91e0f314b42902174a8a", // the same answers for the languages of the first implementation, and Python and Rust
+		"5": "949ca923ab0e284220c9e5cc6b4bc73cef12d568f82dca2db18184008b3e80b7", // Go symbols and the cross-language v5 fixture
 	}
 	parts := []any{ParserVersion}
-	for _, file := range []string{"facts.v1.json", "repositories.v1.json", "slices.v1.json"} {
+	vectors := []string{"facts.v1.json", "repositories.v1.json", "slices.v1.json"}
+	if Extractor.Version == "5" {
+		vectors = append(vectors, "interop.v5.json")
+	}
+	for _, file := range vectors {
 		b, err := os.ReadFile("testdata/" + file)
 		if err != nil {
 			t.Fatal(err)

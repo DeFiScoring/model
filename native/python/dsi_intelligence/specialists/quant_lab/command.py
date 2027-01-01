@@ -41,8 +41,9 @@ def _text(r: dict[str, Any], notice: str) -> str:
     lines = [notice, f"{r['family']}, seed {r['seed']}, {r['examples']} examples, digest {r['digest'][:12]}", ""]
     for name, m in r["models"].items():
         lines.append(f"{name}: {r['measure']} {m[r['measure']]}, abstained {m['abstained']} of {m['n']}, {m['verdict']}")
-        if g := m["gain_over_best_baseline"]:
-            lines.append(f"  gain over {r['best_baseline']}: {g['mean']} (95% interval {g['low']} to {g['high']}, {g['groups']} groups)")
+        if g := m["gain_over_reference"]:
+            uncertainty = f"95% interval {g['low']} to {g['high']}" if g["low"] is not None else "insufficient independent evidence"
+            lines.append(f"  gain over {r['reference_baseline']}: {g['mean']} ({uncertainty}, {g['effective_clusters']} effective clusters)")
     s = r["survivorship"]
     if s["status"] == "checked":
         lines.append(f"Cohort: {s['entities']} entities, {s['ended']} of them ended, {s['with_example']} of {s['expected']} dates have an example")
@@ -57,8 +58,8 @@ def _two(whole: dict[str, Any], cleaned: dict[str, Any], notice: str) -> str:
     lines = [notice, f"wind-down, seed {whole['seed']}: the same history with and without the entities that ended", ""]
     for name, r in (("all entities", whole), ("survivors only, which is the mistake", cleaned)):
         m = r["models"]["logistic"]
-        g, sides = m["gain_over_best_baseline"], m["ended_and_living"]
-        lines.append(f"{name}: brier {m['brier']}, gain {g['mean']} ({g['low']} to {g['high']}), {m['verdict']}")
+        g, sides = m["gain_over_reference"], m["ended_and_living"]
+        lines.append(f"{name}: brier {m['brier']}, gain {g['mean']}, {m['verdict']}")
         lines += [f"  {k}: brier {x['error']} on {x['n']} rows" for k, x in sides.items() if x["n"]]
     return "\n".join(lines) + "\n"
 
