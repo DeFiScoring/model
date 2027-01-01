@@ -1050,6 +1050,24 @@ impl<'a> Broker<'a> {
     pub fn release_lease(&self, l: Held) -> Decided<()> {
         self.lease_op("lease.release", l, |_, _| self.a.run("UPDATE leases SET state = 'released' WHERE worktree_id = ?", &[&l.worktree_id]).map(|_| ()))
     }
+    /// Checks the current holder and the immutable base before a worker opens the leased tree.
+    pub fn check_lease_base(&self, l: Held, base_sha: &str) -> Decided<()> {
+        self.lease_op("lease.check_base", l, |_, _| self.require_lease_base(l, base_sha))
+    }
+    fn require_lease_base(&self, l: Held, base_sha: &str) -> Result<()> {
+        if self.a.exists("SELECT 1 FROM leases WHERE worktree_id = ? AND base_sha = ?", &[&l.worktree_id, &base_sha])? {
+            Ok(())
+        } else {
+            deny("revision_changed")
+        }
+    }
+    /// Accepts output only while the same holder, fence and pinned base still match in one transaction.
+    pub fn accept_output_at_base<T>(&self, l: Held, base_sha: &str, mut accept: impl FnMut() -> Result<T>) -> Decided<T> {
+        self.lease_op("lease.accept", l, |_, _| {
+            self.require_lease_base(l, base_sha)?;
+            accept()
+        })
+    }
     /// The fencing check at the moment output is accepted. `accept` runs inside the transaction, so nobody else can take
     /// the worktree meanwhile.
     pub fn accept_output<T>(&self, l: Held, mut accept: impl FnMut() -> Result<T>) -> Decided<T> {
