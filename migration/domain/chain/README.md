@@ -150,6 +150,8 @@ The other 16 entries in the website production record are blocked under the same
 
 Unknown upstreams still surface conflicting reports. A quorum counts declared upstreams only. Duplicated L2 batch evidence is idempotent and contradictory batches yield `unknown` in either order. Impossible vote shares and a Bitcoin tip below the requested block cannot establish finality or depth. At a record boundary, a new over-budget message is refused before it adds hashes or log entries. A canonical change whose incident cannot fit halts with `capacity_reached`.
 
+The refresh was repeated at website `cd2ae32530765360e5ebe5626f2a2e4c8bad7a59` using the `session21-current` lock. The conformance kit, adapter interface and admission record retain their earlier digests. A range report now refuses a nonconsecutive parent on a height-based chain or conflicting coordinates for a given hash. An indexer event that names another chain is refused. A row attributed to the wrong block stays orphaned and cannot hide a missing canonical event.
+
 Checkpoint version 1 and canonical bytes for valid fixtures are preserved. Restore checks graph links, work, finality position, orphan standing and log ordering as well as the independently stored digest. An intact checkpoint that exactly fills its record budget can be reopened. An ingestion retry binds its stream and cursor, and a cursor beyond the frozen page count is corrupt. The as-of cache checks the reading and its version before returning it, and refuses a cutoff after the supplied clock time. The ledger keeps the previous complete cohort and exposes its age and retraction count after a partial run. Current claims must pass the canonical-support check.
 
 ### Reproduction
@@ -188,7 +190,7 @@ from dsi_eval.coverage.program import named
 lock = loads(Path('migration/domain/chain/website-chain-lock.json').read_bytes())
 program = named('chain', environ, chain.PROGRAM, chain.DIGEST)
 with patch.object(chain, 'load_lock', return_value=lock):
-    report = chain.compare(environ['DSI_WEBSITE_REPO'], program, revision='session21')
+    report = chain.compare(environ['DSI_WEBSITE_REPO'], program, revision='session21-current')
 print(canonical(report))
 raise SystemExit(bool(chain.problems(report)))
 PY

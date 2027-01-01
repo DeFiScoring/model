@@ -233,6 +233,21 @@ fn a_missing_body_a_missing_header_a_pruned_range_and_a_skipped_slot_differ() {
 }
 
 #[test]
+fn complete_ranges_require_consistent_header_coordinates() {
+    let good = link(2, 1);
+    assert_eq!(full(ETH, 2, 2, &[good.clone(), good.clone()], 0).unwrap().state, "complete");
+    assert_eq!(code(full(ETH, 2, 2, &[link(2, 0)], 0)), "parent_position_mismatch");
+
+    let conflicting = Link { parent: "different".into(), ..good.clone() };
+    for headers in [[good.clone(), conflicting.clone()], [conflicting, good.clone()]] {
+        assert_eq!(code(full(ETH, 2, 2, &headers, 0)), "header_contradiction");
+    }
+
+    let misplaced = Link { hash: good.hash.clone(), ..link(3, 2) };
+    assert_eq!(code(full(ETH, 2, 3, &[good, misplaced], 0)), "header_contradiction");
+}
+
+#[test]
 fn ranges_agree_with_looking_at_every_position() {
     let generate = |r: &mut Prng| {
         let slots = r.chance(0.7);
@@ -352,6 +367,30 @@ fn each_kind_of_indexer_fault_has_its_own_list() {
         let r = judged(&rows, 7);
         assert_eq!((r.unjudged, r.orphaned.len(), r.state), (1, 0, "consistent"), "position {p}");
     }
+}
+
+#[test]
+fn named_events_cannot_be_relabelled_as_another_chain() {
+    let mut foreign = row(5, "a", 0, "1");
+    foreign.network = Some(BASE.into());
+    assert_eq!(code(event_key(ETH, &foreign)), "wrong_chain");
+    let block = Canonical { position: 5, hash: "a", events: std::slice::from_ref(&foreign) };
+    assert_eq!(code(compare_indexer(ETH, &[block], &[], 5, &["value"])), "wrong_chain");
+}
+
+#[test]
+fn an_orphaned_indexer_row_cannot_satisfy_a_missing_canonical_event() {
+    let canonical = row(5, "a", 0, "1");
+    let expected_key = event_key(ETH, &canonical).unwrap();
+    let blocks = [Canonical { position: 5, hash: "a", events: &[canonical] }, Canonical { position: 7, hash: "b", events: &[] }];
+    let wrong = row(7, "a", 0, "1");
+    let report = compare_indexer(ETH, &blocks, &[wrong], 7, &["value"]).unwrap();
+    assert_eq!(report.state, "inconsistent");
+    assert_eq!(report.orphaned, [expected_key.clone()]);
+    assert_eq!(report.missing, [expected_key]);
+
+    let reused_hash = [blocks[0].clone(), Canonical { hash: "a", ..blocks[1] }];
+    assert_eq!(code(compare_indexer(ETH, &reused_hash, &[], 7, &["value"])), "header_contradiction");
 }
 
 #[test]
