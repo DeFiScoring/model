@@ -15,15 +15,19 @@ use serde_json::Value;
 
 /// What a method knows beside its input. An input never repeats the time or the chain.
 #[derive(Clone, Debug)]
-pub struct Context {
+pub struct Context<'a> {
     /// The moment of the question, as it was written.
     pub as_of: String,
     /// The same in milliseconds.
     pub now: i64,
     /// The chain, when the method is about one.
     pub chain_id: Option<String>,
+    /// Maximum age of cited evidence in seconds.
+    pub max_age_seconds: u32,
+    /// Evidence already checked for standing and finality by the call.
+    pub evidence: &'a [crate::call::Evidence],
 }
-impl Context {
+impl Context<'_> {
     fn chain(&self) -> Result<&str> {
         self.chain_id.as_deref().ok_or(Error::usage("chain_required"))
     }

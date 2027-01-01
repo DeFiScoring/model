@@ -154,21 +154,36 @@ def _impact(file: str) -> tuple[dict[str, Any], bool]:
     return r, not r["datasets"] and not r["artifacts"]
 
 
-def _summary(file: str, clock: Callable[[], float], *, simulated: bool, legacy: bool) -> dict[str, Any]:
+def summary_from_request(
+    x: Any, clock: Callable[[], float], *, simulated: bool, read: Callable[[str], Any],
+) -> dict[str, Any]:
+    """Run the same dataset observation for the CLI and the local readiness report."""
     from ..knowledge.release.command import exclusion_from_input
     from ..knowledge.release.store import open_release_store
-    from .summary import diagnostic, summarize
+    from .summary import summarize
 
-    x = _given(file, _SUMMARY)
+    if not isinstance(x, dict) or set(x) - set(_SUMMARY) or not isinstance(x.get("facts", []), list):
+        fail("usage", "invalid_arguments", "summary inputs")
     k = x.get("knowledge")
-    if not isinstance(k, dict) or set(k) != set(_KNOWLEDGE) or not all(isinstance(x.get(n), str) for n in ("manifest", "built_by", "purpose")):
+    if (
+        not isinstance(k, dict) or set(k) != set(_KNOWLEDGE)
+        or not isinstance(k["keyring"], dict)
+        or not all(isinstance(k[n], str) for n in ("dir", "watermark", "channel"))
+        or not all(isinstance(x.get(n), str) for n in ("manifest", "built_by", "purpose"))
+    ):
         fail("usage", "invalid_arguments", "summary inputs")
     exclusion = exclusion_from_input(x.get("exclusion"))
     store = open_release_store(**k, exclusion=exclusion, now=clock)
-    out = summarize(
-        _read(x["manifest"]), store=store, exclusion=exclusion, facts=x.get("facts", []), decision=x.get("decision"),
+    return summarize(
+        read(x["manifest"]), store=store, exclusion=exclusion, facts=x.get("facts", []), decision=x.get("decision"),
         built_by=x["built_by"], purpose=x["purpose"], now=clock, simulated=simulated,
     )
+
+
+def _summary(file: str, clock: Callable[[], float], *, simulated: bool, legacy: bool) -> dict[str, Any]:
+    from .summary import diagnostic
+
+    out = summary_from_request(_given(file, _SUMMARY), clock, simulated=simulated, read=_read)
     return diagnostic(out) if legacy else out
 
 

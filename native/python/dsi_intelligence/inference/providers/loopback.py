@@ -335,7 +335,7 @@ class LoopbackProvider:
             raise InferenceError("capability_unsupported", "embeddings")
 
         async def receive(res: Response) -> dict[str, Any]:
-            return _vectors(await _read_ok(res, _MAX_EMBEDDING_BYTES), len(texts))
+            return _vectors(self._numeric_reply(await _read_ok(res, _MAX_EMBEDDING_BYTES)), len(texts))
 
         body = _wire({"model": self._wire_model, "input": list(texts), "encoding_format": "float"})
         return await request(self._target, method="POST", path="/v1/embeddings", body=body, signal=signal, on_response=receive)
@@ -347,10 +347,19 @@ class LoopbackProvider:
             raise InferenceError("capability_unsupported", "reranking")
 
         async def receive(res: Response) -> dict[str, Any]:
-            return _scores(await _read_ok(res), len(texts))
+            return _scores(self._numeric_reply(await _read_ok(res)), len(texts))
 
         body = _wire({"model": self._wire_model, "query": query, "documents": list(texts)})
         return await request(self._target, method="POST", path="/v1/rerank", body=body, signal=signal, on_response=receive)
+
+    def _numeric_reply(self, raw: str) -> Any:
+        try:
+            reply = parse_json(raw)
+        except ValueError:
+            raise InferenceError("malformed_output") from None
+        if isinstance(reply, dict) and "model" in reply and reply["model"] != self._wire_model:
+            raise InferenceError("backend_identity_mismatch", "served model differs")
+        return reply
 
 
 def _wire(body: dict[str, Any]) -> bytes:
@@ -378,23 +387,15 @@ def _tokens_in(j: Any) -> int:
     return n
 
 
-def _scores(raw: str, wanted: int) -> dict[str, Any]:
+def _scores(j: Any, wanted: int) -> dict[str, Any]:
     """The server sorts its answer by score. A score is any finite number, and it can be negative."""
-    try:
-        j = parse_json(raw)
-    except ValueError:
-        raise InferenceError("malformed_output") from None
     scores = [_get(r, "relevance_score") for r in _by_index(_get(j, "results"), wanted, "scores")]
     if not all(map(finite, scores)):
         raise InferenceError("malformed_output", "scores")
     return {"scores": scores, "tokens_in": _tokens_in(j)}
 
 
-def _vectors(raw: str, wanted: int) -> dict[str, Any]:
-    try:
-        j = parse_json(raw)
-    except ValueError:
-        raise InferenceError("malformed_output") from None
+def _vectors(j: Any, wanted: int) -> dict[str, Any]:
     vectors = [_get(r, "embedding") for r in _by_index(_get(j, "data"), wanted, "embedding shape")]
     dim = len(vectors[0]) if vectors and isinstance(vectors[0], list) else 0
     if not dim or any(not isinstance(v, list) or len(v) != dim or not all(map(finite, v)) for v in vectors):

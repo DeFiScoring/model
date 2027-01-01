@@ -160,6 +160,13 @@ class Splits(unittest.TestCase):
         self.assertEqual(assign_splits(cases[:1], cutoff=EARLY)["assignment"], {"a": "development"})  # exactly at the cutoff
         self.assertEqual(assign_splits([made("a", "yesterday"), cases[1]], cutoff=EARLY)["assignment"]["a"], "excluded")
 
+    def test_a_case_id_cannot_be_submitted_twice_across_the_cutoff(self):
+        before = case("reused", "development")
+        after = {**case("other", "heldout"), "id": before["id"]}
+        for submitted in ([before, after], [after, before], [before, before]):
+            with self.assertRaisesRegex(TypeError, "^duplicate case id$"):
+                assign_splits(submitted, cutoff=EARLY)
+
     def test_bad_input_is_refused(self):
         self.assertRaises(TypeError, assign_splits, [case("a", "x")], cutoff="2026-03-01")
         self.assertRaises(TypeError, assign_splits, [case("a", "x", family="")], cutoff=EARLY)

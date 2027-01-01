@@ -526,7 +526,17 @@ def _decision_problem(body: Json, x: Json, decision: Any, verify: VerifyDecision
         return "decider_not_independent"
     if not callable(verify):
         return "decision_unverified"
-    return decider_problem(identity_of, decider, people) or (None if verified(verify, decision) else "decision_unverified")
+    if problem := decider_problem(identity_of, decider, list(dict.fromkeys(people)), distinct_parties=True):
+        return problem
+    if not verified(verify, decision):
+        return "decision_unverified"
+    scanned = utc_ms(evidence["contamination"].get("scanned_at"))
+    closed, measured, now = (utc_ms(t) for t in (registry["closed_at"], evidence["measured_at"], x["now"]))
+    if scanned is None or closed is None or measured is None or now is None or not closed <= scanned <= measured:
+        return "contamination_scan_time_invalid"
+    if now - scanned > x["dictionary"]["evidence"]["max_age_days"] * _DAY_MS:
+        return "contamination_scan_stale"
+    return None
 
 
 def _decide(body: Json, x: Json, decision: Any, verify: VerifyDecision | None, identity_of: IdentityOf | None) -> Json:

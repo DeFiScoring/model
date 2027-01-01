@@ -235,6 +235,20 @@ def test_withdrawal_during_near_scan_leaves_no_manifest(tmp_path, monkeypatch):
     assert not (home / "research" / "datasets").exists()
 
 
+def test_cancelled_near_scan_leaves_no_dataset_files(tmp_path, monkeypatch):
+    from dsi_intelligence.datasets import build as builder
+
+    home = tmp_path / "home"
+    ch, store = _released(home)
+    passages = store.view(use="rag", purpose="engineering", audience="programme")["passages"]
+    file = write(tmp_path / "in.json", _input(ch, passages))
+    scan = builder.near_duplicates
+    checks = iter((False, True))
+    monkeypatch.setattr(builder, "near_duplicates", lambda *a, **kw: scan(*a, **kw, cancelled=lambda: next(checks)))
+    assert code(lambda: run(home, "build", file)) == "near_scan_incomplete"
+    assert not (home / "research" / "datasets").exists()
+
+
 def test_corrupt_release_object_during_near_scan_leaves_no_manifest(tmp_path, monkeypatch):
     from dsi_intelligence.datasets import build as builder
 

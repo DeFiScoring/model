@@ -51,7 +51,7 @@ class Revisions:
         file.write_bytes(sha256(text).encode() + b"\n" + text)
 
     def index(self, i: int) -> dict[str, Any]:
-        return load_index(self.dir, NAME, self.commits[i])["index"]
+        return load_index(self.dir, NAME, self.commits[i], clone=self.repo.dir)["index"]
 
     def ask(self, i: int, question: str) -> dict[str, Any]:
         facts = create_repository_facts(index=self.index(i), clone=self.repo.dir, exclusion=exclusion_list(version="t"), now=NOW)

@@ -165,6 +165,9 @@ class _Steps:
         status = "answered" if answer["status"] == "answered" else "failed" if (reason or "").startswith("inference_") else "abstained"
         return {"status": status, "output": answer, "reason": reason, "tokens": m.tokens if m.calls else 0}
 
+    def answer_still_admitted(self, answer: Json) -> bool:
+        return self._once.still_admitted({e["id"] for e in answer["evidence"]}, self._query)
+
     async def review(self, decision: Json, _task: Json, output: Json, allowed: Json) -> Json:
         cited = {i for claim in output["claims"] for i in claim["evidence"]}
         if not self._once.still_admitted(cited, self._query):
@@ -227,6 +230,10 @@ async def ask_routed(
                 ladder = await go(SPECIALISTS[specialist]["kind"])
             empty = SimpleNamespace(search=lambda **_: {"items": [], "gaps": [ladder["reason"]]})
             answer = steps.answer or await ask(query, source=empty, ctx=ctx)
+            if ladder["outcome"] == "answered" and answer["answered_by"] == "model":
+                live = steps.answer_still_admitted(answer)
+                if why := account.check() or (None if live else "answer_evidence_revoked"):
+                    ladder = account.end("abstained", why)
     finally:
         account.close()
     route = {k: v for k, v in ladder.items() if k != "output"}
@@ -246,7 +253,11 @@ def _withhold(a: Json, reason: str, *, query: Json, ctx: Mapping[str, Any]) -> J
     old, receipt = {k: v for k, v in a.items() if k != "receipt"}, a["receipt"]
     hidden = [{"claim_digest": digest(c["text"]), "reason": "route_abstained"} for c in a["claims"]]
     body = {
-        **old, "status": "abstained", "abstention_reason": reason, "answered_by": None, "claims": [], "claims_to_review": 0,
+        **old, "status": "abstained", "abstention_reason": reason, "answered_by": None, "facts": [], "claims": [], "claims_to_review": 0,
         "rejected_claims": [*a["rejected_claims"], *hidden],
+        "unchecked_model_notes": {"uncertainty": [], "missing": []},
+        "notes_withheld": a["notes_withheld"] + sum(len(notes) for notes in a["unchecked_model_notes"].values()),
     }
+    if reason == "answer_evidence_revoked":
+        body.update(evidence=[], conflicting_proposals=[])
     return {**body, "receipt": answer_receipt(body, query=query, input_digests=receipt["input_digests"], ctx=ctx, role=receipt["author"]["role"])}
