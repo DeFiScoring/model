@@ -157,6 +157,18 @@ def test_nothing_invented_counts_as_real() -> None:
     assert gate(r, "evaluation") == ("synthetic_only", "evaluation_with_a_stand_in"), "the published example of the evaluator is accepted and passes nothing"
 
 
+def test_current_evaluator_wire_format_is_visible_but_the_stand_in_cannot_qualify() -> None:
+    example = json.loads(EVAL_EXAMPLE.with_name("receipt.synthetic.v2.json").read_bytes())
+    r = row({**ready(), "status": status(model(profile=example["profile"])), "evaluation": example})
+    assert gate(r, "evaluation") == ("synthetic_only", "evaluation_with_a_stand_in")
+    assert (r["runs"]["evaluations"], r["approved"]) == (1, {})
+
+
+def test_future_registry_status_cannot_establish_approval_at_an_earlier_cutoff() -> None:
+    with pytest.raises(DsiError, match="status_in_the_future"):
+        row({**ready(), "status": status(model(), at="2026-12-28T00:00:00Z")})
+
+
 def test_an_arm_that_never_ran_is_no_stand_in_and_has_no_numbers() -> None:
     unrun = evaluation(result="unrun", synthetic=True, use=None, gates=[], measured_at=None, expires_at=None, verdict="defer", open=["unrun"])
     r = row({**ready(), "evaluation": unrun})
@@ -178,7 +190,7 @@ def test_a_trial_cannot_qualify_itself() -> None:
 
 def test_newer_comparable_stop_is_not_hidden_by_previously_signed_pass() -> None:
     x = ready()
-    recent = seal({**x["evaluation"], "verdict": "stop", "measured_at": "2026-12-24T00:00:00Z"})
+    recent = evaluation(verdict="stop", measured_at="2026-12-24T00:00:00Z")
     r = row({**x, "new_evaluation": recent})
     assert r["evaluation"]["verdict"] == "stop"
     assert r["state"] != "independently_reviewed"
@@ -190,6 +202,30 @@ def test_other_capability_cannot_qualify_a_task_even_when_the_approval_names_it(
     row_model = x["status"]["models"][0]
     row_model["qualifications"][next(iter(row_model["qualifications"]))]["evidence"] = [digest(x["evaluation"])]
     assert row(x)["state"] != "independently_reviewed"
+
+
+def test_same_capability_for_a_different_task_cannot_establish_readiness() -> None:
+    x = ready()
+    x["evaluation"] = evaluation(task_kind="cross_chain_reasoning")
+    x["status"]["models"][0]["qualifications"][TASK]["evidence"] = [digest(x["evaluation"])]
+    r = row(x)
+    assert gate(r, "evaluation") == ("blocked", "evaluation_of_other_task")
+    assert gate(r, "review") == ("blocked", "review_without_evaluation")
+    assert r["evaluation"] is None
+
+
+def test_every_named_receipt_must_still_support_a_readiness_review() -> None:
+    x = ready()
+    negative = evaluation(verdict="defer", measured_at="2026-12-19T00:00:00Z")
+    x["status"]["models"][0]["qualifications"][TASK]["evidence"].append(digest(negative))
+    r = row({**x, "prior_deferred_evaluation": negative})
+    assert gate(r, "evaluation") == ("pass", None)
+    assert gate(r, "review") == ("blocked", "review_without_evaluation")
+
+
+def test_a_matching_profile_digest_does_not_hide_replaced_trial_weights() -> None:
+    r = row({**ready(), "trial": trial(parts={**trial()["parts"], "weights": d("substituted weights")})})
+    assert gate(r, "trial") == ("blocked", "trial_of_other_parts")
 
 
 def test_a_scope_label_cannot_display_one_specialists_review_as_anothers() -> None:
@@ -265,7 +301,7 @@ def test_a_corrupted_or_unknown_summary_is_counted_and_never_used_or_shown() -> 
     bad = [broken, extra, {"schema": "dsi.portfolio-receipt/2"}, {"schema": ["x"]}, [], trial(result="failed"), corpus(rights_checked_at="2026-02-30T00:00:00Z")]
     r = report(read([*raws([scope(), status(model()), *bad]), b"{", b'{"a":1,"a":2}', b"\xff"]), at=AT)
     assert r["inputs"]["refused"] == {
-        "corpus:impossible_date": 1, "evaluation:seal_broken": 1, "evaluation:wrong_form": 1, "trial:wrong_form": 1, "unknown_kind": 3, "unreadable": 3,
+        "corpus:impossible_date": 1, "evaluation:seal_broken": 1, "evaluation:wrong_form": 2, "trial:wrong_form": 1, "unknown_kind": 2, "unreadable": 3,
     }
     assert r["specialists"][0]["runs"]["evaluations"] == 0 and "secret" not in json.dumps(r) + render(r)
     assert gate(row({**ready(), "evaluation": broken}), "evaluation") == ("unavailable", "no_evaluation_receipt")
