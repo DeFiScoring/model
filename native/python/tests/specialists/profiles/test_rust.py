@@ -150,7 +150,9 @@ def test_finality_does_not_transfer_to_another_hash_at_the_same_height() -> None
 
 def test_an_assumed_input_makes_a_scenario() -> None:
     c = Client(basis="scenario")
-    r = go(ltv(), tools(c), ("computed_figure", "The ratio is 2/3.", "loan_to_value: 2/3"), ("computed_figure", "In this scenario the ratio is 2/3.", "loan_to_value: 2/3"))
+    assumption = Evidence(id=SEEN.id, digest=SEEN.digest, basis="assumed", observed_at=SEEN.observed_at, known_at=SEEN.known_at, chain_id=SEEN.chain_id)
+    r = go(ltv(), tools(c, admitted=(assumption,)), ("computed_figure", "The ratio is 2/3.", "loan_to_value: 2/3"),
+           ("computed_figure", "In this scenario the ratio is 2/3.", "loan_to_value: 2/3"))
     assert (texts(r), withheld(r)) == (["In this scenario the ratio is 2/3."], ["scenario_not_named"]) and "assumed_inputs" in r["uncertainty"]
 
 

@@ -11,10 +11,11 @@ from typing import Any
 
 from ...core.canonical import digest, sha256
 from ...core.contracts import assert_contract
-from ...core.errors import fail
+from ...core.errors import DsiError, fail
 from ...core.jsre import js
 from ...core.kit import has_exactly, is_digest
 from ...core.times import iso, utc_ms
+from ...domain_tools.calls import checked_call
 
 Json = dict[str, Any]
 #: call(request) -> receipt. "partial", "unknown" and "refused" are answers. A process that fails raises DsiError.
@@ -70,6 +71,32 @@ def native_notes(origin: Mapping[str, Any]) -> list[str]:
     return [f"units: {method['units']}", f"rounding: {method['rounding']}", *(f"assumption: {a}" for a in method["assumptions"])]
 
 
+def _observations_match(origin: Mapping[str, Any], records: Sequence[Mapping[str, Any]]) -> bool:
+    now = utc_ms(origin["as_of"])
+    if now is None or origin["basis"] != ("scenario" if any(e["basis"] == "assumed" for e in records) else "observed"):
+        return False
+    carries_value = origin.get("state") in ("calculated", "partial")
+    for e in records:
+        observed, known = utc_ms(e["observed_at"]), utc_ms(e["known_at"])
+        if observed is None or known is None or max(observed, known) > now:
+            return False
+        if e["basis"] == "observed" and (observed > known or (carries_value and now - observed > origin["max_age_seconds"] * 1000)):
+            return False
+    return True
+
+
+def _deployment_matches(deployment: Mapping[str, Any], request: Json, records: Sequence[Mapping[str, Any]]) -> bool:
+    chain = deployment["chain_id"]
+    if deployment["id"] != request["subject"]["deployment"] or chain not in request["subject_chains"] or request["chain_id"] not in (None, chain):
+        return False
+    block = request["inputs"].get("block", deployment["block"])
+    return (digest(block) in (digest(deployment["block"]), digest(deployment["block"]["position"]))
+            and request["inputs"].get("deployment_id", deployment["id"]) == deployment["id"]
+            and (request["chain_id"] is not None or all(e["chain_id"] in (None, chain) for e in records))
+            and any(e["basis"] == "observed" and e["chain_id"] == chain and e.get("deployment_id") == deployment["id"]
+                    and e["block"] == deployment["block"] and e["digest"] == deployment["evidence_digest"] for e in records))
+
+
 def _native_origin_matches(r: Json, request: Json) -> bool:
     """Reconstruct the Rust call sealed by the origin and check its projection into the specialist receipt."""
     origin = r["origin"]
@@ -106,12 +133,15 @@ def _native_origin_matches(r: Json, request: Json) -> bool:
         if (not has_exactly(binding, ("units", "engine", "deployment")) or binding["units"] != method["units"]
                 or binding["engine"] != {"version": native_tool["version"], "digest": native_tool["digest"]}):
             return False
-        deployment = binding.get("deployment")
-        if deployment is not None and (not isinstance(deployment, Mapping) or deployment.get("id") != request["subject"]["deployment"]
-                                       or deployment.get("chain_id") not in request["subject_chains"]):
-            return False
         rebuilt.update(schema="dsi.domain-call/2", binding=binding)
-    if digest(rebuilt) != origin.get("call_digest"):
+    try:
+        checked = checked_call(rebuilt)
+    except DsiError:
+        return False
+    deployment = checked.get("binding", {}).get("deployment")
+    if deployment is not None and not _deployment_matches(deployment, request, records):
+        return False
+    if digest(checked) != origin.get("call_digest") or not _observations_match(origin, records):
         return False
     if r["status"] == "refused" and r["reason"] == "result_too_long_to_cite":
         return origin.get("state") in ("calculated", "partial") and r["output_digest"] is None
@@ -176,6 +206,12 @@ def too_long(output: Any) -> bool:
     return len(leaves) > MAX_LINES or sum(len(a) + len(b) + 3 for a, b in leaves) > MAX_CHARS
 
 
+def rendered_unit(r: Mapping[str, Any], request: Mapping[str, Any], path: str) -> str:
+    if r["method"] == "exposure.loan_to_value" and path in ("debt", "collateral"):
+        return r["units"].get(path) or request["numeraire"] or ""
+    return r["units"].get(path, "")
+
+
 def render_result(r: Mapping[str, Any], request: Mapping[str, Any]) -> str:
     """One line for each value, in a fixed order. A model sees this text and nothing else of the result."""
     kind = f"{'synthetic ' if r['synthetic'] else ''}{'scenario ' if r['basis'] == 'scenario' else ''}result"
@@ -185,7 +221,7 @@ def render_result(r: Mapping[str, Any], request: Mapping[str, Any]) -> str:
     lines += [f"this result is incomplete: {r['reason']}"] if r["status"] == "partial" else []
     lines += [*r["notes"], _FIGURES.strip("\n")]
     for path, value in _leaves(r["output"]):
-        unit = r["units"].get(path)
+        unit = rendered_unit(r, request, path)
         lines.append(f"{path}: {value} {unit}" if unit else f"{path}: {value}")
     return "\n".join(lines) + "\n"
 

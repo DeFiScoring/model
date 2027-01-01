@@ -1,16 +1,19 @@
 """A disclosed synthetic field swap through the full specialist entry point."""
 
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from domain_tools.world import World, needs_programs
 from specialists.profiles.test_profiles import altered, go, health, said, withheld
-from specialists.profiles.test_rust import AS_OF, NOW, asks, ltv, real
+from specialists.profiles.test_rust import AS_OF, NOW, SEEN, Client, asks, ltv, real, tools
 from specialists.profiles.test_rust import go as rust_go
 
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.specialists.profiles.calculation_claims import bind_calculation
+from dsi_intelligence.specialists.profiles.demo import task
 from dsi_intelligence.specialists.profiles.tools import check_receipt, domain_request
 
 
@@ -63,6 +66,91 @@ def test_equal_scenario_values_do_not_identify_a_receipt():
     assert not both["claims"] and withheld(both) == ["calculation_field_ambiguous"]
 
 
+def test_an_observed_calculation_cannot_be_relabelled_as_a_scenario():
+    t = ltv()
+    request = domain_request(t["tools"][0], t)
+    receipt = check_receipt(tools(Client())(request), request)
+    observed = {"text": "The ratio is 2/3.", "quote": "loan_to_value: 2/3", "contested": False}
+    cited = [("synthetic.tool", receipt, request)]
+    proof, reason = bind_calculation(observed, "computed_figure", cited, t)
+    assert reason is None and proof["value"] == "2/3"
+    speculative = {**observed, "text": "In this scenario the ratio is 2/3."}
+    assert bind_calculation(speculative, "scenario_result", cited, t) == (None, "calculation_basis_mismatch")
+
+
+def test_a_statement_cannot_mix_competing_receipts_even_when_its_quote_is_unique():
+    t = health()
+    t["tools"].append({**t["tools"][0], "inputs": {"case": "second"}})
+
+    def competing(request):
+        def amend(r):
+            if request["inputs"].get("case") == "second":
+                r["output"]["debt_value"] = "7000"
+                r["output_digest"] = digest(r["output"])
+
+        return altered(amend)(request)
+
+    good = said("computed_figure", "The computed debt value was 6000 USD.", "debt_value: 6000 USD")
+    combined = said("computed_figure", good["text"], "debt_value: 6000 USD", "debt_value: 7000 USD")
+    assert [c["text"] for c in go(t, tools=competing, say=[good])["claims"]] == [good["text"]]
+    result = go(t, tools=competing, say=[combined])
+    assert not result["claims"] and withheld(result) == ["calculation_field_ambiguous"]
+
+
+def test_a_successful_receipt_cannot_project_stale_or_future_observations():
+    t = ltv()
+    request = domain_request(t["tools"][0], t)
+    assert check_receipt(tools(Client())(request), request)["status"] == "ok"
+    for changed in (replace(SEEN, observed_at="2025-12-30T00:00:00Z"), replace(SEEN, known_at="2026-01-02T00:00:00Z")):
+        receipt = tools(Client(), admitted=(changed,))(request)
+        with pytest.raises(DsiError, match="tool_receipt_origin_mismatch"):
+            check_receipt(receipt, request)
+
+
+def test_a_research_estimate_cannot_use_an_equal_baseline_field():
+    t = task("scenario-forecasting", "estimate-explanation", "What did the experiment estimate?", ["lab.experiment.summary"])
+    t["tools"][0]["inputs"] = {"experiment": "e" * 64, "model": "synthetic.ridge"}
+
+    def estimate(r):
+        output = {"candidate_error": "0.125", "baseline_error": "0.125"}
+        r.update(engine={"name": "quant-lab", "version": "1", "build_digest": "b" * 64}, origin=None,
+                 output=output, output_digest=digest(output), units=dict.fromkeys(output, "(research estimate)"))
+
+    text = "The research estimate of the candidate error was 0.125."
+    support = said("scenario_result", text, "candidate_error: 0.125")
+    swapped = said("scenario_result", text, "baseline_error: 0.125")
+    result = go(t, tools=altered(estimate), say=[support, swapped])
+    (claim,) = result["claims"]
+    assert claim["mark"] == "estimated"
+    assert claim["calculation"]["field"] == "candidate_error" and claim["calculation"]["experiment_digest"] == "e" * 64
+    assert claim["calculation"]["rust_receipt_digest"] is None and claim["calculation"]["scenario_digest"] is None
+    assert withheld(result) == ["calculation_field_mismatch"]
+
+
+@needs_programs
+def test_the_installed_specialist_binds_the_admitted_deployment(tmp_path: Path):
+    leg = {"decimals": 0, "price": "1", "price_decimals": 0}
+    t = ltv()
+    t["tools"][0]["inputs"] = {"collateral": [{**leg, "units": "9"}], "debts": [{**leg, "units": "6"}]}
+    observed = replace(SEEN, deployment_id=t["subject"]["deployment"])
+    client = World(tmp_path).connect()
+    tool = tools(client, admitted=(observed,), synthetic=False)
+    result = rust_go(t, tool, ("computed_figure", "The ratio is 2/3.", "ratio: 2/3"))
+    (claim,) = result["claims"]
+    origin = result["tool_receipts"][0]["origin"]
+    assert origin["schema"] == "dsi.domain-receipt/2"
+    assert claim["calculation"]["deployment_binding"] == origin["binding"]["deployment"]
+    assert claim["calculation"]["rust_call_digest"] == origin["call_digest"]
+    assert claim["calculation"]["input_digest"] == origin["input_digest"]
+    assert claim["calculation"]["chain_id"] == observed.chain_id and claim["mark"] == "calculated"
+    assert claim["calculation"]["observations"] == [observed.to_json()]
+    changed = {**t, "subject": {**t["subject"], "deployment": "synthetic-other"}}
+    with pytest.raises(DsiError, match="tool_input_of_another_deployment"):
+        tool(domain_request(changed["tools"][0], changed))
+    legacy = rust_go(t, tools(client, synthetic=False), ("computed_figure", "The ratio is 2/3.", "ratio: 2/3"))
+    assert not legacy["claims"] and withheld(legacy) == ["calculation_origin_required"]
+
+
 def test_replay_preserves_warnings_and_request_identity():
     t = health()
     positive = said("computed_figure", "The computed debt value was 6000 USD.", "debt_value: 6000 USD")
@@ -113,7 +201,7 @@ def test_real_rust_debt_collateral_comparison_preserves_both_fields(tmp_path: Pa
     unit = {"decimals": 0, "price": "1", "price_decimals": 0}
     t = ltv()
     t["tools"][0]["inputs"] = {"collateral": [{**unit, "units": "9"}], "debts": [{**unit, "units": "6"}]}
-    quote = "collateral: 9\ndebt: 6"
+    quote = "collateral: 9 SYNTH-USD\ndebt: 6 SYNTH-USD"
     valid = said("computed_figure", "The debt of 6 SYNTH-USD is less than the collateral of 9 SYNTH-USD.", quote)
     swap = said("computed_figure", "The debt of 9 SYNTH-USD is greater than the collateral of 6 SYNTH-USD.", quote)
     result = rust_go(t, real(World(tmp_path)), *((c["type"], c["text"], c["quotes"][0]) for c in (valid, swap)))
@@ -195,6 +283,11 @@ def test_a_previous_unbound_answer_cannot_be_reviewed_as_a_bound_calculation():
     args = {"authenticate": lambda envelope, _: envelope, "identity_of": lambda name: name, "at": "2026-03-01T00:00:00.000Z", "ctx": CTX}
     with pytest.raises(DsiError, match="calculation_binding_required"):
         review_specialist(legacy, decision(legacy, "allow"), **args)
+    relabelled = deepcopy(current)
+    relabelled["answer"]["claims"][0]["mark"] = "simulated"
+    relabelled["receipt"]["subject"]["digest"] = digest({k: v for k, v in relabelled.items() if k != "receipt"})
+    with pytest.raises(DsiError, match="calculation_binding_changed"):
+        review_specialist(relabelled, decision(relabelled, "allow"), **args)
     assert packet["items"][0]["subject"] != review_packet(legacy["answer"])["items"][0]["subject"]
     reviewed = review_specialist(current, decision(current, "allow"), **args)
     assert reviewed["claims"][0]["support"] == "reviewed"

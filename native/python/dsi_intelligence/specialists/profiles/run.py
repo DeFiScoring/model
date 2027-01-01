@@ -16,7 +16,7 @@ from ...core.contracts import assert_contract
 from ...core.errors import fail
 from ...core.kit import has_exactly, is_int
 from ...core.times import utc_ms
-from .calculation_claims import KINDS, bind_calculation, financial
+from .calculation_claims import KINDS, bind_calculation, binds_fields
 from .catalog import CLAIM_TYPES, IDENTITY, profile
 from .guards import guard
 from .marks import mark_of
@@ -152,16 +152,16 @@ def _guarded(
         computed = "\n".join(figures_of(x["text"]) for x in used if x["evidence"]["kind"] == "computation")
         cited = [states[i] for i in c["evidence"] if i in states]
         why = guard(c, kind, family["claim_types"], [x["evidence"] for x in used], packet.about, computed, cited)
-        if not why and any(map(financial, cited)):
+        if not why and any(map(binds_fields, cited)):
             if kind not in KINDS:
                 why = "calculation_claim_type_required"
             else:
-                fields = [(i, r, requests[r["request_digest"]]) for i in c["evidence"] if (r := states.get(i)) and financial(r)]
+                fields = [(i, r, requests[r["request_digest"]]) for i in c["evidence"] if (r := states.get(i))]
                 calculation, why = bind_calculation(c, str(kind), fields, task)
                 if calculation is not None:
                     c = {**c, "calculation": calculation}
         if not why:
-            mark, why = mark_of(c, str(kind), [x["evidence"] for x in used], states)
+            mark, why = mark_of(c, [x["evidence"] for x in used], states)
             c = {**c, "mark": mark}
         if why:
             rejected.append({"claim_digest": sha256(c["text"]), "reason": why})
@@ -295,22 +295,22 @@ def _with_reason(answer: Json, reason: str, task: Json, p: Json, ctx: Mapping[st
 
 
 def _check_review_calculations(result: Json, task: Json, kinds: Mapping[str, str]) -> None:
-    financial_evidence = {}
+    tool_evidence = {}
     for asked, r in zip(task["tools"], result["tool_receipts"], strict=False):
-        if financial(r) and r["output"] is not None:
+        if r["output"] is not None:
             request = domain_request(asked, task)
             receipt = check_receipt(r, request)
             item = as_evidence(receipt, request, classification=task["classification"])
-            financial_evidence[item["evidence"]["id"]] = (receipt, request)
+            tool_evidence[item["evidence"]["id"]] = (receipt, request)
     for claim in result["answer"]["claims"]:
-        fields = [(i, *financial_evidence[i]) for i in claim["evidence"] if i in financial_evidence]
-        if not fields and "calculation" not in claim:
+        fields = [(i, *tool_evidence[i]) for i in claim["evidence"] if i in tool_evidence]
+        if not any(binds_fields(r) for _, r, _ in fields) and "calculation" not in claim:
             continue
         kind = kinds.get(_key(claim), "")
         if kind not in KINDS or "calculation" not in claim:
             fail("refused", "calculation_binding_required")
         binding, problem = bind_calculation(claim, kind, fields, task)
-        if problem or binding != claim["calculation"]:
+        if problem or binding is None or binding != claim["calculation"] or binding["mark"] != claim.get("mark"):
             fail("drift", "calculation_binding_changed")
 
 
