@@ -13,8 +13,9 @@ withdrawn input does not emit a summary.
 
 Calling `summarize` in a trusted process requires an authenticator for the independent dataset-use decision. A synthetic release remains
 synthetic even with a test authenticator. The CLI has no live dataset-use authenticator configured. The optional `--legacy-diagnostic`
-projection supports the existing readiness reader and always marks the input synthetic. Operational consumption of v2 requires the
-readiness owner to compare it to current trusted source state. The envelope digest detects changes to the evidence.
+projection supports historical readers and always marks the input synthetic. The installed readiness reader accepts v2 directly,
+preserves the redacted provenance and keeps saved evidence diagnostic until current trusted source state can be checked.
+The envelope digest detects changes to the evidence.
 
 Use `PYTHONPATH=tests uv run --locked python -m tests.datasets.bench_summary` from `native/python` to reproduce the 1,000 and 10,000 row
 projection benchmark. It exercises the verified-view interface using invented passages. Add `--signed` for the 1,000-row
