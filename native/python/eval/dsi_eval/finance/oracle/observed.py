@@ -169,6 +169,11 @@ def _summary(positions: list[Json], side: str, unanswered: list[str]) -> Json:
 def portfolio(question: Json, as_of: int) -> tuple[str, Json]:
     if not question["searched"]:
         raise Refused("search_result_required")
+    places = [search["place"] for search in question["searched"]]
+    if any(not place.strip() for place in places):
+        raise Refused("search_place_required")
+    if len(set(places)) != len(places):
+        raise Refused("search_place_listed_twice")
     identifiers = [p["id"] for family in ("comet", "morpho") for p in question[family]]
     if len(set(identifiers)) != len(identifiers):
         raise Refused("position_listed_twice")

@@ -22,6 +22,10 @@ from .vectors import CASE, RESULT
 
 MAX_LINE = 1024 * 1024
 ABSENT = object()
+RESULT_FIELDS = {
+    frozenset(("schema", "id", "input_digest", "output")),
+    frozenset(("schema", "id", "input_digest", "unsupported")),
+}
 
 
 @dataclass
@@ -73,7 +77,7 @@ def _results(path: Path, seen: Any, out: Judgement) -> dict[str, Any]:
     found: dict[str, Any] = {}
     twice: set[str] = set()
     for number, row in _lines(path, seen):
-        if not isinstance(row, dict) or row.get("schema") != RESULT or not isinstance(row.get("id"), str) or ("output" in row) == ("unsupported" in row):
+        if not isinstance(row, dict) or row.get("schema") != RESULT or not isinstance(row.get("id"), str) or frozenset(row) not in RESULT_FIELDS:
             out.invalid.append({"line": number, "why": "not_a_result"})
             continue
         if row["id"] in found and row["id"] not in twice:

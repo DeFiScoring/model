@@ -10,6 +10,8 @@ from unittest.mock import patch
 from dsi_eval.core.canonical import digest
 from dsi_eval.coverage import portfolios
 from dsi_eval.coverage.__main__ import main
+from dsi_eval.finance.oracle.observed import portfolio
+from dsi_eval.finance.oracle.rounding import Refused
 
 
 def _reply(case):
@@ -41,6 +43,16 @@ def _reply(case):
 
 
 class TestPortfolios(unittest.TestCase):
+    def test_blank_or_duplicate_search_does_not_establish_coverage(self):
+        invalid = (
+            ([{"place": " ", "answered": True}], "search_place_required"),
+            ([{"place": "morpho", "answered": True}, {"place": "morpho", "answered": False}], "search_place_listed_twice"),
+        )
+        for searched, reason in invalid:
+            with self.assertRaises(Refused) as refused:
+                portfolio({**portfolios.question(), "searched": searched}, portfolios.NOW)
+            self.assertEqual(refused.exception.reason, reason)
+
     def test_exact_fractions_and_unknown_market_values(self):
         cases = {c.name: c for c in portfolios.cases()}
         fresh = cases["mixed_units"].want["result"]
@@ -59,6 +71,22 @@ class TestPortfolios(unittest.TestCase):
         self.assertEqual((rate["health_at_least"], rate["health_at_most"]), (None, "10"))
         self.assertEqual(cases["duplicate_id"].want, {"error": "position_listed_twice"})
         self.assertTrue(cases["unsupported_aave"].unsupported)
+
+    def test_snapshot_identity_and_tighter_freshness_have_distinct_outcomes(self):
+        cases = {c.name: c for c in portfolios.cases()}
+        for label, why in (
+            ("missing_snapshot_block", "evidence_block_required"),
+            ("other_snapshot_block", "evidence_block_mismatch"),
+            ("mixed_snapshot_evidence", "evidence_block_mismatch"),
+        ):
+            self.assertEqual(cases[label].want, {"state": "abstained", "reason": why, "result": None})
+        self.assertEqual(cases["call_age_boundary"].want["state"], "calculated")
+        capped = cases["call_age_caps_price_age"]
+        self.assertEqual((capped.call["max_age_seconds"], capped.call["input"]["max_price_age_seconds"]), (60, 3600))
+        self.assertEqual(capped.want["state"], "partial")
+        position = capped.want["result"]["positions"][0]
+        self.assertEqual(position["contract"]["health_at_least"], "1")
+        self.assertIsNone(position["current"]["liquidatable"])
 
     def test_a_partial_wallet_preserves_known_breach_and_withholds_aggregate_health(self):
         case = next(c for c in portfolios.cases() if c.name == "breach_with_partial_wallet")

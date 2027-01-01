@@ -42,6 +42,11 @@ Each file is JSON Lines in UTF-8: one object per line, at most 1 MiB. The order 
 {"schema":"dsi.finance-result/1","id":"aave.seizure/2","input_digest":"6e13…","unsupported":"no seizure in this engine"}
 ```
 
+The result envelope admits only the schema, case ID, input digest and one
+of the two result fields. The judge rejects an extra field even if the
+audited output agrees, so an unchecked amount cannot travel with an
+agreement result.
+
 **`dsi.finance-expected/1`** has the fields `id`, `input_digest` and `output` of a result. Its `shortfall` has another form, see [the shortfall range](#the-shortfall-range).
 
 `output` is one of:

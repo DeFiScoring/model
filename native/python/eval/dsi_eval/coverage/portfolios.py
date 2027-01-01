@@ -119,13 +119,15 @@ def call(q: Json) -> Json:
     }
 
 
-def _case(name: str, q: Json) -> Case:
+def _case(name: str, q: Json, *, call_age: int = 3600) -> Case:
+    request = {**call(q), "max_age_seconds": call_age}
+    effective = {**q, "max_price_age_seconds": min(call_age, q["max_price_age_seconds"])}
     try:
-        state, result = portfolio(q, NOW)
+        state, result = portfolio(effective, NOW)
         want = {"state": state, "reason": "values_not_read" if state == "partial" else None, "result": result}
     except Refused as e:
         want = {"error": e.reason}
-    return Case(name, call(q), want)
+    return Case(name, request, want)
 
 
 def cases() -> list[Case]:
@@ -140,6 +142,10 @@ def cases() -> list[Case]:
     q = deepcopy(base)
     q["searched"] = []
     rows.append(_case("no_search", q))
+    rows.append(_case("blank_search_name", {**base, "searched": [{"place": " ", "answered": True}]}))
+    q = deepcopy(base)
+    q["searched"].append({"place": "morpho", "answered": False})
+    rows.append(_case("contradictory_search", q))
     q = deepcopy(base)
     q["searched"][1]["answered"] = False
     rows.append(_case("unanswered", q))
@@ -162,6 +168,10 @@ def cases() -> list[Case]:
     q = deepcopy(base)
     q["morpho"][0]["rate"] = {"failed": "missing_rate"}
     rows.append(_case("missing_morpho_rate", q))
+    for label, age in (("call_age_boundary", 60), ("call_age_caps_price_age", 61)):
+        q = deepcopy(base)
+        q["comet"][0]["assets"][0]["price"] = reading(500 * 10**8, at=NOW - age)
+        rows.append(_case(label, q, call_age=60))
     # A discovered breach must survive incomplete discovery and another market's incompatible units and block.
     q = question([_comet("breached", price=400)], [_morpho("unread")])
     q["morpho"][0]["collateral"] = reading(25, block=BLOCK + 1)
@@ -190,6 +200,15 @@ def cases() -> list[Case]:
     reorg = call(base)
     reorg["evidence"].append({**reorg["evidence"][0], "id": "replacement", "block": {"position": BLOCK, "hash": "replacement-block"}})
     rows.append(Case("reorganized_block", reorg, {"state": "abstained", "reason": "evidence_conflict", "result": None}))
+    unpinned = call(base)
+    unpinned["evidence"][0].update(block=None, finality=None)
+    rows.append(Case("missing_snapshot_block", unpinned, {"state": "abstained", "reason": "evidence_block_required", "result": None}))
+    wrong_block = call(base)
+    wrong_block["evidence"][0]["block"] = {"position": BLOCK - 1, "hash": "earlier-block"}
+    rows.append(Case("other_snapshot_block", wrong_block, {"state": "abstained", "reason": "evidence_block_mismatch", "result": None}))
+    mixed = call(base)
+    mixed["evidence"].append({**wrong_block["evidence"][0], "id": "synthetic.earlier"})
+    rows.append(Case("mixed_snapshot_evidence", mixed, {"state": "abstained", "reason": "evidence_block_mismatch", "result": None}))
     for size in (1, 10, MAX_POSITIONS):
         rng = Rng("portfolio-293")
         rows.append(

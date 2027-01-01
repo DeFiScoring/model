@@ -201,7 +201,12 @@ within individual positions, without pooling debt or collateral.
 
 The evaluator checks each result field, both portfolio summaries, typed
 refusals, input and receipt digests, cutoff, finality evidence binding,
-pinned method, source revisions and units. The supported shapes are
+pinned method, source revisions and units. The boundary cases include
+missing and mismatched snapshot blocks, conflicting search attestations,
+and a call-level freshness limit that is tighter than the input limit.
+They verify that an old price can still affect the contract verdict while
+remaining unavailable to the current verdict. Run these cases on the
+engine in #425 or a revision that includes it. The supported shapes are
 Comet and Morpho portfolios. An Aave portfolio requires a different
 method, and an exact refusal for that fixture is counted as unsupported.
 An absent executable returns exit 6 and an unrun count. A data or

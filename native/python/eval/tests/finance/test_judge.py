@@ -160,6 +160,12 @@ class Judge(Folder):
             self.assertEqual((r["status"], r["agree"], r["invalid"]), ("differs", 45, [{"line": 46, "why": "not_a_result"}]))
         self.assertEqual(self.judged(self.good, "\n\n")["status"], "agrees")
 
+    def test_the_engine_cannot_attach_an_unaudited_financial_value_to_the_envelope(self):
+        altered = self.good[0] | {"unverified_debt": "1000000000"}
+        report = self.judged([altered, *self.good[1:]])
+        self.assertEqual((report["status"], report["agree"]), ("differs", 44))
+        self.assertEqual(report["invalid"], [{"line": 1, "why": "not_a_result"}])
+
     def test_another_reason_for_no_number_is_shown(self):
         i = next(i for i, r in enumerate(self.good) if r["output"]["status"] == "unknown")
         rows = [dict(r) for r in self.good]
