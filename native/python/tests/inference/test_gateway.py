@@ -208,7 +208,7 @@ async def test_a_timeout_a_queued_cancellation_and_an_early_abort_leave_nothing_
         await finish.wait()
         return "ok"
 
-    f = rig(respond=respond)
+    f = rig(respond=respond, gateway={"now": lambda: 0})
     # Exercise expiry after dispatch without requiring the runner to authorize
     # and reserve within 30 ms. test_limits.py separately exercises real timers.
     deadline = Deadline(60_000)

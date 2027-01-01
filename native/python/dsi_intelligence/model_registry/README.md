@@ -84,7 +84,7 @@ Only their owner may be able to write both files, because they decide which prog
 - A GGUF file says its own template, context and quantization. A manifest that says something else is refused.
 - The authority is asked again for every decision. No authority, an odd answer or an error means no.
 - Rust refuses a signer who is one of the authors.
-- A qualification needs receipts of completed real runs of the same profile with a verified identity. Synthetic receipts and synthetic models never count.
+- A qualification needs completed real runs with a verified identity and exact task, profile, criteria and verdict lineage in the version 2 receipt. The approval binds the complete receipt digests. Synthetic results and version 1 receipts are available for inspection.
 - Only the newest qualification of a profile counts. If it is withdrawn or expired, no older one comes back.
 
 ## Routing
@@ -93,7 +93,7 @@ Only their owner may be able to write both files, because they decide which prog
 
 ## Known gaps
 
-- The installed Rust authority supports `model_admit` and `model_qualify` with test principals. The installed-process tests verify the signed ledger and withdrawal. Real admission and qualification require an independently reviewed trust configuration. [#286](https://github.com/DeFiScoring/model/issues/286)
+- The installed Rust authority supports `model_admit` and `model_qualify` with test principals. Installed-process tests verify the signed ledger and withdrawal, but this standing is not operational approval. Real admission and qualification require independently reviewed trust policy, the exact installed artifacts and a current human decision. [#286](https://github.com/DeFiScoring/model/issues/286)
 - `unchanged()` compares size, times and file number, and does not hash again. A [trial](../inference/trials/README.md) hashes every file once, and looks for a change right before the start.
 - Pinned program files do not include the shared libraries of the system.
 - The digest of a tokenizer inside a GGUF file is not recomputed. The digest of the file covers its bytes.
