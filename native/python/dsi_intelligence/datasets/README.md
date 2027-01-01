@@ -45,7 +45,7 @@ Each purpose needs its own rights. A right for one purpose is never read as a ri
 Passages stay on one side when they share a source or an ancestor, a source object digest, a text, a family, a claim or a group, when one depends on or replaces the other, or when they are near duplicates. Distinct extractions from the same object stay together even if their source IDs, revisions and text differ. A near duplicate shares at least 60% of the five-word runs of the shorter text, and numbers count as equal. The limit was set on invented text.
 
 - `group`: a digest of the salt and the group decides the split. A group keeps its split in every later version.
-- `time`: a group goes to the period of its latest member. Rows can only be split this way. Mirrored readings with the same entity, scope, event time and value digest stay together across sources. A correction with changed values may fall into a later period.
+- `time`: a group goes to the period of its latest member. Rows can only be split this way. Mirrored readings with the same entity, scope, event time and value digest stay together across sources. Uncorrected observations of that point also stay together within a role when feeds disagree. A documented correction with changed values may fall into a later period.
 - A new item that connects two sides removes both groups (`split_conflict`).
 - `separate_from` removes everything that another dataset holds, with near duplicates.
 - An evaluation exclusion follows both descendant links and exact copies until no further passages or source objects are affected. The evaluator supplies exclusions without sharing its evaluation content.

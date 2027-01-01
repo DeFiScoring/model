@@ -256,12 +256,17 @@ def test_rows_keep_old_and_corrected_values_apart() -> None:
 def test_mirrored_readings_stay_together_across_temporal_cohorts() -> None:
     first = row("1.5", "2026-01-06T00:00:00Z")
     mirror = row("1.5", "2026-03-05T00:00:00Z", source="mirror")
+    disagreement = row("1.7", "2026-03-06T00:00:00Z", source="other")
     later_point = row("1.5", "2026-01-07T00:00:00Z", event="2026-01-06T00:00:00Z")
-    ms = from_observations([first, mirror, later_point], grants=[grant("feed"), grant("mirror")], role="oracle")
+    ms = from_observations([first, mirror, disagreement, later_point], grants=list(map(grant, ("feed", "mirror", "other"))), role="oracle")
     by_id = {x["id"]: x for x in build(ms, split=CUTS)["manifest"]["items"]}
     assert by_id[first["id"]]["group"] == by_id[mirror["id"]]["group"]
-    assert by_id[first["id"]]["split"] == by_id[mirror["id"]]["split"] == "dev"
+    assert by_id[first["id"]]["split"] == by_id[mirror["id"]]["split"] == by_id[disagreement["id"]]["split"] == "dev"
     assert by_id[later_point["id"]]["split"] == "train"
+    protected = {"manifest": build(ms[1:2], purpose="evaluation")["manifest"], "texts": {}}
+    checked = build([ms[0], *ms[2:]], split=CUTS, separate_from=[protected])
+    assert ids(checked) == [later_point["id"]]
+    assert set(left(checked).values()) == {"in_other_dataset"}
 
 
 def test_rows_are_not_split_at_random_and_a_source_without_a_grant_is_left_out() -> None:

@@ -136,8 +136,13 @@ def corrections_of(facts: Iterable[Any]) -> list[tuple[str, str]]:
 
 def _partition_marks(m: Mapping[str, Any]) -> set[tuple[str, str]]:
     if m["kind"] == "observation":
-        # Mirrored readings share a cohort. A later correction with a different value remains a dated fact.
-        return {("reading", digest([m[k] for k in ("entity", "scope", "event_at", "digest")]))}
+        point = [m[k] for k in ("entity", "scope", "event_at")]
+        marks = {("reading", digest([*point, m["digest"]]))}
+        # Uncorrected observations of the same point can reveal each other even when the feeds disagree.
+        # An explicit correction is still a new dated fact. Copies of it remain linked by the reading mark.
+        if m["correction_of"] is None:
+            marks.add(("observed_point", digest([*point, m["role"]])))
+        return marks
     if m["kind"] != "passage":
         return set()
     return {
