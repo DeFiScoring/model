@@ -9,10 +9,12 @@ import sys
 import time
 from copy import deepcopy
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from dsi_intelligence.core import wire
 from dsi_intelligence.core.canonical import canonical, digest, loads, pretty
 from dsi_intelligence.core.contracts import decision_allows, in_scope, problems
 from dsi_intelligence.core.errors import DsiError
@@ -193,3 +195,44 @@ def test_canonical_replies_can_be_required_without_changing_the_v1_default(tmp_p
         call([sys.executable, "-c", body], env={}, cwd=str(tmp_path), command="x.y", value=None, deadline_ms=5000, require_canonical=True)
     body = REPLY + "print(json.dumps(a,sort_keys=True,separators=(',',':')))"
     assert call([sys.executable, "-c", body], env={}, cwd=str(tmp_path), command="x.y", value=None, deadline_ms=5000, require_canonical=True) is None
+
+
+def test_response_budget_reads_only_one_byte_past_the_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    read = os.read
+    received: list[int] = []
+
+    def observe(fd: int, maximum: int) -> bytes:
+        part = read(fd, maximum)
+        received.append(len(part))
+        return part
+
+    monkeypatch.setattr(wire, "MAX_LINE", 2048)
+    monkeypatch.setattr(os, "read", observe)
+    with pytest.raises(DsiError, match="message_too_large"):
+        peer(REPLY + "print('x'*8192)", tmp_path)
+    assert sum(received) == wire.MAX_LINE + 1
+
+
+def test_an_oversized_request_never_starts_the_peer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def unexpected_start(*args: Any, **kwargs: Any) -> None:
+        pytest.fail("oversized request reached the peer")
+
+    monkeypatch.setattr(wire, "MAX_LINE", 2048)
+    monkeypatch.setattr(wire.subprocess, "Popen", unexpected_start)
+    with pytest.raises(DsiError, match="message_too_large"):
+        peer(REPLY, tmp_path, value="x" * 2048)
+
+
+def test_deadline_includes_response_validation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 0.0
+
+    def decode(data: bytes) -> Any:
+        nonlocal now
+        result = parse(data)
+        now = 6.0
+        return result
+
+    monkeypatch.setattr(wire, "time", SimpleNamespace(monotonic=lambda: now, sleep=time.sleep))
+    monkeypatch.setattr(wire, "parse", decode)
+    with pytest.raises(DsiError, match="deadline_exceeded"):
+        peer(REPLY + "print(json.dumps(a))", tmp_path)
