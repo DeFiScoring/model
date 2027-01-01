@@ -176,7 +176,8 @@ class DomainRun(Run):
         def work() -> list[tuple[Json, Json]]:
             out = []
             client = self.parts.calculator.connect(self.role, ms)
-            tools = rust_tools(client, admitted=self.cohort.admitted, max_age_seconds=self.request["input"]["max_age_seconds"], synthetic=not self._private)
+            synthetic = not self._private or (self._admission or {}).get("synthetic") is True
+            tools = rust_tools(client, admitted=self.cohort.admitted, max_age_seconds=self.request["input"]["max_age_seconds"], synthetic=synthetic)
             for asked in self.cohort.calls:
                 if token.cancelled:
                     break
@@ -257,6 +258,8 @@ class DomainRun(Run):
 
     def _limitations(self) -> tuple[str, ...]:
         existing = super()._limitations()
+        if self._private and (self._admission or {}).get("synthetic") is True:
+            return ("Historical workflow rehearsal only: the cohort and its admission are synthetic.", *existing[1:])
         return ("The cohort is historical and its admission is limited to this workflow.", *existing[1:]) if self._private else existing
 
     def files(self) -> dict[str, bytes]:

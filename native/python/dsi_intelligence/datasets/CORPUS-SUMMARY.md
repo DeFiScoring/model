@@ -11,11 +11,13 @@ identity, content revision, and current grant through one digest. Opposing passa
 claim. The expiry is the earliest of release, notice, grants, reviews and the dataset-use decision. An incomplete, changed, expired or
 withdrawn input does not emit a summary.
 
-Calling `summarize` in a trusted process requires an authenticator for the independent dataset-use decision. A synthetic release remains
-synthetic even with a test authenticator. The CLI has no live dataset-use authenticator configured. The optional `--legacy-diagnostic`
-projection supports historical readers and always marks the input synthetic. The installed readiness reader accepts v2 directly,
-preserves the redacted provenance and keeps saved evidence diagnostic until current trusted source state can be checked.
-The envelope digest detects changes to the evidence.
+Calling `summarize` with a signed research decision requires an operator-configured `DatasetDecisions` instance. It binds the dataset,
+builder, purpose, audience, cutoff, release, notice and expiry to the request. The summary checks the release, notice and durable
+authority standing again before returning aggregate evidence. Test permits and summaries are always synthetic; the version 1
+callback is fixture-only. The CLI has no live authority configured and requires explicit simulation. The optional
+`--legacy-diagnostic` projection supports historical readers and always marks the input synthetic. The installed readiness reader
+accepts v2 directly, preserves the redacted provenance and keeps saved evidence diagnostic until current trusted source state can
+be checked. The envelope digest detects changes to the evidence.
 
 Use `PYTHONPATH=tests uv run --locked python -m tests.datasets.bench_summary` from `native/python` to reproduce the 1,000 and 10,000 row
 projection benchmark. It exercises the verified-view interface using invented passages. Add `--signed` for the 1,000-row

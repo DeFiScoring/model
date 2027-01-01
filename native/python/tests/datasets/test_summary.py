@@ -72,6 +72,18 @@ def test_output_of_the_real_command_is_aggregate_and_repeatable(ready, tmp_path)
         assert corpus_gate(evidence["id"], accepted, int(args["now"]()))["reason"] == "corpus_is_synthetic"
 
 
+def test_callback_cannot_replace_the_signed_authority_or_mix_modes(ready):
+    _, _, _, _, _, manifest, _, _, args = ready
+
+    def authenticate(*_):
+        pytest.fail("the callback must not run when the authority mode is refused")
+
+    assert code(lambda: summary.summarize(manifest, **{**args, "simulated": False, "authenticate": authenticate})) == "authentication_required"
+    assert code(lambda: summary.summarize(manifest, **{**args, "authority": object()})) == "dataset_authority_ambiguous"
+    assert code(lambda: summary.summarize(manifest, **{**args, "authority": object(), "simulated": False,
+                                                        "authenticate": authenticate})) == "dataset_authority_ambiguous"
+
+
 def test_readiness_distinguishes_a_seal_from_current_source_standing(ready):
     _, ch, _, _, _, manifest, _, _, args = ready
     snapshot = summary.summarize(manifest, **args)

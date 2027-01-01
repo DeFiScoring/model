@@ -166,7 +166,9 @@ def test_the_authority_is_asked_for_exactly_this_use() -> None:
         asked.append(request)
         return envelope["decision"]
 
-    assert _use(ms, m, simulated=False, authenticate=authenticate, decision={"decision": _decision(m)})["authenticated"] is True
+    assert code(lambda: _use(ms, m, simulated=False, authenticate=authenticate, decision={"decision": _decision(m)})) == "authentication_required"
+    assert not asked
+    assert _use(ms, m, authenticate=authenticate, decision={"decision": _decision(m)})["authenticated"] is False
     assert asked == [{"purpose": "dataset_use", "subject": use_subject(m), "at": AT}]
 
 
@@ -221,10 +223,13 @@ def test_a_snapshot_is_the_same_file_every_time_and_any_change_shows() -> None:
     assert code(lambda: check_snapshot(s["data"], s["receipt"], m)) == "snapshot_not_authenticated", "a simulated approval is no approval"
     check = partial(check_snapshot, simulated=True)
     check(s["data"], s["receipt"], m)
-    real = take_snapshot(m, ms, {"decision": _decision(m)}, **{**given, "simulated": False, "authenticate": lambda envelope, _: envelope["decision"]})
-    check_snapshot(real["data"], real["receipt"], m)
-    bare = {k: v for k, v in real["receipt"].items() if k not in ("digest", "permit")}
-    assert code(lambda: check(real["data"], {**bare, "digest": digest(bare)}, m)) == "snapshot_receipt_changed"
+    assert code(lambda: take_snapshot(m, ms, {"decision": _decision(m)}, **{**given, "simulated": False,
+                "authenticate": lambda envelope, _: envelope["decision"]})) == "authentication_required"
+    spoofed = {**s["receipt"], "permit": {**s["receipt"]["permit"], "authenticated": True}}
+    spoofed["digest"] = digest({k: v for k, v in spoofed.items() if k != "digest"})
+    assert code(lambda: check_snapshot(s["data"], spoofed, m)) == "snapshot_not_authenticated"
+    bare = {k: v for k, v in s["receipt"].items() if k not in ("digest", "permit")}
+    assert code(lambda: check(s["data"], {**bare, "digest": digest(bare)}, m)) == "snapshot_receipt_changed"
     assert code(lambda: check(s["data"] + b"{}\n", s["receipt"], m)) == "snapshot_changed"
     assert code(lambda: check(s["data"], {**s["receipt"], "items": 9}, m)) == "snapshot_receipt_changed"
     assert code(lambda: check(s["data"], s["receipt"], build(ms[:1], purpose="research")["manifest"])) == "snapshot_changed"

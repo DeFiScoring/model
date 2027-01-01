@@ -170,6 +170,7 @@ def run(argv: Sequence[str], io: Any, *, clock: Callable[[], float] = lambda: ti
             out = ModelDecisions(service).record(
                 kind, given["statement"], _json(values["envelope"]), given["context"], given["authors"], receipts=given.get("receipts", ()),
             )
-            io.out(pretty({"schema": "dsi.approval-result.v1", "kind": kind, **{k: out.get(k) for k in ("status", "code", "op_key", "assurance")}}))
+            fields = ("status", "code", "op_key", "assurance", "synthetic")
+            io.out(pretty({"schema": "dsi.approval-result.v1", "kind": kind, **{k: out.get(k) for k in fields}}))
             return EXIT[_EXIT.get(out["status"], "failed")]
     _usage()

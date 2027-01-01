@@ -80,17 +80,51 @@ def historical(repo, tmp_path, monkeypatch):
     return case, request, data, parts, state, authenticate
 
 
-def test_private_calculation_is_bound_to_a_live_dataset_and_never_relabeled(historical):
+def test_callback_cannot_admit_historical_data_without_explicit_rehearsal(historical):
+    case, request, data, parts, _, _ = historical
+
+    def unavailable(*_):
+        pytest.fail("live historical sources and decisions must not be accessed without signed authority")
+
+    resolver = HistoricalCohorts(current=unavailable, authenticate=unavailable, now=lambda: iso(case.ch.time))
+    files = asyncio.run(run_domain(request, data, parts=parts, tape=Tape(lambda: iso(case.ch.time), None), historical=resolver))
+    report = json.loads(files["report.json"])
+    assert report["status"] == "refused" and report["reason"] == "authentication_required"
+    assert report["cohort_admission"] is None and not case.client.asked
+    assert files["cohort.json"] == b"" and "calculation.ndjson" not in files
+
+
+def test_rehearsal_refuses_a_non_synthetic_live_release(historical, monkeypatch):
+    case, request, data, _, state, _ = historical
+    original = state.store.view
+
+    def non_synthetic(**kwargs):
+        view = original(**kwargs)
+        return {**view, "release": {**view["release"], "channel": "private-research"}}
+
+    def unavailable(*_):
+        pytest.fail("the fixture callback must not authenticate a non-synthetic release")
+
+    monkeypatch.setattr(state.store, "view", non_synthetic)
+    resolver = HistoricalCohorts(simulated=True, current=lambda _: state, authenticate=unavailable, now=lambda: iso(case.ch.time))
+    with pytest.raises(DsiError, match="test_authority_only"):
+        resolver.resolve(request, data, model=False)
+    assert not case.client.asked
+
+
+def test_historical_rehearsal_is_bound_to_a_live_fixture_and_marked_synthetic(historical):
     case, request, data, parts, state, authenticate = historical
-    resolver = HistoricalCohorts(current=lambda _: state, authenticate=authenticate, now=lambda: iso(case.ch.time))
+    resolver = HistoricalCohorts(simulated=True, current=lambda _: state, authenticate=authenticate, now=lambda: iso(case.ch.time))
     files = asyncio.run(run_domain(request, data, parts=parts, tape=Tape(lambda: iso(case.ch.time), None), historical=resolver))
     report = json.loads(files["report.json"])
     assert report["qualification"]["data"] == "historical"
+    assert report["cohort_admission"]["synthetic"] is True
     assert report["cohort_admission"]["dataset"] == state.compute.manifest["digest"]
     assert report["cohort_admission"]["chain_evidence"] == digest(state.chain_evidence)
     assert report["cohort_admission"]["compute_permit"] == digest(state.compute.decision)
     assert report["steps"][2]["status"] == "passed" and len(case.client.asked) == 1
-    assert json.loads(files["calculation.ndjson"])["synthetic"] is False
+    assert json.loads(files["calculation.ndjson"])["synthetic"] is True
+    assert "rehearsal" in report["limitations"][0]
 
 
 def test_private_input_without_model_context_rights_never_dispatches(historical):
@@ -99,7 +133,7 @@ def test_private_input_without_model_context_rights_never_dispatches(historical)
     async def unavailable(**_):
         pytest.fail("inference must not run")
 
-    resolver = HistoricalCohorts(current=lambda _: state, authenticate=authenticate, now=lambda: iso(case.ch.time))
+    resolver = HistoricalCohorts(simulated=True, current=lambda _: state, authenticate=authenticate, now=lambda: iso(case.ch.time))
     files = asyncio.run(run_domain(request, data, parts=parts, tape=Tape(lambda: iso(case.ch.time), unavailable), historical=resolver))
     report = json.loads(files["report.json"])
     assert report["reason"] == "cohort_model_context_not_approved"
@@ -119,15 +153,15 @@ def test_pinned_rights_and_source_identity_mismatches_refuse(historical):
         (replace(state, chain_evidence={id: {**verified, "published_at": verified["known_at"]}}), "cohort_evidence_changed"),
     ):
         with pytest.raises(DsiError, match=reason):
-            HistoricalCohorts(current=lambda _: found, authenticate=authenticate, now=lambda: iso(case.ch.time)).resolve(request, data, model=False)
+            HistoricalCohorts(simulated=True, current=lambda _: found, authenticate=authenticate, now=lambda: iso(case.ch.time)).resolve(request, data, model=False)
     with pytest.raises(DsiError, match="cohort_changed"):
-        HistoricalCohorts(current=lambda _: state, authenticate=authenticate, now=lambda: iso(case.ch.time)).resolve(request, data + b" ", model=False)
+        HistoricalCohorts(simulated=True, current=lambda _: state, authenticate=authenticate, now=lambda: iso(case.ch.time)).resolve(request, data + b" ", model=False)
 
 
 def test_late_revocation_discards_the_calculation_and_the_private_input(historical):
     case, request, data, parts, state, authenticate = historical
     [id] = state.chain_evidence
-    resolver = HistoricalCohorts(current=lambda _: replace(state, withdrawn=frozenset({id})) if case.client.asked else state, authenticate=authenticate, now=lambda: iso(case.ch.time))
+    resolver = HistoricalCohorts(simulated=True, current=lambda _: replace(state, withdrawn=frozenset({id})) if case.client.asked else state, authenticate=authenticate, now=lambda: iso(case.ch.time))
     files = asyncio.run(run_domain(request, data, parts=parts, tape=Tape(lambda: iso(case.ch.time), None), historical=resolver))
     report = json.loads(files["report.json"])
     assert len(case.client.asked) == 1
@@ -139,7 +173,7 @@ def test_late_revocation_discards_the_calculation_and_the_private_input(historic
 def test_replay_rechecks_expired_rights_at_live_time(historical):
     case, request, data, parts, state, authenticate = historical
     live = iso(case.ch.time)
-    resolver = HistoricalCohorts(current=lambda _: state, authenticate=authenticate, now=lambda: live)
+    resolver = HistoricalCohorts(simulated=True, current=lambda _: state, authenticate=authenticate, now=lambda: live)
     first = asyncio.run(run_domain(request, data, parts=parts, tape=Tape(lambda: live, None), historical=resolver))
     live = iso(case.ch.time + 60_001)
     replayed = asyncio.run(run_domain(request, data, parts=parts, tape=Replay(json.loads(first["record.json"])), historical=resolver))
@@ -150,7 +184,7 @@ def test_replay_rechecks_expired_rights_at_live_time(historical):
 
 def test_release_or_notice_cannot_roll_back(historical):
     case, request, data, _, state, authenticate = historical
-    resolver = HistoricalCohorts(current=lambda _: state, authenticate=authenticate, now=lambda: iso(case.ch.time))
+    resolver = HistoricalCohorts(simulated=True, current=lambda _: state, authenticate=authenticate, now=lambda: iso(case.ch.time))
     request["input"]["reference"]["notice_sequence"] += 1
     with pytest.raises(DsiError, match="cohort_generation_rollback"):
         resolver.resolve(request, data, model=False)
@@ -166,11 +200,11 @@ def test_compute_and_context_require_independent_review_for_the_same_rows(histor
     request["input"]["reference"]["context_manifest"] = context["digest"]
     context_review = Review(context, decision_for(use_subject(context), decided_at=iso(case.ch.time - 60_000)), "builder-1")
     permitted = replace(state, context=context_review)
-    resolver = HistoricalCohorts(current=lambda _: permitted, authenticate=authenticate, now=lambda: now)
+    resolver = HistoricalCohorts(simulated=True, current=lambda _: permitted, authenticate=authenticate, now=lambda: now)
     assert resolver.resolve(request, data, model=True)["context_permit"] == digest(context_review.decision)
     permitted = replace(permitted, context=replace(context_review, decision=state.compute.decision))
     with pytest.raises(DsiError, match="use_not_approved"):
-        HistoricalCohorts(current=lambda _: permitted, authenticate=lambda envelope, _: envelope, now=lambda: now).resolve(request, data, model=True)
+        HistoricalCohorts(simulated=True, current=lambda _: permitted, authenticate=lambda envelope, _: envelope, now=lambda: now).resolve(request, data, model=True)
 
 
 def test_late_correction_known_at_the_cutoff_invalidates_the_original_manifest(historical):
@@ -179,4 +213,4 @@ def test_late_correction_known_at_the_cutoff_invalidates_the_original_manifest(h
     corrected = {**original, "id": "obs.corrected", "correction_of": original["id"]}
     changed = replace(state, materials=[original, corrected])
     with pytest.raises(DsiError, match="cohort_corrected"):
-        HistoricalCohorts(current=lambda _: changed, authenticate=authenticate, now=lambda: iso(case.ch.time)).resolve(request, data, model=False)
+        HistoricalCohorts(simulated=True, current=lambda _: changed, authenticate=authenticate, now=lambda: iso(case.ch.time)).resolve(request, data, model=False)

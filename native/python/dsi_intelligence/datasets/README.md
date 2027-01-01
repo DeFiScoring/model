@@ -53,7 +53,7 @@ Passages stay on one side when they share a source or an ancestor, a source obje
 
 ## Use
 
-`recheck_dataset()` compares a manifest with the stores of today. One bad item makes the dataset unusable. For partitioned datasets it checks passage bytes, reconstructs the related groups and verifies temporal split assignments. `approve_use()` needs a decision of another person for exactly this manifest, purpose and audience. `take_snapshot()` does both itself and then writes the content, with the same bytes every time. `check_snapshot()` refuses a snapshot from a simulated approval, unless a test asks for one.
+`recheck_dataset()` compares a manifest with the stores of today. One bad item makes the dataset unusable. For partitioned datasets it checks passage bytes, reconstructs the related groups and verifies temporal split assignments. `approve_use()` is fixture-only: it requires explicit simulation and a decision of another person for exactly this manifest, purpose and audience. Signed research-use rehearsals use `DatasetDecisions`. `take_snapshot()` is fixture-only and writes the same bytes every time. `check_snapshot()` checks integrity only when a test explicitly requests simulation; a version 1 permit never authorizes access.
 
 Previously generated splits with mirrored readings, source-object copies or near-duplicate passages on different sides fail validation. Rebuild under the current exclusion policy and have the new manifest reviewed before using it.
 

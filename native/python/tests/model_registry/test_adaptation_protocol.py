@@ -43,7 +43,7 @@ def test_adaptation_statement_crosses_the_process_boundary_without_qualification
     f.write_text(json.dumps({**packet, "authors": AUTHORS, "context": context}))
     assert run("request", "qualification", f)[::2] == (3, "refused: qualification_binding_required\n")
 
-    # Old metadata can still be inspected as history. It provides no signature or standing.
+    # This legacy catalogue fixture has no signature or standing. The public builder refuses it above.
     request = request_of("model_qualify", "models", context, proposal, AUTHORS)
     record = {"statement": proposal, "request": request}
     for changed, reason in (
@@ -65,7 +65,8 @@ def test_adaptation_statement_crosses_the_process_boundary_without_qualification
     [model] = out["models"]
     assert (code, model["qualified"]) == (0, {TASK_KIND: False})
     assert {"synthetic", "authority_unavailable"} <= set(model["qualification_refusals"][TASK_KIND])
-    assert "qualification_expired" in run("status", "--catalogue", old_catalogue, "--places", places, "--at", END)[1]["models"][0]["qualification_refusals"][TASK_KIND]
+    expired = run("status", "--catalogue", old_catalogue, "--places", places, "--at", END)[1]["models"][0]
+    assert "qualification_expired" in expired["qualification_refusals"][TASK_KIND]
     assert old_catalogue.read_bytes() == before
 
     shelf.version += 1

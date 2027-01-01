@@ -120,10 +120,13 @@ def _calls(data: bytes, request: Json, items: Mapping[str, Json], materials: Map
 
 
 class HistoricalCohorts:
-    """Resolves and rechecks an exact dataset against the authoritative current sources."""
+    """Rehearses the historical workflow against signed synthetic releases. Live use needs a signed authority port."""
 
-    def __init__(self, *, current: Callable[[str], HistoricalState], authenticate: Authenticate, now: Callable[[], str]) -> None:
+    def __init__(
+        self, *, current: Callable[[str], HistoricalState], authenticate: Authenticate, now: Callable[[], str], simulated: bool = False,
+    ) -> None:
         self.current, self.authenticate, self.now = current, authenticate, now
+        self._simulated = simulated is True
 
     def _permit(
         self, review: Review, state: HistoricalState, *, purpose: str, expected: str, at: str, audience: str, as_of: str, release: Json
@@ -150,10 +153,12 @@ class HistoricalCohorts:
         ids = {x["id"] for x in manifest["items"]}
         if any(m.get("correction_of") in ids and (utc_ms(m.get("known_at")) or cut + 1) <= cut for m in state.materials):
             refuse("cohort_corrected")
-        permit = approve_use(manifest, checked, review.decision, at=at, built_by=review.built_by, authenticate=self.authenticate)
+        permit = approve_use(manifest, checked, review.decision, at=at, built_by=review.built_by, authenticate=self.authenticate, simulated=self._simulated)
         return manifest, permit
 
     def resolve(self, request: Json, data: bytes, *, model: bool) -> Json:
+        if not self._simulated:
+            refuse("authentication_required")
         ref = request["input"].get("reference")
         check_reference(ref)
         if len(data) > MAX_COHORT:
@@ -174,6 +179,8 @@ class HistoricalCohorts:
         ):
             refuse("cohort_release_changed")
         release = {k: live[k] for k in ("channel", "generation", "manifest_sha256")}
+        if release["channel"] != "synthetic":
+            refuse("test_authority_only")
         args = {"at": at, "audience": ref["audience"], "as_of": request["as_of"], "release": release}
         manifest, computation = self._permit(state.compute, state, purpose="research", expected=ref["manifest"], **args)
         items = {m["id"]: m for m in manifest["items"]}
@@ -194,6 +201,7 @@ class HistoricalCohorts:
                 refuse("cohort_model_context_mismatch")
         return {
             "dataset": manifest["digest"],
+            "synthetic": True,
             "chain_evidence": chain_evidence,
             "release": release,
             "revocation": notice,

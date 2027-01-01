@@ -100,16 +100,13 @@ def use_subject(manifest: Any) -> Record:
 def approve_use(
     manifest: Any, recheck: Any, decision: Any, *, at: str, built_by: str, authenticate: Authenticate | None = None, simulated: bool = False,
 ) -> Record:
-    """A permit for one use, or a refusal. Without an authority that confirms who decided, there is only a simulated one, for tests.
+    """A version 1 simulation permit. Signed research use goes through DatasetDecisions.
 
     built_by: who made the manifest. The same person cannot approve it. recheck: from recheck_dataset(), at the same time.
     """
     subject = use_subject(manifest)
-    if not isinstance(recheck, Mapping) or recheck.get("manifest_digest") != subject["manifest_digest"] or recheck.get("at") != at:
-        refuse("recheck_missing", "for this manifest and this time")
-    if recheck.get("usable") is not True:
-        refuse("dataset_not_usable")
-    if authenticate is None and simulated is not True:
+    require_recheck(recheck, subject["manifest_digest"], at)
+    if simulated is not True:
         refuse("authentication_required")
     decision = decision_from(authenticate, decision, {"purpose": "dataset_use", "subject": subject, "at": at})
     allowed, reason = decision_allows(decision, kind="human-approval", subject_kind="evidence", subject=subject, at=at)
@@ -119,8 +116,15 @@ def approve_use(
         refuse("self_review", "the dataset")
     return {
         "schema": "dsi.dataset-permit.v1", "subject": subject, "decision_digest": digest(decision), "expires_at": decision["expires_at"],
-        "authenticated": authenticate is not None,
+        "authenticated": False,
     }
+
+
+def require_recheck(recheck: Any, manifest_digest: str, at: str) -> None:
+    if not isinstance(recheck, Mapping) or recheck.get("manifest_digest") != manifest_digest or recheck.get("at") != at:
+        refuse("recheck_missing", "for this manifest and this time")
+    if recheck.get("usable") is not True:
+        refuse("dataset_not_usable")
 
 
 # After a withdrawal
