@@ -280,6 +280,36 @@ class Assessment(unittest.TestCase):
         self.assertEqual(run(ok, identity_of=None)["reason"], "identities_unchecked")
         self.assertEqual(run(ok, scope="wider scope")["reason"], "decision_subject_changed")
 
+    def test_approval_requires_a_scan_between_registry_freeze_and_measurement(self):
+        for at, why in (
+            (None, "contamination_scan_time_invalid"),
+            ("2026-04-01T00:00:00Z", "contamination_scan_time_invalid"),
+            ("2026-05-21T00:00:00Z", "contamination_scan_time_invalid"),
+        ):
+            with self.subTest(scanned_at=at):
+                w = rework(put("evidence", "contamination", "scanned_at", value=at))
+                pending = assess(w)
+                result = assess(w, decision=approval(pending), verify_decision=yes, identity_of=named)
+                self.assertEqual((result["status"], result["reason"]), ("met_pending_decision", why))
+
+    def test_a_scan_can_expire_before_its_measurement_does(self):
+        dictionary = accepted_dictionary(put("evidence", "max_age_days", value=14))
+        w = world(dictionary)
+        pending = assess(w)
+        result = assess(w, decision=approval(pending), verify_decision=yes, identity_of=named)
+        self.assertEqual((result["status"], result["reason"]), ("met_pending_decision", "contamination_scan_stale"))
+
+    def test_approval_requires_distinct_people_behind_evaluation_aliases(self):
+        w = world()
+        pending = assess(w)
+        result = assess(
+            w,
+            decision=approval(pending),
+            verify_decision=yes,
+            identity_of=lambda name: "same person" if name in {"builder", "evaluator"} else name,
+        )
+        self.assertEqual((result["status"], result["reason"]), ("met_pending_decision", "parties_not_separate"))
+
     def test_provisional_criteria_never_qualify(self):
         w = world(dictionary())
         a = assess(w)

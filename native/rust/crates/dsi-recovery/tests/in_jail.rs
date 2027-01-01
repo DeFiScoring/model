@@ -273,6 +273,12 @@ fn a_full_disk_refuses_and_leaves_nothing_half_made() {
     // Before the authority is recovered it must fail. Later only a few bytes are missing, and they may fit. Then the
     // restore has to be complete.
     assert!(refused.starts_with(&["copied:authority", "copied:knowledge"]), "{refused:?}");
+    // All four fault injections may refuse, depending on filesystem allocation. In that case
+    // no target should exist; prove recovery succeeds now that the space has been freed.
+    if refused.len() == 4 {
+        assert_eq!(small.names(), 0);
+        back(&target, &undisturbed).unwrap();
+    }
     let a = Authority::open(&Dirs::new(target.join("authority"), &w.w.dirs.anchor), w.w.clock.clock()).unwrap();
     assert!(a.meta().unwrap().halted && a.verify_audit().unwrap().ok() && target.join("restore.json").exists());
     assert_eq!(read(&target.join("knowledge")).unwrap().into_keys().collect::<Vec<_>>(), ["claim.kept"]);

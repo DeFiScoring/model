@@ -269,17 +269,20 @@ pub struct OracleGroup {
 /// more than one. `upstreams` names the upstream of each source where it is known.
 ///
 /// # Errors
-/// When a position has no name or two values.
+/// When a position has no name, a negative value, or conflicting holders or values.
 pub fn common_oracle(exposures: &[Reliance], upstreams: &BTreeMap<String, String>) -> Result<Vec<OracleGroup>> {
-    let mut positions: BTreeMap<&str, &Rat> = BTreeMap::new();
+    let mut positions: BTreeMap<&str, (&str, &Rat)> = BTreeMap::new();
     let mut groups: BTreeMap<String, Vec<&Reliance>> = BTreeMap::new();
     for e in exposures {
         need(!e.position_id.is_empty(), "position_id_required")?;
-        need(*positions.entry(&e.position_id).or_insert(&e.value) == &e.value, "position_value_conflict")?;
+        need(!e.value.is_negative(), "negative_exposure")?;
+        let (holder, value) = *positions.entry(&e.position_id).or_insert((&e.holder, &e.value));
+        need(value == &e.value, "position_value_conflict")?;
+        need(holder == e.holder, "position_holder_conflict")?;
         let group = upstreams.get(&e.source_id).cloned().unwrap_or_else(|| format!("unknown:{}", e.source_id));
         groups.entry(group).or_default().push(e);
     }
-    let all: Rat = positions.values().copied().sum();
+    let all: Rat = positions.values().map(|(_, value)| *value).sum();
     let names = |xs: BTreeSet<&str>| sorted(xs.into_iter().map(Into::into));
     let mut out: Vec<OracleGroup> = groups
         .into_iter()

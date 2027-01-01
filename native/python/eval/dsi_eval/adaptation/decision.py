@@ -17,20 +17,79 @@ from ..learning.experiment import choose, review
 from ..learning.options import OPTIONS, WEIGHT_CHANGING
 from ..protocol.holdout import is_identity
 from ..protocol.record import IdentityOf, decider_problem
-from ..protocol.values import get
+from ..protocol.values import exactly, get, is_list
 from .config import config_problems
+from .lineage import COMPARISON, comparison_problems
 
 Json = dict[str, Any]
 _VERDICT = {"effective": "go", "ineffective": "stop", "rejected": "stop"}
 NEEDS_A_PERSON = ("budget_not_approved", "experiment_not_authorized")
+MEASUREMENT, BOUND_MEASUREMENT = "dsi.adaptation-measurement/1", "dsi.adaptation-measurement/2"
+DECISION, BOUND_DECISION = "dsi.adaptation-decision/1", "dsi.adaptation-decision/2"
+_MEASUREMENT = ("schema", "result", "control", "corpus", "measured_at", "valid_until", "digest")
+_CONTEXT = ("task_kind", "scope", "context_tokens", "rollback_profile")
 
 
-def measurement(result: Json, *, control: str, corpus: str, measured_at: str, valid_until: str) -> Json:
+def freeze_comparison(body: Mapping[str, Any]) -> Json:
+    """Freeze the proposed option and exact identities before the first measurement."""
+    comparison = seal({**body, "schema": COMPARISON})
+    if problems := comparison_problems(comparison):
+        raise TypeError(problems[0])
+    return comparison
+
+
+def measurement(
+    result: Json,
+    *,
+    control: str,
+    corpus: str,
+    measured_at: str,
+    valid_until: str,
+    comparison: Json | None = None,
+    evidence: str | None = None,
+) -> Json:
     """An option result with what it is about: the unchanged control, the corpus and the dates."""
     start, end = utc_ms(measured_at), utc_ms(valid_until)
     if not sealed(result) or not is_digest(control) or not is_digest(corpus) or start is None or end is None or end <= start:
         raise TypeError("measurement")
-    return seal({"schema": "dsi.adaptation-measurement/1", "result": result, "control": control, "corpus": corpus, "measured_at": measured_at, "valid_until": valid_until})
+    body: Json = {"schema": MEASUREMENT, "result": result, "control": control, "corpus": corpus, "measured_at": measured_at, "valid_until": valid_until}
+    if comparison is not None or evidence is not None:
+        body.update(schema=BOUND_MEASUREMENT, comparison=comparison, evidence=evidence)
+    made = seal(body)
+    if not _valid_measurement(made):
+        raise TypeError("measurement")
+    return made
+
+
+def _valid_measurement(m: Any) -> bool:
+    if not sealed(m) or not sealed(m.get("result")):
+        return False
+    result = m["result"]
+    if (
+        result.get("schema") != "dsi.option-result/1"
+        or result.get("option") not in OPTIONS
+        or result.get("evidence") not in ("measured", "synthetic")
+        or not is_list(result.get("reasons"))
+        or any(k not in result for k in ("gap", "min_effect", "verdict"))
+    ):
+        return False
+    if m.get("schema") == MEASUREMENT:
+        return exactly(m, _MEASUREMENT)
+    if m.get("schema") != BOUND_MEASUREMENT or not exactly(m, (*_MEASUREMENT, "comparison", "evidence")) or not is_digest(m["evidence"]):
+        return False
+    c = m["comparison"]
+    if comparison_problems(c):
+        return False
+    start, measured, end, valid = [utc_ms(value) for value in (c["window"]["from"], m["measured_at"], c["window"]["through"], m["valid_until"])]
+    return (
+        (c["option"], c["control"], c["corpus"]) == (m["result"]["option"], m["control"], m["corpus"])
+        and start is not None
+        and measured is not None
+        and end is not None
+        and valid is not None
+        and start <= measured <= end
+        and measured < valid
+    )
 
 
 def _measurement_problems(m: Json, control: str, corpus: str, now: int) -> list[str]:
@@ -58,7 +117,7 @@ def _weight_problems(option: str, given: Mapping[str, Any], simpler: Sequence[Js
     """What changed weights need on top of a result: rights, a fresh split, a size, a second person."""
     config: Any = given.get("config")
     proposal: Any = given.get("proposal")
-    if get(proposal, "option") != option:
+    if not sealed(proposal) or get(proposal, "option") != option:
         return ["no_proposal_for_this_option", *NEEDS_A_PERSON]
     checked = review(proposal, results={m["result"]["digest"]: m["result"] for m in simpler}, records=given.get("records"), now=now)
     found = [*checked["problems"], *config_problems(config)]
@@ -68,8 +127,30 @@ def _weight_problems(option: str, given: Mapping[str, Any], simpler: Sequence[Js
         found.append("config_for_other_data")
     if get(config, "data", "sealed", "digest") != get(proposal, "split", "fresh_digest"):
         found.append("config_for_other_sealed_set")
-    problem = reviewer_problem(given.get("reviewer"), about=proposal["digest"], authors=[proposal["author"]], identity_of=given.get("identity_of"))
+    author = proposal.get("author")
+    problem = reviewer_problem(given.get("reviewer"), about=proposal["digest"], authors=[author], identity_of=given.get("identity_of")) if is_identity(author) else "author_unknown"
     return [*found, *([problem] if problem else [])]
+
+
+def _experiment_problems(option: str, given: Mapping[str, Any], control: str, corpus: str, context: Json, at: int) -> list[str]:
+    comparison = given.get("comparison")
+    if not isinstance(comparison, Mapping) or comparison_problems(comparison):
+        return ["experiment_comparison_unresolved"]
+    found = []
+    if (comparison["option"], comparison["control"], comparison["corpus"]) != (option, control, corpus) or any(comparison[k] != context[k] for k in _CONTEXT):
+        found.append("experiment_for_other_comparison")
+    frozen, closes = utc_ms(comparison["frozen_at"]), utc_ms(comparison["window"]["through"])
+    if frozen is None or closes is None or not frozen <= at <= closes:
+        found.append("experiment_window_invalid")
+    config = given.get("config")
+    if get(config, "method") == "classifier":
+        features = given.get("feature_configuration")
+        if not is_digest(features):
+            return [*found, "classifier_features_not_frozen"]
+        config = {"config": config, "features": features}
+    if comparison["configuration"] != digest(config):
+        found.append("experiment_configuration_changed")
+    return found
 
 
 def decide(measurements: Sequence[Json], *, control: str, corpus: str, now: str, weights: Mapping[str, Any] | None = None) -> Json:
@@ -79,9 +160,16 @@ def decide(measurements: Sequence[Json], *, control: str, corpus: str, now: str,
     `go` only when every simpler option was measured and failed and the proposal is complete.
     """
     at = utc_ms(now)
-    if at is None or not is_digest(control) or not is_digest(corpus) or not all(map(sealed, measurements)):
+    if at is None or not is_digest(control) or not is_digest(corpus) or not all(map(_valid_measurement, measurements)):
         raise TypeError("decide")
     by = {m["result"]["option"]: m for m in measurements}
+    if len(by) != len(measurements):
+        raise TypeError("duplicate_option")
+    bound = any(m["schema"] == BOUND_MEASUREMENT for m in measurements)
+    if bound and any(m["schema"] != BOUND_MEASUREMENT for m in measurements):
+        raise TypeError("mixed_measurements")
+    if bound and len({digest([m["comparison"][k] for k in (*_CONTEXT, "window")]) for m in measurements}) != 1:
+        raise TypeError("different_comparison_context")
     choice = choose([m["result"] for m in measurements])
     stale = {o: _measurement_problems(m, control, corpus, at) for o, m in by.items()}
     rows, open_before = list[Json](), list[str]()
@@ -89,6 +177,8 @@ def decide(measurements: Sequence[Json], *, control: str, corpus: str, now: str,
         row: Json = {"option": option, "changes_weights": option in WEIGHT_CHANGING, "verdict": "defer", "reasons": ["not_evaluated"]}
         if option in WEIGHT_CHANGING:
             problems = _weight_problems(option, weights or {}, [m for o, m in by.items() if OPTIONS.index(o) < OPTIONS.index(option)], now)
+            if bound and not problems:
+                problems += _experiment_problems(option, weights or {}, control, corpus, measurements[0]["comparison"], at)
             winner = next((r["option"] for r in rows if r["verdict"] == "go"), None)
             if winner:
                 row |= {"verdict": "stop", "reasons": [f"simpler_option_is_enough:{winner}"]}
@@ -105,15 +195,21 @@ def decide(measurements: Sequence[Json], *, control: str, corpus: str, now: str,
             open_before.append(option)
         rows.append(row)
     chosen = next((r["option"] for r in rows if r["verdict"] == "go"), None)
+    selected = None
+    if bound and chosen is not None and chosen in by:
+        selected = by[chosen]["comparison"]
+    elif bound and chosen in WEIGHT_CHANGING:
+        selected = (weights or {}).get("comparison")
     return seal(
         {
-            "schema": "dsi.adaptation-decision/1",
+            "schema": BOUND_DECISION if bound else DECISION,
             "decided_at": now,
             "control": control,
             "corpus": corpus,
             "measurements": [m["digest"] for m in measurements],
             "rows": rows,
             "next": chosen,
+            **({"selected": get(selected, "digest")} if bound else {}),
             "needs_a_person": list(NEEDS_A_PERSON) if chosen in WEIGHT_CHANGING else ["choice_of_configuration"] if chosen else [],
             "training_authorized": False,
             "input_digest": digest([control, corpus, now, [m["digest"] for m in measurements]]),

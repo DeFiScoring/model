@@ -171,8 +171,10 @@ def search_job(
         o: dict[str, Any] = {"documents": {"store": store, **USE}, "code": Code(chunks), "exclusion": exclusion_list(version="p", ids=exclude), "config": config, "impact": impact}
         if model:
             e = ConceptEmbedder()
-            o |= {"embedder": e, "vectors": {"documents": await build_vectors(embedder=e, view=store.view(use="embedding")),
-                                             "code": await build_vectors(embedder=e, chunks=chunks, scope={"revision": REVISION})}}
+            o |= {"embedder": e, "vectors": {
+                "documents": await build_vectors(embedder=e, view=store.view(use="embedding"), exclusion=o["exclusion"]),
+                "code": await build_vectors(embedder=e, chunks=chunks, scope={"revision": REVISION}, exclusion=o["exclusion"]),
+            }}
         if rerank:
             o["reranker"] = Reranker(lambda _q, ts: [(len(t.encode("utf-16-le")) // 2 * 37) % 11 / 10 for t in ts])
         r, out = create_retriever(**o), []

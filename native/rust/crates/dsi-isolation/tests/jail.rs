@@ -27,6 +27,8 @@ fn every_probe_passes_here_and_nothing_is_left() {
     let state = dir.path().join("state");
     let r = Runner::prepare(setup(&state)).unwrap();
     let q = r.qualification().unwrap();
+    assert_eq!(q["runner_digest"], dsi_contracts::digest(&q["runner"]).unwrap());
+    assert_eq!(q["runner"]["supervisor_source"].as_str().unwrap().len(), 64);
     let probes = q["probes"].as_array().unwrap();
     println!("cgroup v{}, {} probes", r.identity()["cgroup"], probes.len());
     assert!(probes.iter().all(|p| p["pass"] == true));
@@ -240,4 +242,58 @@ fn an_added_program_runs_with_its_libraries_and_gives_the_runner_another_digest(
     assert!(out.ok() && out.stdout.trim() == "a", "{out:?}");
     assert!(!run(shared()).ok(), "the plain image does not have it");
     assert!(clean(&a) && clean(&b));
+}
+
+#[test]
+fn bounded_python_and_rust_processes_run_with_synthetic_inputs() {
+    let dir = temporary();
+    // Ubuntu 24.04's system Python. Provision only its startup codecs in the synthetic fixture.
+    let codecs = ["encodings/__init__.py", "encodings/aliases.py", "encodings/utf_8.py"].map(|name| {
+        let relative = format!("runtime/lib/python3.12/{name}");
+        let text = std::fs::read_to_string(format!("/usr/lib/python3.12/{name}")).unwrap();
+        (relative, text)
+    });
+    let script = r#"
+import os
+import sys
+
+assert open("/base/a.txt", encoding="utf-8").read() == "synthetic input\n"
+assert not os.path.exists("/work/.env")
+assert not os.path.exists(sys.argv[1])
+with open("/work/result.txt", "w", encoding="utf-8") as result:
+    result.write("synthetic result\n")
+assert os.system("true") == 0
+print("python checks passed")
+"#;
+    let files: Vec<_> = codecs
+        .iter()
+        .map(|(name, body)| (name.as_str(), Some(body.as_str())))
+        .chain([("a.txt", Some("synthetic input\n")), (".env", Some("DSI_TEST_ONLY=synthetic\n")), ("checks.py", Some(script))])
+        .collect();
+    let repo = Repo::new(&[&files]);
+    let canary = dir.path().join("host-control.txt");
+    std::fs::write(&canary, "synthetic host marker").unwrap();
+    let state = dir.path().join("runner");
+    let interpreter = "/usr/bin/python3.12";
+    let runner = Runner::prepare(Setup { programs: programs_with(&[interpreter]).unwrap(), ..setup(&state) }).unwrap();
+    let mut ws = runner.create_workspace(&repo.path(), &repo.shas[0], &[]).unwrap();
+    let python = runner
+        .run(
+            &mut ws,
+            &[interpreter, "-B", "-P", "-s", "-S", "/work/checks.py", canary.to_str().unwrap()],
+            &RunOptions { env: vec![("PYTHONHOME".to_owned(), "/work/runtime".to_owned())], ..plain() },
+        )
+        .unwrap();
+    assert!(python.ok(), "{python:?}");
+    assert_eq!(python.stdout, "python checks passed\n");
+    let usage = python.usage.unwrap();
+    assert_eq!(usage.output_bytes, 21);
+    assert!(usage.wall_ms <= python.limits.wall_ms);
+    assert_eq!(std::fs::read_to_string(canary).unwrap(), "synthetic host marker");
+    let rust = runner.run(&mut ws, &["/usr/bin/dsi-probe", "fill", "1", "1", "/tmp"], &plain()).unwrap();
+    assert!(rust.ok(), "{rust:?}");
+    assert_eq!(rust.stdout, "\"all of it fits\"");
+    runner.destroy(ws).unwrap();
+    assert!(clean(&runner));
+    assert_eq!(repo.git(&["status", "--porcelain"]), "");
 }
