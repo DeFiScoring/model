@@ -1,12 +1,12 @@
 {
   "artifacts": {
     ".github/ci-verdict.json": {
-      "blob": "d2ed5ba2307636f93aa93e71dccf24a7864af87c",
-      "bytes": 2691,
+      "blob": "8e737f7ca59d72285ce3753b2c5305dc5b061bb1",
+      "bytes": 2809,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "6db3710ccf943a66a7e69de2ff0291b5a87c9c0d560a6b6c0f3742bafe5cac54"
+      "sha256": "fe2cfc3c3275b3043cdcc534af32812992ccccf3a2602adedb7646a680104033"
     },
     ".github/workflows/ci.yml": {
       "blob": "3d690714b53881d8fdaac5cd80f1dee9caad56df",
@@ -41,12 +41,12 @@
       "sha256": "1b2f5e5dab1da3d23a53f0a15be7b33bad09165744e8b893e533007873d0304c"
     },
     "docs/architecture/recovery.md": {
-      "blob": "23cb6c5dfc7e437c50ac45060dd8f85a3177c653",
-      "bytes": 25837,
+      "blob": "fb10369c565492ef194d2bb4c30db746c015af45",
+      "bytes": 27063,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "2ee1d55a7a2ee7197c21294ac6af46b60405787a8bcd00b17c32474e835ad1be"
+      "sha256": "62b66389dbfb35009e8d60a35ee4437013d704813383fa590086e7ec0eb7d91d"
     },
     "docs/decisions/cloudflare-network-admission.md": {
       "blob": "c8dc45b9e84e6a7a81e18a0196eeb691c73cba47",
@@ -73,12 +73,12 @@
       "sha256": "ac1ed90e9f49b4a8a024eceac66516e1946ea306bbcdb6fdda22017611a67e2b"
     },
     "docs/intel/admission.md": {
-      "blob": "cc05a8da8c0a4da343d3957cfc38429e8bd56504",
-      "bytes": 7200,
+      "blob": "2df93e7aee3234cc1a1186f1b13a0cd089f198bb",
+      "bytes": 8937,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "484c8e6cf76e32f9e563fb35bb282d62b56b505c43d13d129cc3c3c3f7890010"
+      "sha256": "a12adcad1615038bcc5ee76ce37204d4b836b8329395aa035d29983f99ee13b0"
     },
     "docs/intel/adversarial.md": {
       "blob": "d677acc1fb59c9a400c2b5a54c482fb30935b4f9",
@@ -89,12 +89,12 @@
       "sha256": "496a8d9c001ca320a9b63071314d83f57ac73d7f1545f8599cb4244db360808d"
     },
     "docs/intel/api-surface.md": {
-      "blob": "c5d7667baba12eec7c75ceb2f41ae3457a5de2a3",
-      "bytes": 8818,
+      "blob": "58305217a317f771fcb00c30c454936625a2645c",
+      "bytes": 8776,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "f17fd32f16584e0e46cabbefb7ecff8890d5cef53c3c32673dcf1503bb81e25c"
+      "sha256": "d69bc8a9db4bafc8690470a3b0ff3509fa067f4f929d81f38f666c10333fe1e1"
     },
     "docs/intel/architecture.md": {
       "blob": "514c8ef4bea575050a5b8199eac2c37977019032",
@@ -105,28 +105,28 @@
       "sha256": "9934972dba682d15d3c683b6b66921edd13ee216caec19ab4d8bc99f61d30829"
     },
     "docs/intel/backfill.md": {
-      "blob": "31bf8e2f6413787f541a15298a6047f69f256820",
-      "bytes": 10088,
+      "blob": "673322794e0f665157440db3dc62d505f5f2e936",
+      "bytes": 15113,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "1cd1540475d4290841aa8b9763f237063955bcf3da2650574298e421bb7fb809"
+      "sha256": "daffccd5fa92ce02261aabb89c37bef8f87ee980b859aad9ae36f082fe3670e4"
     },
     "docs/intel/backup-restore.md": {
-      "blob": "3401afa32a3fbe198dce4025be052afaad4a28c5",
-      "bytes": 12372,
+      "blob": "5d053df05841c92f5a01269bbda42d3a9eb855fc",
+      "bytes": 14681,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "ef714b938d89d6519386a45445be67eba6a9d8e1a52a65aa44bf4b14bca61f48"
+      "sha256": "fc907812878c5eb5525533629757d8c7f7b57f9e23ca7cdfa5ddf2eed2bcb668"
     },
     "docs/intel/benchmarks.md": {
-      "blob": "34b895b58fbe6528ee960a705796172d8a84ec49",
-      "bytes": 18398,
+      "blob": "12ff542a78c150a5a3891cf681597467f017490e",
+      "bytes": 18837,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "54e22fdfe328af340fff5b866c5e15855df761beb596cff5aac3d1c60c7aca0f"
+      "sha256": "2eecacdec48bdfac3b19d345a25198e67b41c150bdeb264f3b7dad1cbe210bcf"
     },
     "docs/intel/blockchain-accounting-specialist.md": {
       "blob": "22279801172ccb2db1b6a252ea489d7484613a2b",
@@ -161,124 +161,124 @@
       "sha256": "22c37342f14c3d29bd88db81b878d5f2d5112659289a95aa66eca2728d54c955"
     },
     "docs/intel/ci-instrumentation.md": {
-      "blob": "33c814895179a6f7a04ab607c1efaa600ba62783",
-      "bytes": 19440,
+      "blob": "e004d7573fecdd053f5217fa8b56b62d5f7e062b",
+      "bytes": 20458,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "1c372bc6ca289e3cea9f4bd2dd8260cfb1a9dd571ca7c42899ab495c8a5d14f5"
+      "sha256": "01b0df4c0d857de8096e15e3ba5bc5200c55d38b07c97d0029d5beaf38c6a639"
     },
     "docs/intel/code-graph.md": {
-      "blob": "cbd56066aac69ae80f0a30b8bced5b5780a3b671",
-      "bytes": 6316,
+      "blob": "2a7af1df22cd58560dce15f7e60dea37feb39e94",
+      "bytes": 6377,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "ad9ac4d818fbb48cf879dfee71a22a2f8cea5c08b943e4797c4d98a4bf0ed9b5"
+      "sha256": "dbe4b0472039624c6331cac8635fd9cb7845bd3ebf05e366c1764e93be049858"
     },
     "docs/intel/code-index.md": {
-      "blob": "57bd1c403a948179f487b5d10d392abb7480d8dd",
-      "bytes": 12396,
+      "blob": "fb46c4d767da016ab902ce2c12d71d064a985ee5",
+      "bytes": 12585,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "9b200716768e3884a178cac9a0e5d0962cb7eb80176912be6e0f7b3e685069d2"
+      "sha256": "164655a71e300ee359143c7c6887c84eba5194a474b89283d40a63d34173596a"
     },
     "docs/intel/collector.md": {
-      "blob": "534b68db3b57fb4f504aecf7de14b3c4b090a27b",
-      "bytes": 14371,
+      "blob": "38cede0fca320bcfe7d9df4950eeac4b1d116ce8",
+      "bytes": 20967,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "cebea5a897c1f9093de7761960e402b036322e9b61842bb49fc725b7a3ddd8cf"
+      "sha256": "9e5e7b5e6d440d5ed47f60e7034b7d63ef0d25409e699fbf1e5bfc3e4714c9cb"
     },
     "docs/intel/collector.workflow.example.yml": {
-      "blob": "6798a7fd086ca7eb84691e447488275a6c48f350",
-      "bytes": 1693,
+      "blob": "f001bad2170bf44a819cd52fc4e73d2f5d99e268",
+      "bytes": 2294,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "532246f17cfcd8abba34be9db5b2b9d0ae0dce38ffcc15310e644a7180271234"
+      "sha256": "28917f8541b3a5b22164e22beb8c46c44380e08b2c9dcca927ae6b096c6ef33d"
     },
     "docs/intel/context.md": {
-      "blob": "1ecf1470b7bfeacc20715882101a8880ad6ece79",
-      "bytes": 9401,
+      "blob": "465a7c5fb2302b4e13240d3ecee7bb50c7de7005",
+      "bytes": 14322,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "f2b583117edc56d4ed58ea11c01eb6a8fb96184db66c15c753d60d77404a8a6f"
+      "sha256": "f74b29301375d02cb095083259e7c815f443dfaf7f75917a9f44eea90499f93b"
     },
     "docs/intel/continuous-evaluation.md": {
-      "blob": "f745f8c4c4365eb8087b81d9bca3eb417618d4e4",
-      "bytes": 24296,
+      "blob": "26f5444a4d91758fc887027cd153e137d3f164b9",
+      "bytes": 24439,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "79266960bb146f262b3d7808fd916ddc590bbb2b6bffaef95ef73439d862c261"
+      "sha256": "a4e3c0679a4a71e1c467422a7de8fd3ce8eca6e5853675964794834d027ace34"
     },
     "docs/intel/crosswalk.md": {
-      "blob": "d49c5ad896de75c05f17ca499e75ff9b67cdd57e",
-      "bytes": 8815,
+      "blob": "f11cb735d48f9b9a69ebd0e23cd780336c7cbb18",
+      "bytes": 9393,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "48af8f445eed1862a483c814da8b8a43e62edbc7a510bf2ffe588fef23691bae"
+      "sha256": "4b175c58b38d3591b5cf667982968a89a417f65b2e8a6da14f6ab6887a7c07dd"
     },
     "docs/intel/d1-schema.md": {
-      "blob": "97c9efaea8f8aa3bf81d89fcafc63760c29acd94",
-      "bytes": 9091,
+      "blob": "1d6dd8aac78b1c4a581c597ac2627bd455184744",
+      "bytes": 9944,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "2e262330bd59c8817dfb42deb775bb66587af3a00f5dcaadbf8e0333ebc3389b"
+      "sha256": "c8e760804809789619d8df7fa35ddbc8376e0640fa303a6bc81bb42b5b29a6f1"
     },
     "docs/intel/experience-consolidation.md": {
-      "blob": "1db4bfdf92435ee1a843a61f5d602e9d96b3bb31",
-      "bytes": 7275,
+      "blob": "45e528c9287665f2938e109396d9e3df1020b451",
+      "bytes": 8741,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "d6c67f2d824b1473570e665bb271bb40c520883dc4079b7969dcdb33c2eed1ab"
+      "sha256": "613c5d8e009641ab8d7e950506eb495b42f4c0d6470146ba1c011edf234ebb53"
     },
     "docs/intel/experiment-protocol.md": {
-      "blob": "8ec8c7cef59ae99076782c304ade7a714198872c",
-      "bytes": 7421,
+      "blob": "539529709a98e350070ffeee40bc2d5eb964b326",
+      "bytes": 10039,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "ca5645e7bf3eeb5c8ec926b0010228c1b6092870a91c0d98a095ff7956192e7c"
+      "sha256": "5f36f9561cd74e33551d31c1fa49550af7c5739fdd7622ba36d1773e2e28e642"
     },
     "docs/intel/failure-intelligence.md": {
-      "blob": "33e56cb0c2ce0fc9f06ddedc45bdd71d2e01c70a",
-      "bytes": 26790,
+      "blob": "7a0add663f55a34c2e1b312d03dcbf9e14db89ab",
+      "bytes": 29676,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "69f515a5366f7e8e03649acf403921453d04d70a65e184efbff4f428ca460f59"
+      "sha256": "2886364b5a53a42639698b5801d1704a8bd789571179ccc02e5a86e7a575ac46"
     },
     "docs/intel/failures.md": {
-      "blob": "563031f0b6890ed4346be82569008830ef5f5f77",
-      "bytes": 8246,
+      "blob": "42c78594045667a74c106291b79c3265e0c5be3c",
+      "bytes": 10692,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "65c377e916a4f9599acdf7661cd76d99aa383e4feb9c894e9ba7ce33d300d1b0"
+      "sha256": "b8c1c4f9ca86acbba5df1d6141047e592ecd4d67cd3756df0b96d9d4c0347e3d"
     },
     "docs/intel/financial-invariants.md": {
-      "blob": "db7eec7dbe4c8d87548b376242b1fba4dfa544dc",
-      "bytes": 33150,
+      "blob": "34efe21cf8eaf2fd38859008948ba5d7c27871ee",
+      "bytes": 33155,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "bb4ce62e7c37f126186a09533ed4771ad470415623c610e57d52c7693795a85e"
+      "sha256": "281baae7b711c7a1527691b4b18fa582f532b215e03ff5af4bb588ec0c1e7354"
     },
     "docs/intel/financial-risk-specialist.md": {
-      "blob": "8433c3dff70de1c346a71d686f9138b4034a339b",
-      "bytes": 3189,
+      "blob": "ba59d8629d9d9386602607a6f25e28c87bd36795",
+      "bytes": 3308,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "0488b7ba94d510aeced2e4a9db169aad0c10e4878a55398aa67558afc5889a52"
+      "sha256": "ed74c69fb201d74780b6f6d2c42e158d7c9c4962435457657113d1c95b9189da"
     },
     "docs/intel/finmath.md": {
       "blob": "6261258b91d32cc32fbe014243209d357996c340",
@@ -289,12 +289,12 @@
       "sha256": "9f40b021035595d5375e38ded93f0ff384ef17c87a9a71859dcfe73dd5db1903"
     },
     "docs/intel/hardware.md": {
-      "blob": "6cf711d70846fba6aadc0d25fde15461c276486e",
-      "bytes": 6837,
+      "blob": "ae96db5db28e24c71bfe5f7d62fb1f5c92896732",
+      "bytes": 7940,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "3bb3a9723588bf24f29c9d73cc4d431d05901a5fb55aa688b8943a77516d9597"
+      "sha256": "0f9efef7453937a67cba6fc106eeaa95a1321b9be86f75b162f7d2894be3f73a"
     },
     "docs/intel/heldout-datasets.md": {
       "blob": "23a484d64b734526fc8b976cd8db2d0fb0ee7bbc",
@@ -305,28 +305,28 @@
       "sha256": "986fab8d3e248b911ccb76ead5e1a59f4328ec90e8fcb5aa927ae5d73f1ddf0c"
     },
     "docs/intel/identities.md": {
-      "blob": "54d666bc9fcd288cba4d7e63d9b1f8028c629bfb",
-      "bytes": 8909,
+      "blob": "e286146c6e82666ce097491a9bd15642c98a461c",
+      "bytes": 9801,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "363dc22150b7df96dc77f4bd4ce311b61089fddc658566b1da7d4e38f60cc90c"
+      "sha256": "ad2a2ef93dcd5c74d0d93d61c45976cfab8cfbe6bc219053b62612056390274c"
     },
     "docs/intel/infrastructure.md": {
-      "blob": "ee488eb8a159cd3083415673d111d8763fc4bbbc",
-      "bytes": 24198,
+      "blob": "c5b32a4abf5e330526de545a1dd6e5ad9e185a4d",
+      "bytes": 24864,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "34ea9dc657c62b985195af4ea6ccecd9aa8055c8656a558e46456a98393ac39b"
+      "sha256": "6844fe2091ec89c65a4962eb7bc6404075beff1f141b3eac7e38207c2444e996"
     },
     "docs/intel/ingest-api.md": {
-      "blob": "5bed8b5d15642447072bc9e1eadaf74782f31640",
-      "bytes": 9185,
+      "blob": "a2647f1db26415a0c358e0d15dca5410de013b77",
+      "bytes": 9545,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "baa5c7e1982fdc8c61415f27520dfac122739049f23ef4ce93e90c451869011a"
+      "sha256": "7a1a79bbb6a8e00a385f3c32e7d8da8e7e1928f1f395c1c897ac47e47385b822"
     },
     "docs/intel/ingest-validation.md": {
       "blob": "3da36362ed37dcef4f5cc295f33b75d310931b0e",
@@ -337,76 +337,76 @@
       "sha256": "61d82876b26163cd0313f978873aa11ad789fc7e737fd203d23f39e249dd1af4"
     },
     "docs/intel/isolation.md": {
-      "blob": "0b7fdc06c4fdac31df63f0321086741bfaebbc3d",
-      "bytes": 9658,
+      "blob": "40afaec1f30782bf1213b6f8d79292ca26f75881",
+      "bytes": 10531,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "b8d892023577b1bbd4a292d9606d05406a8716946a0340a2889eb3218d0ec6f2"
+      "sha256": "543e65371f6ee9b99dae33828156c56db9a9b313dabe64a13905ac28726ec1d2"
     },
     "docs/intel/limits-and-shutdown.md": {
-      "blob": "ddcf6f711289b773583a0e4c84f7798a5b8271a2",
-      "bytes": 8636,
+      "blob": "e0c3ce3dd85cbc617fe3bd0ecdad86c68aa41514",
+      "bytes": 9457,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "1fbec9a9815940ad159b5100c8350869957de07d81b5d97471ff787e7acf0020"
+      "sha256": "3aeac68bf545651b6d31d0222be30434a87abbf42d614bdbfcabd32be8ff6910"
     },
     "docs/intel/master-register.md": {
-      "blob": "cb1d5648163eb7255c52720a1d3d47e291bc4d41",
-      "bytes": 11972,
+      "blob": "58a57d1945bfbae65a2c42a90f079ce64c75bf11",
+      "bytes": 13960,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "f19e6ec15ac1a55a1e20482efcc65f72d93667561ba5ab8e4c198cc1bdef1391"
+      "sha256": "dca86c6f61f7a469b215ee26c546c70d9b7b607c7efa79280b17c057447f2bed"
     },
     "docs/intel/model-registry.md": {
-      "blob": "6a706552c0f411581625d19045f732f8d515ea19",
-      "bytes": 8455,
+      "blob": "6c89560716c9d1c448aaf314b4695f7f1d1523db",
+      "bytes": 9295,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "defadf6db72694e9bf31e67c4d4c2e23310001c0509beae527d5842aecb62259"
+      "sha256": "d85aa9e618981caf1edd0d8c28e3679ce61c52294a65875c906321dddffaf22a"
     },
     "docs/intel/model-validation.md": {
-      "blob": "b4b53a989bf593e629566163616760bfac3c2e8e",
-      "bytes": 30390,
+      "blob": "20f8debba8063d8da560172ed39b1d8bcb948f09",
+      "bytes": 30499,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "0f04910eab23296f1ebdd7b3cbcde0dac0e54409f954eddf5edc6d0ffb2c6b47"
+      "sha256": "f6d2862515ef16a0ddc23e9127146381b1cf83e7397174214c0e643e2f972e98"
     },
     "docs/intel/negative-knowledge.md": {
-      "blob": "44ad0ca8a45f510051871ac8f7985cb6501ec3a8",
-      "bytes": 8365,
+      "blob": "b0147c4af453969979755af0e96d47e799453534",
+      "bytes": 8715,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "0103f4479ae2234096aef82ed18b64f872f2eaca767620d5241a233c5dec0dee"
+      "sha256": "be95de580ed2a039febb1506499f2d5c3bd92d2aa7fd6dee7f0331ef72c6fa2d"
     },
     "docs/intel/negative-tests.md": {
-      "blob": "6f1caca2a7d9877aa2e2acdf418c61f5bad18141",
-      "bytes": 9242,
+      "blob": "08e45fa433ccd6fe3f3feffe816aad8caecaeed2",
+      "bytes": 9346,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "3a245726a89a4907418e5dc49c4e4d9f4bd590b59047c9ccafae93b632ef006e"
+      "sha256": "1fe623b28aa5ea389e6f5a0b3a98499e50718e005f4690c2f69a10e7c4db6f6a"
     },
     "docs/intel/numref.md": {
-      "blob": "88f32804e3bbfa3cba5865e7194d453823fc65f3",
-      "bytes": 6770,
+      "blob": "a13d9b0b807b19e0ba995e563e4e190353cb2079",
+      "bytes": 8353,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "25624181ca8c2f1cd5e9798357e2c49b084210782e44d945f32fe811d113600f"
+      "sha256": "eb3e61dd2e409fe8a56861d6a91bb3d41e302bed9e9d17379f4cb6e4cde8fc8a"
     },
     "docs/intel/owner-readiness.md": {
-      "blob": "bbaf0b539d2c889b22bcb9338d1ecb18723afa65",
-      "bytes": 5325,
+      "blob": "0f3af55c3be530eecf5b5b7b17f9fcbd5fa90e48",
+      "bytes": 8747,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "7d8a3bcff57d199657dde7d2ea493493b3f0fca11ac4ff9e237fd7e931a2046a"
+      "sha256": "954cc723e76d373afa2cea6bb811edd2bedfcd31bce2e9433c2e2f80896cbf55"
     },
     "docs/intel/patch-verification.md": {
       "blob": "84916886e785917a9c000d9aed10248772f91452",
@@ -417,28 +417,28 @@
       "sha256": "c244de2cb06c6f8d3388aad24bcfd98819843c9c87f2cc3d4f2c9c720531df83"
     },
     "docs/intel/pipeline.md": {
-      "blob": "ff5ccbba1cf3591e612599d28703853540a9d923",
-      "bytes": 11929,
+      "blob": "57636caf8d21ddf2fa59c7cec765b5efb284f911",
+      "bytes": 12262,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "c73c2e9d577b9c76e23afbc06b379f5b1b2d5ee16dfde6220febfc3487b7c66a"
+      "sha256": "d2b349b11a4f1548dc457dc8f42f82fa4e970e1c8987339fb1ad3346f9a974ff"
     },
     "docs/intel/pr-submission.md": {
-      "blob": "a2dd8e83677b2c26b4cca442579874962afe6588",
-      "bytes": 8792,
+      "blob": "54f7c4526be0ff345918c135bb3a9d2d4e782c63",
+      "bytes": 8892,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "350f7e22e9a94cc3f135f6aff9eea1059a46220f890c0078c495af3d6f203d36"
+      "sha256": "9232fb2fab65da95f71d3ec53f736f7cf60641d3f466f4ab17c4d0635720a4bb"
     },
     "docs/intel/promotion.md": {
-      "blob": "5dab053a707b9a83038d7f84f7f6248e048fbfe1",
-      "bytes": 12863,
+      "blob": "a51415a91c37ff24de5304c3ccd99ff81447c0e4",
+      "bytes": 12892,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "c71edec2c5a0421d97fd9a7ca260e94f424d5dfe1f7881055c965e0c01d0bb2c"
+      "sha256": "57e9c2027b85e473f3f35289b4cd914355ec6822471984525bb2fb99805fd4aa"
     },
     "docs/intel/provisioning-2026-12-20.md": {
       "blob": "a9a8c6b983e005718ce2bb108c954490edfa63a1",
@@ -457,20 +457,20 @@
       "sha256": "aa38cbd96a5ddfbdc67e870305fe9aac3c261ab4be708468e9b3372fefb1c06c"
     },
     "docs/intel/qualification-targets.md": {
-      "blob": "5595ea045edc984b9adf2fbcc77c0f4b74888dea",
-      "bytes": 4261,
+      "blob": "4affa6080b64f772b3a42d2251506d526d2fb8a5",
+      "bytes": 5289,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "f857f7cfb229730e227cd0615f831652aa157940ce228b7cd4a6f759fdb03461"
+      "sha256": "7cd4f9c342d99552e04ad8888e2d111ffaa92f9bf94f81db37c990c960f43381"
     },
     "docs/intel/qualification.md": {
-      "blob": "999d4b0977619abcc5b923ad883d30e6c919a895",
-      "bytes": 9654,
+      "blob": "0864ea0da790cb8a4d20932f16055b9a0c4ec48e",
+      "bytes": 9877,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "00633b90383af1158686e0e3e4c9073bb4e3c6f3e062508f4db3e422924c1700"
+      "sha256": "1fb1d5b16ca0bd4e76c3e2d6495cc43cfacfa7e69041c1e13b783c9e3f0b3ff2"
     },
     "docs/intel/quarantine.md": {
       "blob": "361ad3da23200985bfc6cae1cb9e8d4ebdafef14",
@@ -481,140 +481,140 @@
       "sha256": "af6c643fd3abebe1cfeddd93a9c47c701b63104f9e96e02a42bf7d7471119fae"
     },
     "docs/intel/queue.md": {
-      "blob": "2727a3bbc6d99a9d488ab6318da3877bfbf7dc2b",
-      "bytes": 22961,
+      "blob": "64321d9da66bc0773535cf1fc154658c851aa8a9",
+      "bytes": 23845,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "d7d061b1351ffb359013102ee866cdb730fc9499ce11abd9ae66da771219739a"
+      "sha256": "47143284c1a896d8d0f66d0304328a39c0d14c185329e6ac0aa036b2c62e3aef"
     },
     "docs/intel/r2-cas.md": {
-      "blob": "f6286986b7c58aa7e493748ccf6726e60d964e99",
-      "bytes": 6913,
+      "blob": "9099e2594fa503198c320dccbe5f77873c1910eb",
+      "bytes": 6966,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "c2e8e3c564dac46cf98f8e5f56df6edc684c19f1fb666e4970caa97d5d42d786"
+      "sha256": "7478baf473d4722ca4ff4eb29075f46f411b90d4eb58d7d247c7071caf6de37b"
     },
     "docs/intel/redaction.md": {
-      "blob": "3d7804a44edf39dd0ed58f01aefa0c933e002e46",
-      "bytes": 10535,
+      "blob": "d98b8921ed2fb3ae0c21114fc5dc0450ab3893ba",
+      "bytes": 11785,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "4a2183737292c03b7e288b03c069af942c8fc17ec5d90f2c7025a6ae254811cc"
+      "sha256": "fdd93c81268885879ffbb4ecd19205216e2879f2ba179d59540918c973fec82d"
     },
     "docs/intel/regression-fixtures.md": {
-      "blob": "73858a5a88951fbcf2d281d1a4a7f9099b54a6de",
-      "bytes": 11643,
+      "blob": "0263e8d501da099ddbb4f4e0b84deee8a3c45875",
+      "bytes": 11820,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "1d88a95c2ca4e053bac0ab1921fe762a149cd5b004f58fcc905843b32ef804af"
+      "sha256": "54116fdbabbf4bb9f6e6529439869670e95a1b26a1b522d2e918cb2080956bd8"
     },
     "docs/intel/release-channel.md": {
-      "blob": "c33f575e828773271c0f1b1c9460961759a3d149",
-      "bytes": 7505,
+      "blob": "65602de775d9b491833e7342b501e4dd9a784268",
+      "bytes": 7929,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "591163e0a11b2595b5fb6d7b16bbac5cc8cabecac71f1bc53621c80ac554e278"
+      "sha256": "19720d13ee82c16864b3eedbd96024f3744d11aa25ef404e652ee1807536b856"
     },
     "docs/intel/releases.md": {
-      "blob": "d2c2330e8a4f5ab69914bd4810c685ec65ca4315",
-      "bytes": 6379,
+      "blob": "8bad891d8c1c75e1c1761bd11eb594adf9aa4636",
+      "bytes": 13644,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "452298697585c76d5e7fba57d6b0128486adf8291728414e4b39b59bd8b5a1c0"
+      "sha256": "1cfe08608f26077c54b1441966bd1c5e4bb6bf2ba0daa6c471bbc65cdf554d7c"
     },
     "docs/intel/repair-replay.md": {
-      "blob": "80430342867ade30d33bb71eb61d85d9198ca96c",
-      "bytes": 16385,
+      "blob": "5f737c54fd9c65a6d952dec903b8720f64a6a1bf",
+      "bytes": 19284,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "7133d872b11ac58d78288aff52deea5d2a715fce8bfa6b39f996345e4931a4b0"
+      "sha256": "8be7a723a98181dafb9876bf1b1df8de8ace95a8d721172562cdef687aa1e237"
     },
     "docs/intel/repo-index.md": {
-      "blob": "41a5c19762ed22e6fdb243efaf8b29267dd21eb2",
-      "bytes": 7985,
+      "blob": "d5900c4b899b7db249e26463a023a2544bab0d4b",
+      "bytes": 7943,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "c7e601867018ce1303be13c119a7538866bc14e60f2bb72a08993ce16ebafc18"
+      "sha256": "b754033dbadaddfd3f804428d0bbaa1e0cb87d8159719a362c26b21e564e14e9"
     },
     "docs/intel/repository-comprehension.md": {
-      "blob": "571213d51d88d7c9ebbe82d45d7a4bc1c70fa4e0",
-      "bytes": 4917,
+      "blob": "9127e4d09e07501fb1b9439f281432ebf3926260",
+      "bytes": 5747,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "5f4d9ad338ec85058d13b48fde196a996eb1353dd70cae076c9ec1db731a2fda"
+      "sha256": "86967cfa2a1d20071ca2e4231359d4ee250f419507e14dbaeaf893fb16ac0c92"
     },
     "docs/intel/resources.md": {
-      "blob": "4c6df75c4585a92ca5d995ea52200c7ae1e775d9",
-      "bytes": 7092,
+      "blob": "f4ac3b99d986db931d2f6e768b8fc553a201d12b",
+      "bytes": 7127,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "fa321c030004037d087ce4629c055bd502b7c38d75778381103a0c0026385573"
+      "sha256": "431741106fe0207b0b81b3ac91c1e19d7416a46c8e49f956206e20fc8286bedd"
     },
     "docs/intel/retrieval.md": {
-      "blob": "a90cbff1a142b2a6c41f338566b4ef5a26c824e6",
-      "bytes": 8092,
+      "blob": "7affcb6c3d2ea9cc8327f2ca66236ccb3b0196ef",
+      "bytes": 12222,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "f7604adc23e224a2ac2118b6aec07f65535f3c4dbb9ba54d5e6fc724e8fc084c"
+      "sha256": "e0f2283f148109d1ae13952c7917d8dfc959f939dfbef2e3929674d427c3e453"
     },
     "docs/intel/reviewers.md": {
-      "blob": "d8d2e90c17e39e861a600ac738b3ce0a5257d530",
-      "bytes": 7908,
+      "blob": "eedb78c90a4b9d3efd459946eb31881810e99b07",
+      "bytes": 8023,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "bc065fd87587704b151a30209afa42231070cc348d2904d364ae74a5d0b9dd50"
+      "sha256": "7e22d8c62a58a68141b3d428fa53fb20a6ecc682006ed29aa314360ccce08b9f"
     },
     "docs/intel/revocation.md": {
-      "blob": "2c11f1a223e4c74f78d98771aca752d44cfbdeee",
-      "bytes": 8856,
+      "blob": "628eaff79e42059424d1b0f1c6a19e0b55f2bbab",
+      "bytes": 10699,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "0d6435d13a0117bbbd41522b045c8b28e1036986c1a72e63e431776c6b6d841d"
+      "sha256": "211323343b472fecb15f8738171603989adac1fe54a027796db4ccdddce0555c"
     },
     "docs/intel/rights.md": {
-      "blob": "c588fc976a4705795895b8e0f17e54097f1bfc12",
-      "bytes": 7484,
+      "blob": "2bb89f4d70c1e94b46979e3b2ed8c4a2c8ba8c36",
+      "bytes": 7423,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "af6b1fd8f9d6b4f22303adaf4b365cb57df1af7f7d5e626eb9fce872a373b93d"
+      "sha256": "7c027fc747301ac913b2706c483aa0c488c98628ce54bba30473417d25642e75"
     },
     "docs/intel/routing.md": {
-      "blob": "1bb13b2f6c6a2e9770c24117c2b710d71ca90ea8",
-      "bytes": 7846,
+      "blob": "f1e792c6771a681d923249914745e0164a0e1c80",
+      "bytes": 10243,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "e91effff0b0f6d549bd3475440aaa797ce8324ac1491ba2069b4c5117b112eff"
+      "sha256": "9a5f79f553ec65bc99eee9cbadf4c371a76872cad989c720703664b021a96997"
     },
     "docs/intel/runtime.md": {
-      "blob": "64e313764536c05be41f403dd5b6e7a36fe8af6a",
-      "bytes": 12181,
+      "blob": "01185ad1e5c9b5cb6fe779900882df7abc076960",
+      "bytes": 12095,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "83a40b3ea23f8661d3650b569d8fe6d586830db14e8b444e388019b569183881"
+      "sha256": "847f7e9c4d4400205db61703772dbaccc7bd3faab67ca740c7eb5c1e522719d1"
     },
     "docs/intel/sandbox.md": {
-      "blob": "3d3cd4082ab522e7a9bfef4c41656b8c99634b99",
-      "bytes": 17999,
+      "blob": "6093bdd583742dd4e6e6ae51e649ac69e10b7674",
+      "bytes": 18117,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "a580a984ce55c6ad84ec4f4975b764e86fb447e2c12aa468203e5096aaae5248"
+      "sha256": "aa0d1e52830640ebd5aca9e23c0402b783d503bc0d2d77a5927a76b82de4e8ee"
     },
     "docs/intel/secure-coding-specialist.md": {
       "blob": "a1b369a33531fd16d7c2eb9fc1e0aa44e0f39f6d",
@@ -625,36 +625,36 @@
       "sha256": "f1f788bbedf09efd5c6b2290b4ea5d91afe2f599ca48b71387794dba6de2b677"
     },
     "docs/intel/signatures.md": {
-      "blob": "ff5cf868ed9bcb141851aba0926114bb9d744060",
-      "bytes": 17676,
+      "blob": "b43e2c1f3269a7c82e345b64a0328c30cc0498cf",
+      "bytes": 17898,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "d00ec6a4f3907b389b12a3b245ec1acaee2547f5021ef2eab270c0666701ad2d"
+      "sha256": "3a9b64b1c03fb9a490300ce1453f9dd1fb6b240c91d907cf996169f5e5d8f0fa"
     },
     "docs/intel/stress-benchmarks.md": {
-      "blob": "747996186a6af3d97561b1392391cd1f1fe97488",
-      "bytes": 41372,
+      "blob": "c5732491e6d7c83db72fefa06b5a25e3c05599ad",
+      "bytes": 41386,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "cc5f0a3274e1cff594f12bfc76404142f3d05a701fee856e3dbb498d5c39c9ff"
+      "sha256": "5bf2d85b084cbb69d8fe085d525328330bf498d46dd95bfc320d0f3e32928d60"
     },
     "docs/intel/sync.md": {
-      "blob": "67d4a341d6dfb679787aabbcbe88e26a0824ec33",
-      "bytes": 11814,
+      "blob": "76ea06b3cdc9224bedd17cc669685ab5dd63d67f",
+      "bytes": 16477,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "7ca183d3dcec6ef76c717915ebc9df0acb80f14dd7e71dd68007b6a8e2624e1f"
+      "sha256": "f822aed8311fa587fbbca18574d73705a2e6071a2fd53c007eb5c9fe7ad77540"
     },
     "docs/intel/test-map.md": {
-      "blob": "51946fcbcfc56ad898659131886c584e73a5aedc",
-      "bytes": 8584,
+      "blob": "00f8e9be09720bc305d693b03fdd3a5e73383786",
+      "bytes": 8598,
       "pending_prs": [],
       "presence": "present",
       "role": "doc",
-      "sha256": "275ff60cf2b8ffe40bf331865eb31e84a739bff1363d2a732ce47f5f8b58caef"
+      "sha256": "360587b5e01a629d610453f22bbfac654a2d80f473336f1b4bf57f452cfb4948"
     },
     "docs/intel/testing-verification-specialist.md": {
       "blob": "0bc8c02108b666051f9cc4fce1076d269b5e49ba",
@@ -713,20 +713,20 @@
       "sha256": "b4de09fff169adb4a3e9c0e92a81c4ba6e1d9c43842dbdfcef57734dad3df821"
     },
     "scripts/intel-infra-check.mjs": {
-      "blob": "0d9de61845a1f018c73c0595d64c30be9cc73213",
-      "bytes": 10299,
+      "blob": "6a55f34a2c0d9883d0aea8df02b3207aaa914fc7",
+      "bytes": 10274,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "0317e5f986d85c33b8791e6146c8447902a1b4ec5495098965cf86d09fbd1d80"
+      "sha256": "9d44f1afa502da3f707ea5440bfa66392c6efe8c21ed0bb2215df154dad2b7bb"
     },
     "scripts/intel-isolation-check.mjs": {
-      "blob": "004ade7614119fcc89a737f88061d6718a3cb6e5",
-      "bytes": 7485,
+      "blob": "0808efecb3e043d1ca359acf2c50f772c2304bad",
+      "bytes": 8217,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "f6c833b9110b76f0c12ecd70bcf927bb90f99e53b13d58e30c4ad5aaf727605a"
+      "sha256": "ef9fa9ecf00860f01e60649226b45176a7a90beaa8b30c6c761509d5dfde7c25"
     },
     "scripts/intel-secret-scan.mjs": {
       "blob": "a75c9342dfc8e40ef05cafb91772670ba709b3fc",
@@ -737,28 +737,28 @@
       "sha256": "8a27e4d3a4c67c9fbdc50fbb92f9d80ce42f1aca3fe01c4eb079cec6eebf07fe"
     },
     "test/ai-narrative.mjs": {
-      "blob": "d9ec9f53f2324fd5987da90be2f2638049a9d301",
-      "bytes": 22529,
+      "blob": "1f042cff0ae0aab1bc60215c7fd1310d78f272a7",
+      "bytes": 26006,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "64562e07b4b4d88cca49f9615970559a9e7d873050f7cd06f0f2b50ffca1eccb"
+      "sha256": "aeb4bcea4ba0796ef6928c58ec3898d27790ed290e0599031611db3aaa58a9ed"
     },
     "test/alert-pipeline.mjs": {
-      "blob": "dbbe5af4836c71cd18a7e08e6cf33626975e9073",
-      "bytes": 16746,
+      "blob": "1d627febf24a571b7b0600314b875ccd74448829",
+      "bytes": 19172,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "f9ef83f4beba13553d626755a9199096efee9cfee553f780c65daed3f4aaf003"
+      "sha256": "d91bdca37dc912fe1fc281e0d5f0a5df1674a2a985d20dd7ef2d103672922f5c"
     },
     "test/chain-conformance.mjs": {
-      "blob": "05d7e3eff2c86ac8235e6db28852b30c485b9a04",
-      "bytes": 9804,
+      "blob": "0771ac6b5f003bc39aca537a9cd900a3cbf5f7cc",
+      "bytes": 12020,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "09cf18458f95b5a9360b051d6f587e213690649cb1d31f9754cabbdbf26ba124"
+      "sha256": "149b895a1a93112906bcf8a5be31eb85595e1fd8c17da3ad3c3a7f82086d247a"
     },
     "test/ci-intel-coverage.mjs": {
       "blob": "29a142c9c3743cc2b6be678441ac858566b9a7aa",
@@ -769,12 +769,12 @@
       "sha256": "a36e8f6545bee1139fec6e7df133ea4bb40922b5c73624be0db94252b5562948"
     },
     "test/ci-intel-emit.mjs": {
-      "blob": "5dee9e18c3e4163b8442665be3fdc3ad6366db1f",
-      "bytes": 29669,
+      "blob": "60e2589890e6b682f3812914d5da582223567a1c",
+      "bytes": 34786,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "4755b61a4b5034625e54f2740db3f10a9ae5b6a6335b34fb08212879ccf4db77"
+      "sha256": "0c88293b2ff4e08e93b8a7a9b50d65d51981965dd5763fe02825b1b1007e712b"
     },
     "test/ci-intel-schema.mjs": {
       "blob": "8dbfd79e603575caa6ee0279226daabc7ec4d357",
@@ -809,12 +809,12 @@
       "sha256": "6a0859b4363342241a1c05e1ca571e7a3553eccbaca99e0ef9d7194246f8ce19"
     },
     "test/intel-admission.mjs": {
-      "blob": "468f7379d89d496d811ae9a3f5ca8496b9ecb41c",
-      "bytes": 30977,
+      "blob": "2a6a4eaa70304905eb30bde9209b8a83b7e7ac44",
+      "bytes": 37606,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "6eae55121189fbce12ddd28ea02fa0044e67b08fbe7b55bf17c2ba93346b3d14"
+      "sha256": "129a58c7f7509833fd0245861df3532d6601a6c1c8d83bf8134523e1b3dcd4fb"
     },
     "test/intel-adversarial.mjs": {
       "blob": "49303deea6d72295ef906a80822c62896d3c987c",
@@ -841,52 +841,52 @@
       "sha256": "24b3f21cb9b64d90c01bffe96dc9c950d7ac87fab6cde51165d03fded3a89b2a"
     },
     "test/intel-backfill.mjs": {
-      "blob": "8a7f8d08734aba0e5abf4b96941fa2267c538deb",
-      "bytes": 33165,
+      "blob": "24fcb36306397af29889164115044b23dcb9aa8c",
+      "bytes": 45922,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "a3bc3fd4943a36b90f3e5236c5190fc34c3778967a92a6cac8ef324c0b98dc7c"
+      "sha256": "065b7a7a881b4a2da5bd4e04ae722113c83f728e03f36be536a47ac51de5b8ee"
     },
     "test/intel-backup.mjs": {
-      "blob": "7c9f5a0f61cd0ce002d12cf103f919ed77604645",
-      "bytes": 41102,
+      "blob": "26cbb50e2c10e0e19faf9f207875cbfafd793f7a",
+      "bytes": 44523,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "5cdf86c02e588ca0ce1110842f6a35b8e4cc89fd512455d3377e28e65a9366d0"
+      "sha256": "7ec0241ba3b9c99ef28b2bfe0f3923d59be91a084007b331ad5220e2ae0ddcc4"
     },
     "test/intel-bench.mjs": {
-      "blob": "24be8ddae2e296186e675a0594ddbe8d908821f5",
-      "bytes": 43412,
+      "blob": "bca2fd5c22eb532a4fa12b34d26fedb533a2f198",
+      "bytes": 47039,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "b74e99a70152af4bcf1c1289f99824d68cd40a52618585cf26d010462e5742dc"
+      "sha256": "8332afc3a8b364780a34f2088c54f5852fcd8479e0dec7d9ca3a0a815ffe8d95"
     },
     "test/intel-blockchain-accounting-specialist.mjs": {
-      "blob": "beac165c46de60e1d58ab361fcb2116927f8b48b",
-      "bytes": 19799,
+      "blob": "29a90270751da05e484b03a3417c3c7411fba4d9",
+      "bytes": 21854,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "00916ac41839a5be78af59abde9745e2ebe3220c661ebba467711a214d349d41"
+      "sha256": "5e16343c7a697dee0b525069597a70510492728f80c9176c178e23a201e90ced"
     },
     "test/intel-chainacct.mjs": {
-      "blob": "0d3b683ac877b5a289e6ba1f26623be09f038084",
-      "bytes": 38452,
+      "blob": "da971a35d92193f297a58f9b458aa92312aa6a18",
+      "bytes": 39315,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "c3ac356d711b249082c4ce0a49dc5169f66a863603d16fc9514afc06f2971a34"
+      "sha256": "a888f3347d47c1d34c17fe99ef595ed4f9056514442cb66d4d4be2333196ad1c"
     },
     "test/intel-channel-store.mjs": {
-      "blob": "4f78b213c2f21d97907257e2c52a1a8e0495d272",
-      "bytes": 31796,
+      "blob": "b45e91a92f21c7376aba33dd8542fa96621a18a7",
+      "bytes": 31891,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "fa05697e7a9c17fea01aaeb5ec2ba480ed34cc129baa2ca32025e8bfeac327da"
+      "sha256": "1c92af3dd596e3c77f55edc1230a929f04aba9758fa78683a08213cb64b878d0"
     },
     "test/intel-ci-debugging-repair-specialist.mjs": {
       "blob": "f5224030f8330340b6cd4ba9cfdf827b00fea239",
@@ -897,108 +897,108 @@
       "sha256": "8f0602c5c07b20c8234cc1cbb71ff40fc593dc5a51a3ce401b2959e7e2350f30"
     },
     "test/intel-code-graph.mjs": {
-      "blob": "ee244d6323428296ce3915702f071e8567a74052",
-      "bytes": 24356,
+      "blob": "4954d514cb5326bb19fb9f798ebf981cb31e2d6c",
+      "bytes": 24429,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "5fb48fc7fab5e166c4259fb0ba240d38da8da42f05fcadf8dfc50f3c8cd48c2b"
+      "sha256": "9d5dd6f140c473dbeb18281e571354f86365a29967e3fb23fb83f2d5c674d985"
     },
     "test/intel-code-index.mjs": {
-      "blob": "9a67b07ac780936138afe6a71407c74760d11133",
-      "bytes": 28787,
+      "blob": "1f2a2ecc9f3da0ccd17199edbd094082b29fbe0f",
+      "bytes": 31801,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "6960ea1fef3d114cdc63ed03013e724a445eba7ef5678fd7f4294de272c3b640"
+      "sha256": "cb339e84c126dd18809e6b9fd1c40f025622e996920e0b9faebf4d820da54c90"
     },
     "test/intel-collector.mjs": {
-      "blob": "12ae9b22cf971ece23e3ac885e86e56de7c44192",
-      "bytes": 48639,
+      "blob": "23f5ac512a64abf152b0be2b3068a950c792f8e7",
+      "bytes": 56001,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "580fd12d64d052c6af0dec004d0f4eaf8a86e009f4f7b7acb600a677f67d4e61"
+      "sha256": "c4c9162581b6836924909eb75a166062bad04142b4186dd9624367ec609c7372"
     },
     "test/intel-context.mjs": {
-      "blob": "6e167ca9583cb7b01242a527800bc1ce1809b7d3",
-      "bytes": 31566,
+      "blob": "c9688244c4760e56e3ba66ad1439e34d4b394396",
+      "bytes": 35859,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "fc5b80c84e1737b1495556ff60749463859444e9c46c19f1b719cde2870293c1"
+      "sha256": "1b09f7d6ba805513eff48f8376d1823b380bc26a1f41e19b152d7f21f9f155f7"
     },
     "test/intel-crosswalk.mjs": {
-      "blob": "db2f083312c3e631ee5f1cda2c2d6a42c9c1a3fc",
-      "bytes": 30472,
+      "blob": "bcf527ed777af089ad08bb0725417aa72538b742",
+      "bytes": 36580,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "a51eec273b9f2754f14e27a5e2dc2ab1705f1b902cc35b26ceca6e8e22e18b6d"
+      "sha256": "824bffb9927664d78197dc7bfb87d1c5d30cfe2b0be4bd8a8cd2103dabbabcba"
     },
     "test/intel-curriculum.mjs": {
-      "blob": "de897920c396622c3ee5a35554770bdd4a600bee",
-      "bytes": 24825,
+      "blob": "4684f70e25f677dad93e5f2ec2f391fce9e0f22f",
+      "bytes": 25021,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "6f8c7ced39455048087b479daf0bf945d4df5c98f1d7e87f8e12bee2b153d578"
+      "sha256": "66debfcf8662d7aa4fa0c70713d5df2453df5b6bb7cb2729cfefd9f842f37899"
     },
     "test/intel-d1-schema.mjs": {
-      "blob": "6043f57295ccb27dde6d13ffb9973bd7c05c2d98",
-      "bytes": 33441,
+      "blob": "9a969522625d3cee9fc4c35a15f171cccce78c3c",
+      "bytes": 36747,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "92336b0e1ec2eee032c7d8922b95bc4f3ed1ca4a9f835f294b5f2f9ee931a580"
+      "sha256": "63b7237447e3868cab41a07504842cb23160af0b2ab6b16ac828ad43a7f048d3"
     },
     "test/intel-experience-consolidation.mjs": {
-      "blob": "357e6822750bd038f2075825b2919b6f8a3a780e",
-      "bytes": 24029,
+      "blob": "c54dd3259f0b4afe92f2530dfe26aef47345fb92",
+      "bytes": 38026,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "ac62af6f352f70de6a39f843a42ad712041aaed7d7a6d1007ac94cce02c7b4df"
+      "sha256": "5fab5f0f99f84028eef43cd5c8d90040cdbbd8332ad2bfafbeeca8932b77db3f"
     },
     "test/intel-experiment-protocol.mjs": {
-      "blob": "496cca19a704bf9933400f95954e872358bbb50f",
-      "bytes": 17847,
+      "blob": "b346845b543c407550db015e3f4c8b172c129cf2",
+      "bytes": 23625,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "c7c315942b794579085d9f669e366bcb004229830638f1ee926e0167d4bcfab9"
+      "sha256": "41dbc5dc9749a645503fc88c45e4176b759d57132b677b331cc86d294f52befe"
     },
     "test/intel-failure-dossier.mjs": {
-      "blob": "19068b9f07304cddd8a51b212ec15b04f36a37af",
-      "bytes": 16128,
+      "blob": "c38e5025fbb22ceb36e4d725984b18c7048c32a8",
+      "bytes": 33433,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "eda3670814546df00279f0a92f7eedc84ae9d8fd5cce1bd9e0d6d3afc729811e"
+      "sha256": "5040b9e7051334748424de452a13eead88783bebb5ce0d6172b3c90dde6cdd9d"
     },
     "test/intel-failure-fingerprint.mjs": {
-      "blob": "8bd3b5762651e1d57cc6ce495078d2f050bed234",
-      "bytes": 15889,
+      "blob": "731b5988d3c20557c786c85ddfe16d58a26e3714",
+      "bytes": 18058,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "e92e13a4b2194a6021aaee85875e8fd987b04232d4375cfb89daeec2969c940a"
+      "sha256": "74d2d7ef95685257bf4f87e764de117370c94a1c423f2a87d351cc352a71a7f2"
     },
     "test/intel-failures.mjs": {
-      "blob": "62d8d5970987bbd1b4c5246c9358584b88d048a4",
-      "bytes": 21772,
+      "blob": "f38f220ca256e3027913a0ea9aa7e890336809a2",
+      "bytes": 25140,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "13b4f3ed0123c03f9b795836b076f2f0b02eb778257eef9da02e42f623a3ef7e"
+      "sha256": "e15b0b41732610609c8f3248a0fcfb6dd59cf47572a771afc2eb8648d3f132b7"
     },
     "test/intel-financial-invariants.mjs": {
-      "blob": "dfc1aec6bc0562368d9535603bf88b6c0784a3dd",
-      "bytes": 50751,
+      "blob": "ad24ec54daf6f2eaaf28fe4d40f72f777f67179c",
+      "bytes": 52727,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "1be33040984c970d94eb863a53b23f8e6aee1d21c314610e77cba9297765d7b4"
+      "sha256": "c7b42781fa196503cde2ee57dfc296c17feacdc7eaf574283a65f184eff327e6"
     },
     "test/intel-financial-risk-specialist.mjs": {
       "blob": "dac119b9682f3e2608faa2a275244f994920c7a9",
@@ -1009,20 +1009,20 @@
       "sha256": "10751e120186fb3395f865d4bdcfd41ebf7ab9906da52340623ee305435568b0"
     },
     "test/intel-finmath.mjs": {
-      "blob": "2d829d00a800f87e02c19dcc7b72ce794b4caf3d",
-      "bytes": 32130,
+      "blob": "4e3513e786acf0f3186315114f59ab9cbd1c987c",
+      "bytes": 32217,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "c5fbe9e8e9803bb8f9c05c7883e7b1dd2768be89f03bf062ddebbde24b028782"
+      "sha256": "56000f67d4c384bc51a2ee119338bfc1c8ce4ae4d3842a88495c879b22d69eb0"
     },
     "test/intel-hardware.mjs": {
-      "blob": "6e08698efdfde70c1ab4db35332aa2c02642fb6e",
-      "bytes": 20184,
+      "blob": "dbea483bda05bb9354e2bf5b83c323d0b40f9619",
+      "bytes": 23705,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "c9a3e97e63f792a85a116b04fd337d6ae6d7250dbeb1758c9c32420fd44e0b9e"
+      "sha256": "4c32f3514c38d05fe3e65e36fb1389839e1203ca3dac20eb9fe76d29b39f0752"
     },
     "test/intel-heldout-datasets.mjs": {
       "blob": "11fa775308ad26b416253f6c39560993b203f0c8",
@@ -1041,52 +1041,52 @@
       "sha256": "d36de6d2ddd06a0eafef342d26eaf6bd96cafa0729a38f546a8e70938353944e"
     },
     "test/intel-identities.mjs": {
-      "blob": "3ae46f13ea042ca4e153c5ffe38b6ebabc7ca81e",
-      "bytes": 21530,
+      "blob": "d3db12fb1a18f5192831c419c3863caf8d46c6f3",
+      "bytes": 22702,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "015cff23a43f44b1169514e65a3b7f2e6806888c21bedeec6e9e2189557dfbfe"
+      "sha256": "48222fcaa93fe887556e2f15765e9eb6aa8473b24a388830b7ba4d9ee81202ec"
     },
     "test/intel-improvement-cycle.mjs": {
-      "blob": "d37915300bf82a9fd89e81e94b9b23b0bd200b0f",
-      "bytes": 20482,
+      "blob": "bae1898902650804c58e3eb3cb43ef4be3bda803",
+      "bytes": 20501,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "5ab2284e7f62e3fc6f2d52613da6efd253545cac9ad32de6f9b370bed2944fbe"
+      "sha256": "b2ac4de4fed87b16582ec6be5178d24ff83cebe418f59b54cfaba9ae6e290da9"
     },
     "test/intel-infra.mjs": {
-      "blob": "6552a36e9a8c0f868cc52589574528b53f04ae0c",
-      "bytes": 77773,
+      "blob": "62ae5c030e859757bf21855330a501733711b27a",
+      "bytes": 82959,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "cf3c33a241162399f9d756d4418f2c008fba9596a8641887a9654134b6da4e65"
+      "sha256": "a42787541049c1e433ed7151f232db3ad874e1a839254a8320a59cac0b52d101"
     },
     "test/intel-ingest.mjs": {
-      "blob": "4cc7c42568d3b968f4c5f28914a01d78b587e6a9",
-      "bytes": 25500,
+      "blob": "9396a7bfd7d2aff1c90f6240a9455998b8574eb2",
+      "bytes": 26785,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "1de043668c93c3a52117c2c50f2abc1a4ee5af37bc85b5601f0a10014c433756"
+      "sha256": "be647a38a0d90f7f01e66b67132a1aef16e4aa186c3ba9c6471b4a379108cc41"
     },
     "test/intel-isolation.mjs": {
-      "blob": "43a2ebceec56e8f158caf1163609ca9112c38a82",
-      "bytes": 31782,
+      "blob": "f1bcd9cedba6a9dc6ef7195b09ad124fbf0343e0",
+      "bytes": 35365,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "638cc5a21632fa4b02bdf7b2da196dbc0246e2a1e4d391463e308fce8c626939"
+      "sha256": "a2270ff31f664c30dce9be1763c12ffdaa140d790a3f274357fca286093c3f09"
     },
     "test/intel-knowledge.mjs": {
-      "blob": "81cee2be350cb492e68ca92f1203ed8f9c38ca57",
-      "bytes": 19986,
+      "blob": "255fa550827592df9953bb35cc2142f472eb2c95",
+      "bytes": 29650,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "542ff5708ae6b9b3b9bbce1d18a51233a362f1b934e7b902f9371efb94215903"
+      "sha256": "f54f73a2af2eecbf284a43a5dd004c91ba0c10251d5a202e15f9114866c96a6b"
     },
     "test/intel-limits.mjs": {
       "blob": "94927893ac58a06783c4f7b6aadebb4385723df7",
@@ -1105,36 +1105,36 @@
       "sha256": "adeca6e06d4ab67cc38e6722f890eada69f892b1c3a4b0357aef67b4b32a8986"
     },
     "test/intel-master-register.mjs": {
-      "blob": "7c5f3ecbdaf96e0e73417f3e51e6e42a2272e732",
-      "bytes": 41692,
+      "blob": "a89d6d2733111820c2864615db9dd33a544d11c2",
+      "bytes": 46512,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "5811516215652f4b601b13c937836e85ecd477fe6f67293aaacaf5eca0f686ba"
+      "sha256": "1f278f50e106e360ab9c0711b82b1664a30887d80628b71705ce8f6750389b1e"
     },
     "test/intel-model-registry.mjs": {
-      "blob": "9a81142bb3c80d9a592760bf550ffff8cdd8a12b",
-      "bytes": 32375,
+      "blob": "92466ceb8c0a6da62fbfd03092603ec9889be74a",
+      "bytes": 33756,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "51742087a7b1ddb7e8cb35e6da76f8930a4a97c13f22c22279f080d82a1d5a33"
+      "sha256": "7c6aca84a431ce79f9650dfbba3312708ec3acc2685f0eedf8d74a8d3761ae3c"
     },
     "test/intel-model-validation.mjs": {
-      "blob": "947c873ede5dd79363452c9f9b7ffcf6a9c291e1",
-      "bytes": 104001,
+      "blob": "3971b4c7658b8d515f773d3485c2cf0815013cfd",
+      "bytes": 110564,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "79171a68aa750c46ccfad46bc37cf78b39514c1c0117235872b7b928c0a1c9a4"
+      "sha256": "69935522ac1501ef011d70772ac6352f0ccd0d133960f0c6af5dc36d130ec5ae"
     },
     "test/intel-negative-knowledge.mjs": {
-      "blob": "e40947bd29c41bd95287538f30e582ceed447800",
-      "bytes": 30880,
+      "blob": "232347b032edcfd34046aeb0231514abf5fb5ad0",
+      "bytes": 33600,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "0a2662c92b7c68d3cfdd007ba9b6c0ce920a3d728aff877d21bee11679ff8bd7"
+      "sha256": "a7994e1a17d44af0ac8852481c43350d2480ebcd822cf2979a84aab17656dc5c"
     },
     "test/intel-negative-suite.mjs": {
       "blob": "031a28b5fc225f3b7c12e07602358d125b5c3b7c",
@@ -1145,12 +1145,12 @@
       "sha256": "25967a2e030faae006239a0a352afb580f744e27b16af75fe8ee31271a3a3be0"
     },
     "test/intel-numref.mjs": {
-      "blob": "6f57e8908cec5d97d83453d984bbc9ace4c5cdf0",
-      "bytes": 23970,
+      "blob": "b9b0df353dc1a313339487250f976b3bb76cc46f",
+      "bytes": 28144,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "4b2ca038fc80387c6c2c2bf6dff7452da4b4f949b5ec7b9fc448fa3fbe7a3056"
+      "sha256": "0cebe3928b3e515bab8e6a97be694768042ec433f2436692639683dfdeb4b936"
     },
     "test/intel-patch-verification.mjs": {
       "blob": "2b3abb15a00f00085a3d8998d5e5fb5a0d2da38f",
@@ -1161,44 +1161,44 @@
       "sha256": "4af1590e00416debcd7c9f4d4f881dfa5b92597a9d70da74ee263f9af5799490"
     },
     "test/intel-pipeline.mjs": {
-      "blob": "de1bdf9ff51060cb354e61ddc27c18bf2850dd62",
-      "bytes": 74167,
+      "blob": "c390622740cfa87ee71084edcf6f10ed0b80e26f",
+      "bytes": 75609,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "7a5cd135c7a83a5e1e12f1dd623535d67d4793337b1eead2caf97d13eef607c3"
+      "sha256": "7abb1cf8f5ca2de714b70962598a0aa12c98f2cf78077f0babd2a6d6347e855f"
     },
     "test/intel-pr-submit.mjs": {
-      "blob": "97b1ad772f375bf7301b94d119d5d4783f83bca4",
-      "bytes": 28350,
+      "blob": "78c6108d60e1cac44a41fb339b894c10cae686c8",
+      "bytes": 29542,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "5ad2c194516f8d76bcdf37e9d000a49c8d10b61e89550317e8391b592d3d3951"
+      "sha256": "d5b00f0da6a0e331e140151e930285c303cfd8dd67f3f8d454f858158641f9a4"
     },
     "test/intel-promotion.mjs": {
-      "blob": "880643a328a37ae41b0913a9a5df7f1d6697f610",
-      "bytes": 27576,
+      "blob": "5968e68505a132176623c1e28e1b18cae2e708ac",
+      "bytes": 27857,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "8409c921bb1ef958c792990e0ee34b3c2578811ee0c678fead22686d1b05b0de"
+      "sha256": "2d8eee94b9e68882232b3dad5adbaaab5be5bcc24e553147ef0bfd46516faf1f"
     },
     "test/intel-qualification-targets.mjs": {
-      "blob": "090840b2985c51bea27fb42b448ad08b16224a02",
-      "bytes": 3616,
+      "blob": "c44c846e6f339cf040227f59b5933da271d95a5b",
+      "bytes": 8379,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "c8de16548a6ebcc4dc76e0d185f99aecaac9a0ce7fde8ab3501794429f113db7"
+      "sha256": "de606a77061fc7ed2a9857283dd3f7ce07a0d2c3311970c6d2d8df655eda0676"
     },
     "test/intel-qualification.mjs": {
-      "blob": "75dc23bae8dbb628bfe258a7e123fce5d8b9031f",
-      "bytes": 26905,
+      "blob": "9f0fd58ccc3891778bdd5627cc38343aa61169be",
+      "bytes": 28517,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "967ee9f2dca4d28760aae6b9768f2e09349bc07907e9dc1949b46ed66be00853"
+      "sha256": "bc46113bf35f3c42cf6b2d0a670252f0ac5e519145745a48d87a8fc0af9cd7be"
     },
     "test/intel-quarantine.mjs": {
       "blob": "3f31e91d49a3ed5ade3efb40d15b0ac16e057c26",
@@ -1209,68 +1209,68 @@
       "sha256": "5b4a3a82a8c363b838d1abc0f6983c227c26d41a18e31f1e2c30e9648090899c"
     },
     "test/intel-queue.mjs": {
-      "blob": "49e8377b6689298f91e8c3ef48f4e7553168f263",
-      "bytes": 93245,
+      "blob": "296401221094297dc0d9c4537aa74451f237b32c",
+      "bytes": 97434,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "300673072b4321599ac7bd7b5bc951c69059fabf09f73476349857ac0e34f9e7"
+      "sha256": "d2bd38eabc074b229d891d272d44065f6b3ee293a77a1496ce2aa31b2ba9053c"
     },
     "test/intel-r2-cas.mjs": {
-      "blob": "b0e72b5415f36fcc22cece21622031ee496eae95",
-      "bytes": 22614,
+      "blob": "70794b6c638773f2e5062c37c7ec47659872a1a7",
+      "bytes": 23751,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "1cf7ab27f9396e534e864d2d4e31b30e1deb0f909a3b38409925b2a04a44b8f0"
+      "sha256": "51d9ec5f6019750ebd3d5048b477a3fadea96a3b5c6297c37c3b6cf713c3479a"
     },
     "test/intel-redaction.mjs": {
-      "blob": "b1da9ef83ab819a7ef3925a4206e4b0f679dc75e",
-      "bytes": 22559,
+      "blob": "420803f5a5bf4202dbf7283469c68ea368e90d41",
+      "bytes": 31176,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "9381e67c11b34289e1b532959db46377ca358130c9a1a9a7311fcbaa6f60f35c"
+      "sha256": "43cfc56e37fe70815842efa275cc540d8f08b69ef54bbb60ef8121d5b8380ff7"
     },
     "test/intel-regression-fixtures.mjs": {
-      "blob": "52861d04119bb6b258e839a92fa0442e633ae99f",
-      "bytes": 22479,
+      "blob": "a25017e9d8de45ca84d3036bb5fe53602f50e7bd",
+      "bytes": 23092,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "fbd13a8b5996db9a404af9fd9384d64c1e53211c96b02ec19565283c84ffe71b"
+      "sha256": "5fba0be9ad9482fad25dc5ad8478f8117cb1a85d2a98db34c6cd0b2c524173e9"
     },
     "test/intel-release-e2e.mjs": {
-      "blob": "e27c69ce256003ed14a1b1073631bb5b6081a557",
-      "bytes": 18753,
+      "blob": "9f28d71f55cfafc9c5151aee1e112e8ec6cfe293",
+      "bytes": 19323,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "4b2b76339510693ff6b2877c75f00ebef6c5119f7549f74db64dab378b82cf6c"
+      "sha256": "b4fb0395185d85ae92b3c0fc4190cb28d4edb452bee41610fa7bfb80d610e0a5"
     },
     "test/intel-release-manifest.mjs": {
-      "blob": "1b99bbf2407f9b04a5a80d58d47459394e56a1d7",
-      "bytes": 27354,
+      "blob": "3531f77ea1e6f66a3cbbc23a1bfbfc9e4b417a8a",
+      "bytes": 29466,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "ba9f432f8ba11342251324d0a421775d97e8b121af51c2958b2aa6f8365a596d"
+      "sha256": "f8cddf8fc3c4eb37c6d8425c89981b2754fac1a6b9a6035676aed026e61713d7"
     },
     "test/intel-release-worker.mjs": {
-      "blob": "622825b5e4bb872e5b695df5935046cc2c84b05f",
-      "bytes": 21803,
+      "blob": "f9e1c133e52e07964e3e17020c8aeec5b0065a54",
+      "bytes": 21939,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "9c60ad4a144df51b36f6c76904a60284f2a45de0b58ee35e1cfa212dddac7a17"
+      "sha256": "895e15efc8451431876a47ddd3d1eada7ce97685c68d717be57173d21bb29bf4"
     },
     "test/intel-repair-patterns.mjs": {
-      "blob": "a7b9a9657ed8dfb5e7a3ea5918e46ee70cbf5f42",
-      "bytes": 32569,
+      "blob": "21819887eb18fc440de6caf240e9dfdbf24cb326",
+      "bytes": 33724,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "b4e2cea2b52d1af131a9e1fa8f1142cdffd59d325420970c391defc1d5511695"
+      "sha256": "aaf0c7d2d6f7798f87d6c2c1e1a7e7267fbf200fc69b5ac263ee6ebf728fbae1"
     },
     "test/intel-repair-replay.mjs": {
       "blob": "9256236dcc1e7ff61e8289accd742b2f8b5147b1",
@@ -1281,20 +1281,20 @@
       "sha256": "8d0489560186da2eaec05eae3215bafc7d6f22454db260f9324bfc77e3600cbf"
     },
     "test/intel-repo-index.mjs": {
-      "blob": "61f2f60d33c734a18ff3cf337cd51c1f222ce156",
-      "bytes": 25850,
+      "blob": "b6e91e139247f88bde1ae69db483fa48fb85f87f",
+      "bytes": 25863,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "3af6c181ab0e5a6f3feada0ef6b6dad097509af9e535ddf01c3b7321b0f2eceb"
+      "sha256": "cc4ad6b5ff1857b99a287146b502fb99c7786eda0725a4bc4f2b8a5005b98a1e"
     },
     "test/intel-repository-comprehension.mjs": {
-      "blob": "244efb5d66112efb2269e4c02664456de16f8ec3",
-      "bytes": 19254,
+      "blob": "9986ea3250f98f0e39b690753a5e82605c469beb",
+      "bytes": 25652,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "2c6af58e91708db23c3fc0d7c98464a80added11061930b0701923013e2b3648"
+      "sha256": "12897eb168e437325179fbdb8e6fbf1c7bd1c34f49e6cf5d6aeb18a2af04bd6c"
     },
     "test/intel-research-gaps.mjs": {
       "blob": "ed95197d12ff69704fbaa5c388d0cc003322f4b6",
@@ -1313,52 +1313,52 @@
       "sha256": "cbc35ac9be3ef16e999a962b17dc8151dc54e9bfcabe9d053a14e34028d4a45b"
     },
     "test/intel-retrieval.mjs": {
-      "blob": "3a78fe19de92957cfb8585a4a1bcafd989cc3137",
-      "bytes": 15495,
+      "blob": "003b29dc4bd6c258d39d046168404730e3b65baa",
+      "bytes": 34991,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "62eeaf44c9d414ce712084d8455bce4277a92ab39a9135dda1ec295aa22da24c"
+      "sha256": "4b85001426c3a1056902dd2e2ff7d8d875dfc46a20608e7cfedd38285b5e1cfa"
     },
     "test/intel-reviewer-authz.mjs": {
-      "blob": "17fd37b917e44d5623971c16715ec32e8518ec6e",
-      "bytes": 25051,
+      "blob": "a95b341e06c31c0e62e0fdca66c4f0c0066ebd1f",
+      "bytes": 27826,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "462f1f36adac081d58e6ad245bbcc5bf40e484bb81c03c003e6f0cee580604ab"
+      "sha256": "8a856af7c3c75c84f2ebd08f5b9db0e08ee6c94a425e897131c3af5ffa2a0ec1"
     },
     "test/intel-revocation.mjs": {
-      "blob": "96206bcef5eb866862ff601ce35c5e7cc650f107",
-      "bytes": 35134,
+      "blob": "345038a3ade614da3c01f85645c2c14caf768e30",
+      "bytes": 51037,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "8643d30b54bf7f93d7ce0c78e921203cd29642c2e798ac88a9b09d6fcab8348c"
+      "sha256": "41fc8f39684df7f10cfd781d0dc5b1d5a8c54dff1b664490aff9ebc6582dbb68"
     },
     "test/intel-rights.mjs": {
-      "blob": "e258521581787de9c0203b8fa26f902e508d8007",
-      "bytes": 32426,
+      "blob": "d039a84bc7d76a6a0cfd2aadc44b0ba66497e952",
+      "bytes": 34755,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "4e173c39fff4e90ce5f4dce9c3d234969d443856f55adae45ad09def1b5919d0"
+      "sha256": "542bd31dbbe3b8305c94824e7373a337c91e609dd58c5f63cfb2ea59e9701a58"
     },
     "test/intel-root-causes.mjs": {
-      "blob": "5aa5fcf632e2f2b95d67a877cef399db43cd97b4",
-      "bytes": 32260,
+      "blob": "74e732cf0efde0fc159220675b930c74bc548ca2",
+      "bytes": 35902,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "b87ddd1b5bf8f789c35af1d684f24eb8ef12d35ae9a44b1757ec28f800d17c34"
+      "sha256": "fe1802d09327f6232be2cd9964b8c5644bd1e628d058da3d380decfbd67f926f"
     },
     "test/intel-routing.mjs": {
-      "blob": "d09504ad67c6dc87df0057ed58cc44e01ba5e2af",
-      "bytes": 31556,
+      "blob": "f5489ad0cc269555a72d83982b47e4754e48d2f1",
+      "bytes": 48326,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "f33c23915d121f18765504c391b0c3f6f5d4970852b370a32bb6878a4ef0237c"
+      "sha256": "44d97bb4f787b5993c3ef2f2c0d940f8ce6720d9b3b08b40fa706823fc03be0a"
     },
     "test/intel-runtime.mjs": {
       "blob": "ec54ed52b665f28676802f9a8107fc75754c12d1",
@@ -1385,36 +1385,36 @@
       "sha256": "4803970d6d8deadec0307112c26a70bf1db01fa39cf7256b2e918379df4e0c64"
     },
     "test/intel-signature.mjs": {
-      "blob": "c64d42b0b7328c55e7c377de106604b5c739d0b8",
-      "bytes": 48719,
+      "blob": "865d98c516109dd486cc838ae4fcb0b740729566",
+      "bytes": 49958,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "655dc295112dbbbf5ade139c5b6d3c7350a6e483768a07ae4649e487a8cd1861"
+      "sha256": "e99f251af4e596506c434922fa604c69357e3f132f28dc52efd23d60f16d9e33"
     },
     "test/intel-stress-benchmarks.mjs": {
-      "blob": "19eee4724d2edeba658c3802e5ac3a903633bb1f",
-      "bytes": 86406,
+      "blob": "35cb3daf5d126da3768fb352d5a311903ed6092f",
+      "bytes": 86348,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "db2c73ed89e9c011c7a1cfb66b3c674383a551971878dcde6e0d9489d7204146"
+      "sha256": "aca2396be401cb937d8b3e3b32b98a115dec0e356db777f3876e5c4504d11367"
     },
     "test/intel-sync.mjs": {
-      "blob": "7bf9d5421a2fd53f0f32072206f943233b5c85f9",
-      "bytes": 43310,
+      "blob": "e29d19d9fa3da631418d25bf89ef1d9bcb4af55a",
+      "bytes": 48587,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "4edc9659dea9b8dbdbdd1596beb853f87ce59e38d5e0d69f8372d06c26602df3"
+      "sha256": "4fc3625a0f43c495cdeeb3c3237e41fc52437c442ceb530fb3114a74343840fa"
     },
     "test/intel-test-map.mjs": {
-      "blob": "f0f12573450839efdb112ae35739bdfaaf6e6635",
-      "bytes": 18791,
+      "blob": "175445c6e3441bfb13d24b6270e6e89b88fa6315",
+      "bytes": 20281,
       "pending_prs": [],
       "presence": "present",
       "role": "test",
-      "sha256": "ea29d6cf568ec2780d716741f379bd239cdee4afadd7a64123bb16653ada416e"
+      "sha256": "f67da2b46473fa5fbd5b30c8c6064f9dc67665aa76998f8503e185266dd7437e"
     },
     "test/intel-testing-verification-specialist.mjs": {
       "blob": "9ea401b19431f11341d64831524dbd355a498094",
@@ -1441,12 +1441,12 @@
       "sha256": "e5deddebb6d2160e201c312cf7483f99321830b17dd2a82910c45e212aa58099"
     },
     "tools/intel/assurance/negative-tests.mjs": {
-      "blob": "e249c38b4b7dba21b6fe4add47251c3e8cd6f189",
-      "bytes": 19856,
+      "blob": "72efccb0fbd639891cacfc0ceaa78272f98ff76d",
+      "bytes": 19922,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "ed87310f38e8d3d1e6e7ea177df9e4484d8cc245728ab7a423d4f1ec10936fb4"
+      "sha256": "de58eaf0b017f16f60945af969e699d7daf27f22ff5996354ad208b833fea8a5"
     },
     "tools/intel/assurance/run.mjs": {
       "blob": "5f7e2d053456b5ca432c339c4d18a4542033bc39",
@@ -1481,12 +1481,12 @@
       "sha256": "e9179ab186ba0207907cf2cc86670da18f3fc04eb0620e9d0ba76ec8289bd799"
     },
     "tools/intel/ci/compare.mjs": {
-      "blob": "832f558145c082475313b560d504c3b07cecdfe0",
-      "bytes": 5809,
+      "blob": "79af42193bd606905b5327c034d6bd479dc41e17",
+      "bytes": 6214,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "f64b391f686c1ccd58d891b7b8f17d058e61d83a40b33329f6b61607b7c5024c"
+      "sha256": "f05f16e18d3f081761162e182484f87958c5f9a28d7cc5347eedd76b5512fa52"
     },
     "tools/intel/ci/coverage.mjs": {
       "blob": "9830faec57722ae1fdf8c8fe764bc4e35395130e",
@@ -1497,12 +1497,12 @@
       "sha256": "664d5ab190c313f8a9dc548e51ca826f78a2bd59c92acbf31cbaf9303c96c37d"
     },
     "tools/intel/ci/emit.mjs": {
-      "blob": "2608d590908d402a59a9386a4075094ca9c82401",
-      "bytes": 14006,
+      "blob": "9637f7141b4e82f4b48344976aedc6d335c7425b",
+      "bytes": 17060,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "3053f8dbf6342f09c81b59bd5cffb36ac3dbd0fcd8e65f0e783ac664c88976d0"
+      "sha256": "1fd97a15b2a8d76a1503bddf3bd6ea43418a507dce2abd975b4ba72a9da38ef5"
     },
     "tools/intel/ci/execution.mjs": {
       "blob": "dbf00209a4eab4c5168594fc31929f738d1dbcd8",
@@ -1521,12 +1521,12 @@
       "sha256": "90414d1aad629baf37f33029f79365ddbb39a8bef060fbcfdacccfdfc93e7240"
     },
     "tools/intel/ci/safe-text.mjs": {
-      "blob": "126cbc9d57c4ffa9a44c9b20b79293604a3513bf",
-      "bytes": 2903,
+      "blob": "6dfd3c56079c2886cc7312ef1184bc27dfec84fb",
+      "bytes": 3158,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "8fefa5b0aea12114ed7ae52d4589d233720402567f23c21039b9bb9203f4b402"
+      "sha256": "5890b6fd87fc47ab30a2ae861fd5ac49c69eb22b1d28c10ebc7af836b2b9de7f"
     },
     "tools/intel/ci/schema.mjs": {
       "blob": "1329f4460df3050a7e5ae10b0afc50efd412495c",
@@ -1553,36 +1553,36 @@
       "sha256": "b07d53267787f3497a34d63883b0092d01475aaef8c242f489900d0d25dc080b"
     },
     "tools/intel/code/cli.mjs": {
-      "blob": "223e90c8293e1cfd2fa75bf85b32989fc053a0fc",
-      "bytes": 6787,
+      "blob": "b5ae1c4ca8ed7c9e22cad31747f42d0d5ee11e98",
+      "bytes": 10512,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "afe273b375b703bd54f6c05cdff11080fd90c34f766083c1a39fe9b9e44a3b28"
+      "sha256": "c68b39bff43dacaae5d8190757cef0abdd006b2bde6c5da4b54b9b07f6283606"
     },
     "tools/intel/code/extract.mjs": {
-      "blob": "5fca1fd35e5a609ebb2a12746dbcc03cc9e41c40",
-      "bytes": 6091,
+      "blob": "d26d64ddd57a416b989065cfbe6a08098acc8908",
+      "bytes": 5349,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "235a5034f198c98fb0fe34065d4fda967291f37bb5ad9727215a690336a49c60"
+      "sha256": "8ca642973331f778a8442c4d2a9cb9f07779359f30c665bb88d717fd4d6c28fd"
     },
     "tools/intel/code/graph.mjs": {
-      "blob": "6bc777c13b4cf0581b54c88ad658d6d0d06e90c9",
-      "bytes": 16967,
+      "blob": "de9f0a10765849925a81eb2013bdea2bac525da2",
+      "bytes": 14264,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "9db4bd3b51d10410e4afaf91a02116505a202d7826a484bc7c11511a019398ae"
+      "sha256": "679bad9f41da4fff9e707ad775eff8d30f5f3979eb0b7fdac20646d808563051"
     },
     "tools/intel/code/index.mjs": {
-      "blob": "02397270e2ae9d954eb4d39adb1aa48cc4e5eece",
-      "bytes": 11440,
+      "blob": "81a4c37fb2387727409b70f14e6cdaf85821f4f9",
+      "bytes": 11463,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "d4e2713643d21256647b58eeb44c54e1215a0eb5829186f09812f1d5d3e5bc4e"
+      "sha256": "c54818cd7a7046b43b3634589860fe529af4961a8b02332c9b413d41f2427334"
     },
     "tools/intel/code/js-parse.mjs": {
       "blob": "56580fb44dacf7d0105f0745c97d160824b0c2f0",
@@ -1593,12 +1593,12 @@
       "sha256": "a3be9ba78d951a39cb6e17b78ce9b8e37f77672a6054fe693ea48224010023aa"
     },
     "tools/intel/code/repo-index.mjs": {
-      "blob": "85a86d3eb229a2d5116ed818a97f4529fb60f447",
-      "bytes": 13572,
+      "blob": "e192585dbe561ef7ce16806d241b944528b9bc3e",
+      "bytes": 13534,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "18bd797a2c9084622f018f9b78d7baeb5e7f93abfd6a57d252ec6175484c4e95"
+      "sha256": "c77690136f430fe2b0c8371e1480a70dcbed95184fc866dc466b5c0c8e6f3fec"
     },
     "tools/intel/code/repository-facts.mjs": {
       "blob": "b2ed0f8bea2f7cd47ef1231bb97cf685eb732ef8",
@@ -1609,12 +1609,12 @@
       "sha256": "1f0e17b100e24a172a0cccbbbb4f43e4a559b32d7c53054f68bb36b4a80f37f3"
     },
     "tools/intel/code/retrieve.mjs": {
-      "blob": "fc3f1a0d41ff79690dd3f1f8da5810b0dd0e684e",
-      "bytes": 12299,
+      "blob": "94d6c3bb8b886708cfc6efa28afdcb86a524984d",
+      "bytes": 14583,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "3ce051fd2e66a074a4188556499a5f1c7538bc9eb9328654e9c3b26900c2a4a7"
+      "sha256": "79b751cc2ab7f8fbc95239c8cc5de2e45041c3af7da34516dad0f1b23e9d5e99"
     },
     "tools/intel/code/snapshot.mjs": {
       "blob": "41f79dc241a5b70579c4380bf9dc9d8e6a97577c",
@@ -1633,29 +1633,29 @@
       "sha256": "c55f84b239e28e2cdeda8c3389770001fdf72699c54c32f043f31a7bea66c728"
     },
     "tools/intel/code/store.mjs": {
-      "blob": "f094f927d7bf51ed62d6b9a4ac92e13caed470be",
-      "bytes": 4457,
+      "blob": "4d0560a5f33975a7088ca04ec6836d9638b6daa3",
+      "bytes": 4641,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "8964585d45faff11515defdb1d10991d0f60d9aa6d755ab05bc9c18a794b1ac9"
+      "sha256": "06cb8b6decb6faa68c74488b6368775de6f5edb3c9ce7041d77ee85653901cf4"
     },
     "tools/intel/code/test-map.mjs": {
-      "blob": "7326343a084156d03b6413c30faef954781712f3",
-      "bytes": 13055,
+      "blob": "a7d7c073bfc13f5fb887ba338652d23e8418ce30",
+      "bytes": 13064,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "8da3f8e6d48f6a2e800ac23f3463a92af47b1813bfe868b1bedfdd43cea5b396"
+      "sha256": "e045bcd17621ab2a135f5a74992d3119ca68010fd45233435c306e17facc887e"
     },
     "tools/intel/contracts/admission-state.v1.json": {
-      "blob": "3ad6575aef758f1a2b5063066a9b4475e83f9877",
-      "bytes": 5107,
+      "blob": "3ff64edf02c65d0adee5e34a70eaa7e3d9ced386",
+      "bytes": 5327,
       "declared_status": "proposed",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "b4d7e8c72e6f48721c6e8c27a446f18cd405aa4def2b0b2c1348301159c5fc12"
+      "sha256": "edefbb5147be70de483b2fee1a0171c497df3147ba87fe04f502294dda0c57ee"
     },
     "tools/intel/contracts/adversarial-corpus.v1.json": {
       "blob": "eb28b1747a76e099c6979608e4d0bb88d7401562",
@@ -1676,31 +1676,31 @@
       "sha256": "d486eae0034cc20fbab9ccdc2c8da28b76fb028a878a9e4d89722487d5bf8697"
     },
     "tools/intel/contracts/backfill-checkpoint.v1.json": {
-      "blob": "ad97eda695fedf9dcfbc18aca1cce3271c867b54",
-      "bytes": 4353,
+      "blob": "9727b400c1a6a809583601a0375af7500dd5e7c2",
+      "bytes": 5307,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "7d495ccbfdbb6f6583a9cb25e44d818d2a2361e2fd7e555f230b1fb1dc40d1be"
+      "sha256": "0fd6810f42af41947138ae97bcec3a01c30ceb80206338d84440ca186cd9e98b"
     },
     "tools/intel/contracts/backup.v1.json": {
-      "blob": "d1da51e9fff0b746b6d6db2830fc13b5cb3644e4",
-      "bytes": 10924,
+      "blob": "52c068a1c3a6f29965cefe3de32f76b8bda0eac9",
+      "bytes": 11179,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "9d73638e2d4463d1e7398d21aaac6ab72ddb8109a80a4e37e40ed9e177c9f95a"
+      "sha256": "539593d2e0466ede9531424521eb20e793a9874fec68f7b321254177ecb3f986"
     },
     "tools/intel/contracts/bench.v1.json": {
-      "blob": "d5a675c8468420247a8567e166a854e7c3856cc8",
-      "bytes": 7943,
+      "blob": "cf857c0477c42fda0a6b06902f0997ee7016a6c7",
+      "bytes": 8114,
       "declared_status": "proposed",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "3981628ef3337af940bb55076b589885e82ee20e08e245b613f0c9e80cdd87ca"
+      "sha256": "5366a028636e5a69b78f28f738f4c401e116788f3ced0595ced80a04f2743598"
     },
     "tools/intel/contracts/bindings.v1.json": {
       "blob": "b6c4f101dfe8a5806eb056296314923a55630a77",
@@ -1748,40 +1748,40 @@
       "sha256": "3ea182a215fc08fa97fd9550ce4ba8192df592e0801f3729818e3df8a2fcc003"
     },
     "tools/intel/contracts/code-index.v1.json": {
-      "blob": "fa0e66d7643725a4ab8605d54a6face59d4d88a6",
-      "bytes": 2487,
+      "blob": "25c8cae5603aea35a0c62a696275a91439d70ef1",
+      "bytes": 2645,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "8b1ac86752b882bed449363034fb623777820d90b74610cb885a1432394bf219"
+      "sha256": "4b18957b4394e8f3a25dccb2c9783f1f83f8d936907c564dac797c1854297889"
     },
     "tools/intel/contracts/collector-upload.v1.json": {
-      "blob": "79b4f4ecd911e73e71846621ca31dd3885b77752",
-      "bytes": 6082,
+      "blob": "b8bb6f1666c13145bbe12b97b7dadf746e725807",
+      "bytes": 6377,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "70ed02f8f90484307b74f3cd59e0d859fc29f9ce61ca25541bb0ecae89487f15"
+      "sha256": "97429a5f8e2741cf28442c2805853badb3ce26bb6761a4cc46f0d090fafde33c"
     },
     "tools/intel/contracts/context.v1.json": {
-      "blob": "378e7642e9d6ff2e0e707849dcfd3617b62c3bd4",
-      "bytes": 6264,
+      "blob": "0a61a0298f9c906fe56eca614c945cbc4b330c97",
+      "bytes": 6596,
       "declared_status": "undeclared",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "40d21f594bf1aaedd14234d341b776bf3db3b3ef7d5b2abea1c13a7e7d6a4b50"
+      "sha256": "34b811f84ecb9075d83bf5a3ca6c7af1ae2344be0da9ca26780497f3a32927fe"
     },
     "tools/intel/contracts/crosswalk.v1.json": {
-      "blob": "105902c2ba6556412f6398970973bfc655dd372d",
-      "bytes": 5224,
+      "blob": "4266ffb24b22a065e7c710ac733c556717de752b",
+      "bytes": 5611,
       "declared_status": "undeclared",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "6ddd27bdbbb189578b069f346203838f0cd7aef6cc00195401e202da68a4ddd9"
+      "sha256": "c6ea72b8ce46c60f7af7a6e4b72ab5cbcc8e6dfc4ae3a0fb3fec45a7846a0b91"
     },
     "tools/intel/contracts/curriculum.v1.json": {
       "blob": "5c40a1e36aa049e5c1717f2c0ccb198f2a8a1935",
@@ -1793,58 +1793,58 @@
       "sha256": "0fe4858fc95c684fb82fbce5cf35ea0eeeb567ed2463143155272194e60ecdb5"
     },
     "tools/intel/contracts/d1-schema.v1.json": {
-      "blob": "b1cbc2b24a633536eac3986e086cd0f334d6457d",
-      "bytes": 16210,
+      "blob": "2d36ec12cfb6d8e4aaf6db3113f43620ae429a79",
+      "bytes": 17730,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "bcbd96539ceae1684c8bfae410d6d42d7a14644dcdc40a49cfb5edff56d4f733"
+      "sha256": "71d7418b6982e82acf2765c0a616543263d1c542cc2c94bbd5b7dcc1d863dc5c"
     },
     "tools/intel/contracts/experience-consolidation.v1.json": {
-      "blob": "d567a4a4e1506626a9013f5f8b9eaecf7e8208a3",
-      "bytes": 3671,
+      "blob": "e67282c0451d8318c2866e7506e652f262ba7d18",
+      "bytes": 4020,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "0360b99430ec30d5352187de1fb2c7655e5b65a65b2db68d30aee04f8bae83d8"
+      "sha256": "4d21e3225ca50e5b0a0167e7ead032d22cb25ad70cee23bfca8b9232e7b328cc"
     },
     "tools/intel/contracts/experiment-protocol.v1.json": {
-      "blob": "9f925c99b5f9f88143cdd9fea84894196ac58e73",
-      "bytes": 3564,
+      "blob": "f06df08ec576504a1311d88fb4f79af9b8961f7b",
+      "bytes": 4705,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "ba11403c753b472c229178433f19bff1e60b2f582feecbd045f3246ad8a7073e"
+      "sha256": "82a2ad09f477b40cbf1bc9d0ec1da1562bd0a2f82eae546ed4e59b8f10ddff15"
     },
     "tools/intel/contracts/failure-fingerprint.v1.json": {
-      "blob": "bd20a11075a093bcef751e799c68bf8df911342d",
-      "bytes": 2300,
+      "blob": "cf57ef889d33882d397e07c94a958f718a0ec92a",
+      "bytes": 2518,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "ed7e48c3a2714d3a06875690397a2e389050f4597e0bf9d8be3915d0d768374d"
+      "sha256": "01fe3b57c5b9b5ff11e50176a085bb6217de10bccba987f59b30453e0e8286e5"
     },
     "tools/intel/contracts/failure-records.v1.json": {
-      "blob": "d281fc551ea09f68d393841e5ca0a0611a4f6a34",
-      "bytes": 5380,
+      "blob": "7349aa448b39966c92d432289010836c4bc0292e",
+      "bytes": 5627,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "ff433d4327b6b91b0818302a456b783c076661240b952f0cbc7700c4225a4843"
+      "sha256": "165dddd379b5004d4c0f950f900d4b911eddffb55645c1b7bcba34fed708c41b"
     },
     "tools/intel/contracts/financial-invariants.v1.json": {
-      "blob": "701ab62f7136cf66f72cd8bd7f9356377ded9bdd",
-      "bytes": 28995,
+      "blob": "1d8786931e247b6d191af91a186dbca17fc68dd2",
+      "bytes": 29196,
       "declared_status": "proposed",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "624a0079a3142d784bbaab348420fc4512cfd76f4ec7207cefe2f57905a83f63"
+      "sha256": "69ef1fc32649e716e03becaf94cd2df9fbff07cb4b4929c2d597fad4c2c4c387"
     },
     "tools/intel/contracts/financial-risk-specialist.v1.json": {
       "blob": "d2c70c61563b41f5fded545261ca60da9bf02c24",
@@ -1865,13 +1865,13 @@
       "sha256": "7e26bd93d40035ce394d3f6b6554c9c1e2c6d489373ef4c27bd28f06d411c44d"
     },
     "tools/intel/contracts/hardware.v1.json": {
-      "blob": "75b69f7b96401a8471cf1d6035f460013fb46733",
-      "bytes": 3441,
+      "blob": "88074f21808b4690fd38cdc79e113e2c9e33197b",
+      "bytes": 3541,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "287a4208c03a38391cd0ad3fc456805900854569724a20ea188e0501d05a8fff"
+      "sha256": "124c357a8d59d8c163acb17f469191e1bea53a8056483c1fb616b88224200e90"
     },
     "tools/intel/contracts/heldout-datasets.v1.json": {
       "blob": "338d758799a09314b2e1be7e34a472ae7e5a6520",
@@ -1892,13 +1892,13 @@
       "sha256": "b274a4732546f6c4338a4c57d0f3495bb352c35c5e02b022e9f65c11c5ed4ad1"
     },
     "tools/intel/contracts/improvement-cycle.v1.json": {
-      "blob": "ccc734a1299ab31a1214812b01238eb76e422eb6",
-      "bytes": 1932,
+      "blob": "9f2c19452ba0ff6d5bf044b0aad5441bc91ae285",
+      "bytes": 1959,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "398b3b8273daa85f15e57a8d83b410961f7cafbb0fa9fbf0e9d17a065327536e"
+      "sha256": "f8a6bf99c8a4ecd4e678e2d00eb56afffded657c716d242fd1464deace1fe9cd"
     },
     "tools/intel/contracts/ingest-api.v1.json": {
       "blob": "1c4be9547c580c4ec57ac6b750756ae823f56cca",
@@ -1937,31 +1937,31 @@
       "sha256": "c0f2e4a0477fac5c4aa5006bd95077fea4dbffb6a5f82a5434e4ebf9ad2f4751"
     },
     "tools/intel/contracts/master-register.v2.json": {
-      "blob": "ff3201ff4efb146877ee4def58c4a6ee0cf2e2f3",
-      "bytes": 8746,
+      "blob": "5053dca5db0b883ed5fcfdc8b7c1981d2c82ba7c",
+      "bytes": 8928,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "ef713bb5fb4ba893e867d7c99c864a028ef6664070fcd76239ba01f3412968b6"
+      "sha256": "d768f8d34aca2c771c1e5e356e8ec5537c6a8508384cad46f8f9e40b4fad58b0"
     },
     "tools/intel/contracts/model-registry.v1.json": {
-      "blob": "c76d02a1fa0b5bb67fea6118e4c115fbcba96746",
-      "bytes": 5273,
+      "blob": "588b3db9349b806094230c94c258b4b75d227b05",
+      "bytes": 5459,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "1a500b045cb020ee7f26f6af86446e3bd50f9526e33e93702a90153949677a6f"
+      "sha256": "d90f7104c89410eccfb79a2983f327d2ea20853165d59527e4f15a4165434a47"
     },
     "tools/intel/contracts/model-validation.v1.json": {
-      "blob": "4a54cd2dcd0694132fa828ffda385581b9be0858",
-      "bytes": 30116,
+      "blob": "5d73dab44265c0abee0976fbdd4e825f83384c37",
+      "bytes": 30122,
       "declared_status": "proposed",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "7a6dfccca68ab66bf0ff3677b041ce5f908c7d92b01bf3cf923610950998466a"
+      "sha256": "f483503fc0ba0dc5130ffb57fc53e9424db2a950aff03376a1d54084ab1a6713"
     },
     "tools/intel/contracts/patch-verification.v1.json": {
       "blob": "f9b8cd1c0d9f3ac50f7b17b1560f895ace05fb4c",
@@ -1991,13 +1991,13 @@
       "sha256": "dfcd7237f6711494b2c7ba37f732471865c97b83d95e5bd391ed9455622be2da"
     },
     "tools/intel/contracts/promotion.v1.json": {
-      "blob": "d7af8011a1101bd0e743a22fcdf8a3cbe22063ee",
-      "bytes": 5548,
+      "blob": "3730dc6a59817ba48e1a7703aa14ca932401bb50",
+      "bytes": 5518,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "170c603c5edb4e9effb98bb82438cfcda75790d029b667e684a33396f75cad82"
+      "sha256": "c68759561416ebe3006f50d487474370ba1ebcb56bd5c2e2604d6807d17bf4b7"
     },
     "tools/intel/contracts/qualification-register.v1.json": {
       "blob": "4d114e015beca09cc35b259fbd6f2bf64174cc63",
@@ -2036,13 +2036,13 @@
       "sha256": "07a6ff480d678eaa512e7c32b57bc01d976ced0fc5dd010febf9a0820de28ee4"
     },
     "tools/intel/contracts/queue-message.v1.json": {
-      "blob": "ff2df1e68bbc8d62d5ab1f746b296d0cbf147bb6",
-      "bytes": 15116,
+      "blob": "1c6f5abc105a7d5a4a5454a969dd2a10d0628cfe",
+      "bytes": 15346,
       "declared_status": "proposed",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "5451b19bb7c08944fd08c07dc0f97320b60e2f4eff64133bcb36a9c6ee23cf02"
+      "sha256": "6f8d8a3254d9259f4e074b913c91f159b93c2ab9f4bcba6cc8067001eb6adcf2"
     },
     "tools/intel/contracts/r2-cas.v1.json": {
       "blob": "a8b653621109dd94ed811bc1aa2eecea1d578b88",
@@ -2054,13 +2054,13 @@
       "sha256": "f6d3e8d29daf9f51cdef079ccb68fc6371d08994a19565a9254ac95d6f19490a"
     },
     "tools/intel/contracts/redaction.v1.json": {
-      "blob": "1f2953f5c558d4b6cdc1f3a6804fa265f34c45ae",
-      "bytes": 3389,
+      "blob": "74a106eeba29b380f23695fa566c808ad05d5fdf",
+      "bytes": 3458,
       "declared_status": "proposed",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "07483e878c53d64720e99e6321914ce46d2adabcc234f8fc65e72766130d7eae"
+      "sha256": "5b4b6dcae0fd74a137dd4d2815a872c47b56ced8e95435a0d6cf0d192ab98f96"
     },
     "tools/intel/contracts/regression-fixture.v1.json": {
       "blob": "ac85b31addbe3fc87df0a4b2106612f041308f07",
@@ -2072,13 +2072,13 @@
       "sha256": "08086551780210fae3d003337c6632565b33f94e176f9d8aa2f366b5fdda4f39"
     },
     "tools/intel/contracts/rejected-solution.v1.json": {
-      "blob": "7c69d0baad1f5a1e51cb5bc4660f8b9571e6a15e",
-      "bytes": 3846,
+      "blob": "49bd016e52f7f607d614e4a5d972567c824435bb",
+      "bytes": 3910,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "1b00145523e95f863786433f79fd6166c5e1fb79b1de5457dec27f3a76228acc"
+      "sha256": "09a89bb5ef620f424fbe965a0ea4e6f853d8c8b70c4ca5c8247e59720fd04a5c"
     },
     "tools/intel/contracts/release-channel.v1.json": {
       "blob": "b44abb0ca41812d785d9000bcdf89db645627475",
@@ -2090,31 +2090,31 @@
       "sha256": "c104f61335ca7badfbfc71a974ee51b5c8796d2635f33c790e86f3be6f21c671"
     },
     "tools/intel/contracts/release-manifest.v1.json": {
-      "blob": "c7f1a37e93f9bb431aaff5924a63534a70131c33",
-      "bytes": 4338,
+      "blob": "1b35e35af3ac9bac21c7fdc239cba748a3921418",
+      "bytes": 4447,
       "declared_status": "proposed",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "02bb870577ef720c37e7b55f9c8e04479e4ce11f74dcc813e9cf61f953f14f4a"
+      "sha256": "9bb18d19ccbbe11debe215d6f354456df82bc83f83da6c451dd506c848756ea5"
     },
     "tools/intel/contracts/repair-pattern.v1.json": {
-      "blob": "80e51183d157061ed88c780d2c7d761bb5d64c07",
-      "bytes": 3373,
+      "blob": "90c7297d7a3e22a0e81c16be59ef86d8f7f00efd",
+      "bytes": 3532,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "2844802b1f7e303d8a7e234687a7e60b546609da31c84c4a695fe72bed5d2eba"
+      "sha256": "c415e9c235810f772ae096ad9cac586eddd6e7335cf9196e89c7e3cc26655b0a"
     },
     "tools/intel/contracts/repair-replay.v1.json": {
-      "blob": "47f49ec9a9a4d3a98ffbc85d897f803c73828c04",
-      "bytes": 3865,
+      "blob": "bb561885d14914cb62365350346e067debcd451c",
+      "bytes": 3980,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "64cddb1f2c7b690526d857d93e89ec60280407865575adc6fe48f89f4a2dab48"
+      "sha256": "96a05dfc8f94865437b74a7de98c1ad5bdf1f40bc2432c64928ae1bd1947fd7f"
     },
     "tools/intel/contracts/repo-index-policy.v1.json": {
       "blob": "ec33f61ffa595b35c4c98bdf0f1b04be4db0fb5d",
@@ -2144,22 +2144,22 @@
       "sha256": "5a4f204bc467ee3476c83efa612ae9ba579cdb4ecee0a50bb0439b511e02e1e9"
     },
     "tools/intel/contracts/reviewer-authz.v1.json": {
-      "blob": "287d5c146d38cd437f4b84639cc8eeccf2d968e4",
-      "bytes": 4342,
+      "blob": "64432e5f55da818643d25b3d2373b998f168d0ce",
+      "bytes": 4449,
       "declared_status": "proposed",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "5e2a5bcf2079f08b6af463729d0d1ad4a9e61bc4a734578ec67a6fbe89cd0c72"
+      "sha256": "99ccaeaa336ede89f563b9b77aaf1d41d3700f2d0bed311db9752c75656b1a85"
     },
     "tools/intel/contracts/revocation-notice.v1.json": {
-      "blob": "5d26427547baf71e78b1e41cb65be0c361d56682",
-      "bytes": 4752,
+      "blob": "2dbfc8c92b9c81906ed988a7347f5552f5f31a15",
+      "bytes": 4999,
       "declared_status": "proposed",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "64e1beee926dbc613782e999ebdd54a0e6614660eaece8823a1edf9035066b70"
+      "sha256": "291407762c80c1e80f8b6a565110ce3f8618029969f4fce185d3ed298feccbe2"
     },
     "tools/intel/contracts/rights.v1.json": {
       "blob": "35bf8e8bf408b02aa17a69f5e6ae9c5e90ed9886",
@@ -2171,22 +2171,22 @@
       "sha256": "23292a99c3343b533fa2b97137e7ffc26629d66caaf5c29dff5f5de1c318d12c"
     },
     "tools/intel/contracts/root-causes.v1.json": {
-      "blob": "fc15e495376ccceac1549c77484267e7fc31dcf8",
-      "bytes": 3960,
+      "blob": "81fafc795ea2bf5706945f598e77b69fcf42c492",
+      "bytes": 4125,
       "declared_status": "provisional",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "cfd4d3c8f778fc2c92c88e29851a387b10c0e644bcd4058476209387a66aa72a"
+      "sha256": "b74ace71ebc9a581941c9cd7fbb3a554721aa226c755ef8e692d1107108a42b7"
     },
     "tools/intel/contracts/routing.v1.json": {
-      "blob": "dab22c2e19de77628036ff830b57b582ffef2a7b",
-      "bytes": 3519,
+      "blob": "4e9f43bb32faecf7398bc82d4e6fb0339ee99ee6",
+      "bytes": 4323,
       "declared_status": "undeclared",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "88dab90d6996bf42450240f9a65c8ebb50b2738014a418455fc20dd877861005"
+      "sha256": "64e53a4c61bda68dece50b3d5f90d8c16379f84842e18934e84f8f7abc1e6cd7"
     },
     "tools/intel/contracts/runtime.v1.json": {
       "blob": "d8572fc2f5c216111189453fa3e66ea0d9bddbf5",
@@ -2216,31 +2216,31 @@
       "sha256": "bbeb1e52200377bf0924e2aa133ad9510dcf7fc5dcf290886e498a2e8215ad46"
     },
     "tools/intel/contracts/signed-request.v1.json": {
-      "blob": "abf2c915b3f040e81c4d6d3816e7a66ec0003b61",
-      "bytes": 5488,
+      "blob": "1bd875650cdb7b1e115e2ee4f70a8021f8031984",
+      "bytes": 5627,
       "declared_status": "undeclared",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "2868f5845a3c056d13c3f2bc507206b6d548ea88477d7e864433687d4dc048d6"
+      "sha256": "bc92f9595709572bb20657ec01a53d5eff6a0a5a564ae75b886b35b43fff8ee5"
     },
     "tools/intel/contracts/stress-benchmarks.v1.json": {
-      "blob": "260704d660612f3c04ae69dd1a2e880eaa744451",
-      "bytes": 11828,
+      "blob": "d942068e474e699cbe0b50c89283c10aa1369276",
+      "bytes": 11827,
       "declared_status": "undeclared",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "8a918e0a1b5aa966a81881ff9e7fc2722a8db57993494153a865826ad0fbd418"
+      "sha256": "0708774d60bb43faefe3ed8594be05c24a7f8fd001b5d5c404989bda08873702"
     },
     "tools/intel/contracts/sync-client.v1.json": {
-      "blob": "36dd85f7459d602a041c1efd31fbb698857efa22",
-      "bytes": 5743,
+      "blob": "b89c40779197a0ed556e13bf231ecd115705d4a0",
+      "bytes": 6007,
       "declared_status": "proposed",
       "pending_prs": [],
       "presence": "present",
       "role": "contract",
-      "sha256": "3f82ebf581f95cf51276798f39333487f2d1a80b277dbd5dbd5508f56ca33e7b"
+      "sha256": "f788283ebc75bce198da0d1efd424d63cc85605297e507bad8ad2e67e36d9b72"
     },
     "tools/intel/contracts/testing-verification-specialist.v1.json": {
       "blob": "04ed6719af1930ac0bbed8df08524a6fda78aeb7",
@@ -2277,12 +2277,12 @@
       "sha256": "40bdc39d8ef776825cf286e8222cef39b98b21f23ac569daac189d18940488f5"
     },
     "tools/intel/eval/cycle.mjs": {
-      "blob": "b2a9ed32ee40c0235f5d2cd87cd1c8c8342b759f",
-      "bytes": 15009,
+      "blob": "1db2e659da77f62433d8cd1f1b2aa0f4140eff2b",
+      "bytes": 15312,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "0dd1a704491940030c8a11e927a8b4f3212784d0a3a44cf36009eddc99c8c0cc"
+      "sha256": "ba822eef0210b53003bc061bb5f2d93f950e14d05b64c7704eda7e5e55c5a71d"
     },
     "tools/intel/eval/gaps-cli.mjs": {
       "blob": "8bdf2ddb5f1649dd6e33e27cfa69a8d17a74f6aa",
@@ -2309,12 +2309,12 @@
       "sha256": "8e5cfbda64d32adb53b4fb8bc73be1e78dcc1106c1cfa00a9fdf8d71743fbec1"
     },
     "tools/intel/eval/longitudinal.mjs": {
-      "blob": "a7270a96d0cd4ce5b08b213fdb7293d775f22d0e",
-      "bytes": 22736,
+      "blob": "f58e563b25ebf06740c1feb11f58716bf9ee02c4",
+      "bytes": 22273,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "65d69b806b3078cda6c3264071afd108419bb3199fb990322600a480b3385768"
+      "sha256": "e8fb2841a9b26fa15d99d33b3950cd5265c1c2035bbe4a44cc81057c4d551721"
     },
     "tools/intel/eval/skills.mjs": {
       "blob": "d70fedd73eb244730fc84f7194caca7852b94d6e",
@@ -2325,12 +2325,12 @@
       "sha256": "842bb5491be13dad653ff876d90d8ac871fd09e6de3d84641b3d6b923d744e36"
     },
     "tools/intel/experience/consolidate.mjs": {
-      "blob": "d33a578187af1008904a19f9880bba86037b9202",
-      "bytes": 19119,
+      "blob": "26a3fda00599a7c8f05bfe45934c5c50e03ab72d",
+      "bytes": 20185,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "dca0031766fb8b93dc93f34b3102e7f25a2f5af5f1de467ee5db934032be7377"
+      "sha256": "d66be0e6dbe2342b1d6f12c54d7a5039d8ee904abc84ffd9a2d34b8c88aeb20b"
     },
     "tools/intel/experience/evidence-adapter.mjs": {
       "blob": "af4acadeea4894a5a6e8cd3af36ed073d7a05a1f",
@@ -2341,12 +2341,12 @@
       "sha256": "524e2e1874a195f65bd109c83094b42a834ed141d3153be5efeccb5940d3a20e"
     },
     "tools/intel/experience/experiment-protocol.mjs": {
-      "blob": "cc4d04afb10978dc32b58a72bf8cd9e616f998d4",
-      "bytes": 15299,
+      "blob": "3cb5f6753efc06e6bafc7509d47e275d58ac0bdb",
+      "bytes": 21502,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "9d51c5480f8eb35322b530ab64fad7063855f2e41f9783012c9315ac61c54965"
+      "sha256": "9613cebd085283d07cb83cfcc1535a7a0098a6579a0cdbfb6db4e40534d22546"
     },
     "tools/intel/experience/notice-adapter.mjs": {
       "blob": "016df816f35a4cc04f443d0bc69e1c4ec12ee72f",
@@ -2357,20 +2357,20 @@
       "sha256": "56613a8b1059903cebf7d8e9d57ea03ac686a7b67b2c851073bb34dd30358a6c"
     },
     "tools/intel/experience/promotion.mjs": {
-      "blob": "557329d2528db7b9358b50e6ee517b4c9ddecd9d",
-      "bytes": 22918,
+      "blob": "bd6c8a51f9d9664c355fb8e8086f2c05e99be3d5",
+      "bytes": 22972,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "262fb48c8fbc9b07b715b5857a8eee9633b72cb836c86642ebff7c7f38cfef3e"
+      "sha256": "88e12ce0d3e98ba9cc0751af6a346e6b3e730da85e4f5b83f82afec676081051"
     },
     "tools/intel/experience/protocols/xp-adapter-pilot-1.json": {
-      "blob": "9cdd174c6f4f5151a1492e2fc6dd3c5151516bdf",
-      "bytes": 3330,
+      "blob": "6ac25fadf4ede7724dd055ddbc5431c32838d293",
+      "bytes": 4878,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "8d11264e8d8b444421bfd6e6c1f205bc5fe0177e16d1d9cb973e7e0233528787"
+      "sha256": "ef071d6033a89ff3de228e161ce7d20b4d29722b124dc964a85e27c66ecfcb0a"
     },
     "tools/intel/finance/counterexamples.v1.json": {
       "blob": "eaebd39b26c926f1b51ae499ca61dcbfbb781a49",
@@ -2389,12 +2389,12 @@
       "sha256": "ab7b115f4773bfe961997f85e9ed8aa7078fae5996676ddd4c4fda65f0465440"
     },
     "tools/intel/finance/invariants.js": {
-      "blob": "2bd5d384e74c2370c759d06ad8cf734f500e442c",
-      "bytes": 85830,
+      "blob": "110757b1aec42e9e5c51e151c4216cdb14353a7b",
+      "bytes": 84559,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "7c8a78ba01e612ba017eea625b6854d0953e81e85eeb1a959902226ac2a62eac"
+      "sha256": "3e8d0b6fc7eff8b5b17dad4c54cd75567b4c06f7a0496c5ea04becc638837bdd"
     },
     "tools/intel/finance/leakage.js": {
       "blob": "b3744285fd03ebb7f9bfde7f1032f51e3bee4096",
@@ -2437,28 +2437,28 @@
       "sha256": "f542f7c2044070b0f6a37699960df4e0e060f3970f8e1dd7b1a5f8222cad92f9"
     },
     "tools/intel/finance/stress-oracles.js": {
-      "blob": "df58f8afd40722c5b1d86f7bc76876451cee2f58",
-      "bytes": 28437,
+      "blob": "185698156b0864218c0189e5d1147ed002c6ad1a",
+      "bytes": 28454,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "1349601ef754d4e4f8a631014514574bdf3de81726a6c75d4ad76af967272867"
+      "sha256": "4931f8bb9ff7796d95ba906907fb1d27c864735624899ae26ff48e4b0dac4147"
     },
     "tools/intel/finance/stress-scenarios.js": {
-      "blob": "010f01e822a94d5c6d3675053806b1ad04ff401d",
-      "bytes": 23085,
+      "blob": "65dee00d74cebb2bb62878f79cce66b92b8cad2f",
+      "bytes": 22614,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "ee29df9921e62031f575ce6572dff9849f5a959c56a3a441097be3f2b4e9035d"
+      "sha256": "b0f08321f900900a858f9597083881b861f5fc573b0358ade3b72f6f2bee619d"
     },
     "tools/intel/finance/validation-report.js": {
-      "blob": "e12578f0b597045c98f3fb9fd932b8745e55003f",
-      "bytes": 44994,
+      "blob": "add5e67d9e0eb6bec3a8862ff727beadd3157534",
+      "bytes": 46771,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "8e2f87faee8044a22a5ac794b8badd3fb54c1fb3b5a29fa3c234b22fbae12863"
+      "sha256": "7a0f19c1434654589acf6c0beaac6febc8e458a61730ce27784c3bc60a64cce8"
     },
     "tools/intel/github/mock-github.mjs": {
       "blob": "02f58a181a7a5a06bdc836d4908ed63db23df916",
@@ -2469,12 +2469,12 @@
       "sha256": "f8059ffc9dca18ef91de33704248510093464cb71a48e677149ad22e9fe7be46"
     },
     "tools/intel/github/submit.mjs": {
-      "blob": "d2c0a3e3b55b53b2ee456521895a33f222dafb62",
-      "bytes": 13900,
+      "blob": "ba762fe4c05470df8cfc2137368c3fa2649b4a1d",
+      "bytes": 14347,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "a4dd998bb2cba828016f5fa7d9e91b026ff83960aafcfc1e1a4f041292bdb11d"
+      "sha256": "e689c198b5c70a5be6f546d22897c9ee34aa7adea3ff9f56204f2184fc0d7e2e"
     },
     "tools/intel/infra/deploy.v1.json": {
       "blob": "e2cdb87157d8390aa15951482d4293eab082086a",
@@ -2541,52 +2541,52 @@
       "sha256": "901961c1bbf72d46086b8363e5f35bdf4d2797e16f10283e8bcd168dc1b8fe2a"
     },
     "tools/intel/isolation.mjs": {
-      "blob": "400f8994d25e69b0ac091e0a32b94e72849084c5",
-      "bytes": 28641,
+      "blob": "797312b9733ce0a9fb4dc5094d746c6cbb185123",
+      "bytes": 29300,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "bc6033f52ace3335eef44f15cb9c0118f34c3c7a02192a5f8f3c70368a9695f8"
+      "sha256": "4c6391d93aa50960daf6832d0f83d0f5d4a43158dd313177d127fa3e44fa6869"
     },
     "tools/intel/lib/admission.mjs": {
-      "blob": "326e4819fa4a48313942bff2523c4efee1433bc7",
-      "bytes": 21286,
+      "blob": "c8b08fca511db9c849cf06cb03cc5013f09c62a6",
+      "bytes": 24851,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "4a265e2d97419aa689e6778d59e2887d5fc5c5585c65f380dad0026c28a27be5"
+      "sha256": "23c617abc671b560f053e6e7f8d9b19e6795345489ab5018c0a7218a398b3b71"
     },
     "tools/intel/lib/backfill.mjs": {
-      "blob": "413e823fa30ba171717e343ff1757064941b9005",
-      "bytes": 21941,
+      "blob": "253516357666c7a8775e932c6467048b2726b5f4",
+      "bytes": 27809,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "b8cdbc1e2e8853c93a08816380f101853186ec7c04d5ec339110c88a279e7dd8"
+      "sha256": "4328bd00cc3e1199e3622b61b37d9d63424f60988422d3c0b57e3e43a2f8ff23"
     },
     "tools/intel/lib/backup.js": {
-      "blob": "7d38c6db009b1a2ba6c2d841e4235fadd7b1b96e",
-      "bytes": 42948,
+      "blob": "01228bb3d35f2a1b8eb8c66740b22bdf40e17688",
+      "bytes": 45705,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "0f86963222a992f1e44fa9289645d579ff5fb73cb169cfac7affeea76f7f5386"
+      "sha256": "b46522d3c492fc890745340055d3915abdcb42a7a072486d105765fe6318d99c"
     },
     "tools/intel/lib/bench.js": {
-      "blob": "c1b29b79411be4fa012f7a4c4d12fc0b8fefcd26",
-      "bytes": 32834,
+      "blob": "9014227d45f872a47763193bc25ead40e376b7a5",
+      "bytes": 34182,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "df1b6bcf45824fe6f3b772f5ab784ac68b5bfdfa35b394a7be866e13652e2e20"
+      "sha256": "c01852449ac8b5b0a9f9030482847395cb9541d88d0a2821d5d546ad14a1ab99"
     },
     "tools/intel/lib/blockchain-accounting-specialist.js": {
-      "blob": "41d33b5ddffc779a89900586eca62a1cfb645b6b",
-      "bytes": 14978,
+      "blob": "834615c82e6c591852f850e544f87447efb632fc",
+      "bytes": 15084,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "8bbd86f9c0bccb88b0f2c510fcc73945177da59c7c6119bf8aebace0252ed3fc"
+      "sha256": "a1fe866bf97efa750af2def65986e0f76d8583b3cd2e52c123eec029bce1caed"
     },
     "tools/intel/lib/candidate-check.mjs": {
       "blob": "84e3745d2705fdb069c831e3a1167d6f9168e10d",
@@ -2597,12 +2597,12 @@
       "sha256": "28696376b250fdfe4cc72ab090f124464b7006ab8960739c427db76abb413cb5"
     },
     "tools/intel/lib/cas.mjs": {
-      "blob": "8f1959ef4f1787a66e01c9951dc98677b24804f6",
-      "bytes": 12696,
+      "blob": "5d9c194281f6af49ad76a6808fce240fd3225582",
+      "bytes": 12848,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "c672b8969c8e06a4739f0d42aa0ec149f7d74ea9d40e51c4be094bbc32430711"
+      "sha256": "6813ef00c7266c8faf2859d67fb06e1c702eb7c50b47d987a40331d9200adaf4"
     },
     "tools/intel/lib/chainacct-contract.mjs": {
       "blob": "c2d70808f676375429725baceb859235dbb73468",
@@ -2661,12 +2661,12 @@
       "sha256": "e60f075c08dba4118b3735c1dba0c4767fc20ed3532a863596b4b54724396c91"
     },
     "tools/intel/lib/collector.mjs": {
-      "blob": "3aefb26afe13c5833a211f237369dc01a7ef04fb",
-      "bytes": 31698,
+      "blob": "6721e28b5199c1324aa2465c3bf097397eccf179",
+      "bytes": 32455,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "48d726398426b498bfa9a35f760d4710f3642f5579905371664aadb842127838"
+      "sha256": "2eefdebd29aed52d8eb8c0a07928740a7d9f3d28f78ffcebdfd6843ba5692a8f"
     },
     "tools/intel/lib/config.mjs": {
       "blob": "83ffb1d5cdadb3592f7434f20e2f994fa37f99c4",
@@ -2677,20 +2677,20 @@
       "sha256": "488c3ac520717fabd21bafa992cd08d07c7761acc3e77e38f83ce2d57fc007a6"
     },
     "tools/intel/lib/context.js": {
-      "blob": "d710af92bed562e37f7197ef86ce4486a1c4eb45",
-      "bytes": 21821,
+      "blob": "b0e80c7d62886fddbee032ae93e16346213f6849",
+      "bytes": 22821,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "831bf76f3d5e98624a2a6333c9c3c91c786d5560185cb4a1f8fec23fa32a439c"
+      "sha256": "bbfd8e861d8f312fcdaaeee2847f172aed75b9c1971ac6b55d8fc3c848355f67"
     },
     "tools/intel/lib/crosswalk.js": {
-      "blob": "eeacc056788c8fbed46b8b25968c5a67c6c65360",
-      "bytes": 26594,
+      "blob": "9e9044835338a05f03d845056b496866ef61872d",
+      "bytes": 30219,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "413508713ada8dddd2804fbe3183cbee12a8f42c38eee7007adbada82e9da943"
+      "sha256": "20f84d644fb0a684d76a949e3362b0afb189fa84f0bffbd912765917506cc448"
     },
     "tools/intel/lib/d1-schema.mjs": {
       "blob": "bf180b8eb9a1d110f9edbd5ff56611dd6db9bde4",
@@ -2709,36 +2709,36 @@
       "sha256": "db12e3bbdd86b1b5919d330dfa0951e08502407b946b832fd636266ba1ba5b28"
     },
     "tools/intel/lib/event-log.mjs": {
-      "blob": "e6d88fd169d2178698713a93c4a155d1ef975731",
-      "bytes": 5240,
+      "blob": "6a22d29d943d92a22588fd535cc44869367f6f6a",
+      "bytes": 6050,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "f73dd4086b30099031d1622e5367db557dd3c6fbd093875d91210bacc7ce62db"
+      "sha256": "6ee6cb16b4014b3817aa11d3682189eb9fbdb117d4073ca66793d19d79f55574"
     },
     "tools/intel/lib/failure-dossier.mjs": {
-      "blob": "add920402b730e5a42a387dc59950900abc6b19e",
-      "bytes": 8144,
+      "blob": "f0c6a789d4b064e0b04c406e5fb696069aa49770",
+      "bytes": 10607,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "b7a33da025c19736dbbfb8d937bc5310108c32da1584c4ba0ac0178c9d3d83c5"
+      "sha256": "011f9c6873358e106ac1b0b296a1ecb0abcf8cf9190ec134773bb408d030a096"
     },
     "tools/intel/lib/failure-fingerprint.mjs": {
-      "blob": "b8e858a5f221d36761fcd50b5f2b004510fa6d19",
-      "bytes": 13782,
+      "blob": "1414ac9fd5875c9ca6716020df86608424229487",
+      "bytes": 15612,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "5823af479058e753ac3a0e7337dc231621234bc03120d239ba6038dd421e5250"
+      "sha256": "2475f0ef775e54cf66246b9bce37fe7dbe160eaa09d41b812a680a1fd81289cf"
     },
     "tools/intel/lib/failures.mjs": {
-      "blob": "9d40a6fd8da62e50644226d6d8c457f8292d3abc",
-      "bytes": 18453,
+      "blob": "9f1632eb13b8e296f90b243a802cbd228e700673",
+      "bytes": 20565,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "36305a3a24160b706f1db21a280dee6f01ab0bd538ad413daa218c573b570c1a"
+      "sha256": "c81f015e1b78219f31b071f2dfb8cf264bc8d30288cbd0e616de3cc48db6bf98"
     },
     "tools/intel/lib/financial-risk-specialist.js": {
       "blob": "edf59355ee67f3822babc47aab9003a2939c10ea",
@@ -2765,12 +2765,12 @@
       "sha256": "1a2de0a4e21bad0747e2a27bac65f5f74e2ff21e44d6fa475a6fda6f77c3e283"
     },
     "tools/intel/lib/finmath.js": {
-      "blob": "b92ef73148e823847e844692b0aea820627f0543",
-      "bytes": 37184,
+      "blob": "865bb47f6b1d197ad74c5d944a02ef09ab5565eb",
+      "bytes": 37287,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "f5fb60c84d709131acefd40381c6ce103ad8cb98c44aac9e521f6037c064674d"
+      "sha256": "6ef99c6bf428201b52a293b81d37e1255ae7b97376223a65e5b0d48f13d00508"
     },
     "tools/intel/lib/heldout-datasets.js": {
       "blob": "1c0d427a69277c2d77d8c8aeb4497a6227c1e8a2",
@@ -2789,20 +2789,20 @@
       "sha256": "25c43144804eb8f30e568f221a9cd8d98b5e0c5cdbd51e47ef493e0e7b1da369"
     },
     "tools/intel/lib/identities.mjs": {
-      "blob": "3cda09b9893fa388ae1df36f06a7198015d45346",
-      "bytes": 14684,
+      "blob": "bcf14391f47c16573d420dedf18c58469546d9dd",
+      "bytes": 15200,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "bae7361270916b079f39c84af6088d04dfb766eacfd141af13cd77393de62fbc"
+      "sha256": "2ddfdd3df46e08b87b412566d0587bb347d182a7d1fe7686ab5909585bd58c29"
     },
     "tools/intel/lib/infra.mjs": {
-      "blob": "9865006b137de69f39a958c25115fa2da4b00b61",
-      "bytes": 30912,
+      "blob": "cac6d57635109479e972b942988d866b7e840797",
+      "bytes": 30919,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "bdd246be576e2d58f06b4fdc85ff73c3bbf757dac994227e2fbdc92c7ad85b49"
+      "sha256": "33254f6306448cfbf5574d02c3d5701fd6ec2d3ba9401cae14d644e72b4d91bf"
     },
     "tools/intel/lib/ingest-role.mjs": {
       "blob": "81272e35a6a71407672ed32d081865b26c7e2222",
@@ -2813,20 +2813,20 @@
       "sha256": "a8b36cd6ffc55c053d84b278542c7a2c96c6d7653b34e2f14609629b7f43dc43"
     },
     "tools/intel/lib/ingest.js": {
-      "blob": "384a59b5351700e358b0dca3eb65d4b1b752427d",
-      "bytes": 18266,
+      "blob": "7e4310abcec34df77f5968dc3bbe06a592e7fc32",
+      "bytes": 18985,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "324fe09d844c6e94fb602003f57f8c55e27597e759da2b217e36473bb94fbbcc"
+      "sha256": "d009d25780353583b244aaffe973fe1506a30418af57aa9153f9ace2c5d3b956"
     },
     "tools/intel/lib/knowledge.mjs": {
-      "blob": "0a92fb73029d31314b81abcedf4097e1c6eb322c",
-      "bytes": 9066,
+      "blob": "c5c215e15d0f6de8acd89801eceac855ac3b28ed",
+      "bytes": 12131,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "52e6a9796721af95cac9e757279888f71f72362863b5d7c65edcef037da885c8"
+      "sha256": "8854acfa67308f74665824e939380f2c40a233269010aa6fd41e5d4eae9ee7b6"
     },
     "tools/intel/lib/limits.mjs": {
       "blob": "19bf251a33aa14460db166cf748d40a6703ddfb2",
@@ -2845,12 +2845,12 @@
       "sha256": "5344ea1fb3fceac7393a194d845127f4608d6290c502f2fdbed25709e733fc24"
     },
     "tools/intel/lib/numref.js": {
-      "blob": "69ad4c339563f353379630d633eaed117323dea9",
-      "bytes": 17914,
+      "blob": "aeef5f79dd513cf2dd26b47e80454dde9b6dfce0",
+      "bytes": 18386,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "89688697c16a103aad0867f3c6278ba7d21e04f3853a8afab51c1a7d2a55970c"
+      "sha256": "27b2bb18266fb3638851f8406b2ee220494f48cb5b3b90bc9a7e940a53b21b20"
     },
     "tools/intel/lib/patch-verification.mjs": {
       "blob": "6404420c28508087b82dee4292f780083ca60219",
@@ -2877,12 +2877,12 @@
       "sha256": "a41b63b1cb34edb893855f5eb5e9f44cf46096d1f6336b9d543f4f06fe7e57c2"
     },
     "tools/intel/lib/queue.js": {
-      "blob": "13d08b3e59181f668dbc8ef97be81f8cc56f92e7",
-      "bytes": 72663,
+      "blob": "18a267ce06a687753a646ded8c2811ee240e99ae",
+      "bytes": 73791,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "10e72fd0ae9217ce76f58dd7e02bb4a97fedbee5852765ac1341b4628bd39c99"
+      "sha256": "9b8f5eda520f5130ef3b62fe320bd512363ba750d6ab063119c8ce8c0dda3b89"
     },
     "tools/intel/lib/r2-intake.mjs": {
       "blob": "b874504d1f3b83c81298a093292eacabce20b961",
@@ -2901,44 +2901,44 @@
       "sha256": "c791f0fd6056f2f150338897b2008fc3bf02a3a693bf3b8ce32b51f59f375627"
     },
     "tools/intel/lib/redaction.js": {
-      "blob": "f8ce8cd35653ca1f4ea80326b98ca2dfcb67d6e5",
-      "bytes": 13517,
+      "blob": "9f907671cc14121a1b5b02768d7632c31e46329f",
+      "bytes": 15243,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "e0ab4bd1f1640efedb2030c140918591f73f9752514c5c0f10791050cf11aaec"
+      "sha256": "2ccce78e77e92003a47a2d3207c97e67615d03648748de8d0f11341dfc65842c"
     },
     "tools/intel/lib/register-crosswalk.mjs": {
-      "blob": "2f2bdebd29e963f96e42655ad5eab49255e500fb",
-      "bytes": 4856,
+      "blob": "2de48d7034a597050cd39dc6444e72ddb57b62ef",
+      "bytes": 5822,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "402b1fc29200e92159145fc49eb92778f52e67d1355890ce940592a27ff9b5f0"
+      "sha256": "4fd33416207af1e08769a517efd677b703ac9c7c930cb353e4972587a46be5e0"
     },
     "tools/intel/lib/register.mjs": {
-      "blob": "6b2ef78d952f3e68cd62f2e8e66fd7e2017c390c",
-      "bytes": 29238,
+      "blob": "8e8b3d5ee2ad914c4e5b2646810f7362933d2e65",
+      "bytes": 30685,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "926f9b0b63d9aa8a6401d04f19ee5d7b9e98a3bf484e96c478130813d469309e"
+      "sha256": "3b27f2f2433eb30262a9cace62f054f6b60fb26504d788fa5188d224cd40b577"
     },
     "tools/intel/lib/release-manifest.mjs": {
-      "blob": "6b08d21b50d87b8217bc4703b9fef917afb65b5a",
-      "bytes": 17239,
+      "blob": "f75f434e45ac5bb083551892df8d72241f00b219",
+      "bytes": 18414,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "b71382b757d48f74cee1d0c1b5cae65b991cfd016d8e56d250dc0f23a310335e"
+      "sha256": "83ddb2051fafc834ed95271abc1b68f2d84e021fc57c4b40ea62cdd27a2eb23f"
     },
     "tools/intel/lib/release-publish.mjs": {
-      "blob": "2bca7ca3622693115a01996b65260ffac7f1e1eb",
-      "bytes": 12412,
+      "blob": "bc2441cc4505476acb0411cab02cdac8af6fd041",
+      "bytes": 12542,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "7204ec759f8e4f7757af3909cc6220a6f4a577ffc450bcd24f5dfacca47c9ba1"
+      "sha256": "597f2a7a01ed691f28247bf2854fa3b10a8e4941ca74e6b0f6634abdf5087795"
     },
     "tools/intel/lib/release-read.mjs": {
       "blob": "84b4bc19df4fb8b902ea63450f43173d0ee764da",
@@ -2957,52 +2957,52 @@
       "sha256": "956194af7ae163644674f5d5c57696b45969f9b9aa2a22ecf972e9fdbad8ac25"
     },
     "tools/intel/lib/repair-patterns.mjs": {
-      "blob": "1dbb4c9268f87280b6ba484763af08fddaedabe1",
-      "bytes": 18240,
+      "blob": "d33b18f6f082f62175e67a90359f265290439fca",
+      "bytes": 18589,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "6ac1148269586caac9a34e17b80a754d2a2edab2fb4f2545adcf0b3ffb259de8"
+      "sha256": "38b3ded3fd2cf40732e6a160e105bd32cb591c3e02025913b6f37f0ed662c00f"
     },
     "tools/intel/lib/repository-comprehension.js": {
-      "blob": "a332c008e37b9132a406122c4ca621556fc8dde7",
-      "bytes": 7206,
+      "blob": "46739bdd173b2fbeb40e5f94e401249361de639d",
+      "bytes": 8951,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "b85a733868c44bddccdc84dc1cfd1fdfdacaaea39ab3c0948b7f89dca3644d72"
+      "sha256": "9cbf2a17ed4e7df847c126f740eec752dcd25dff53efc25ab022e548760fc023"
     },
     "tools/intel/lib/review.mjs": {
-      "blob": "c97daf6ab161036d4adcef7462009411a1ed7834",
-      "bytes": 7349,
+      "blob": "14dc535a595607507b258926d66287111b896c13",
+      "bytes": 7379,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "e6b90837fb93c8c06012af5a08796f94e847b8b84367cc8b7a3a77a10be25a91"
+      "sha256": "a0b2138d422779b6ae224427484055f25bda8fef1d8e5d3876cf80ff378198f6"
     },
     "tools/intel/lib/reviewer-authz.mjs": {
-      "blob": "3e7eddf3e107b0becfeaa749b4771c4de3bbf4c1",
-      "bytes": 14908,
+      "blob": "a5695e72b8ce0a411d18e5c6a612413fb8c6ab8d",
+      "bytes": 15143,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "64923cff2d67e4deb72d41e409da2595f4f1040eca4de952def3390b38750926"
+      "sha256": "3b0a12c22c91424d10b0a8a16bbe1875ba8e1cf94fcee43eb6582a11c7a811fb"
     },
     "tools/intel/lib/revocation.mjs": {
-      "blob": "3c43c61a4095cca25be0d7f653820100a6fec26a",
-      "bytes": 22157,
+      "blob": "260fc75fb92fd0430c54bd4da5d3090a51abeb7e",
+      "bytes": 23017,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "8ab3b103bd4f9c8645eb2c0af943878bfac22ce0cc4e5fd6f5feea37f3796c33"
+      "sha256": "fa48073604a7a185cd90989659978bd3dd39a319d0ec36d01847ce6d38d91af4"
     },
     "tools/intel/lib/rights.js": {
-      "blob": "0012e3ec2e69c351e857d584887c504021b3db30",
-      "bytes": 21471,
+      "blob": "f3951c5c321bf0cf30083fed4420ee382ac6abe0",
+      "bytes": 21932,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "2c82391564f6c5837366148a9e9bfdfa93899b095a2510a0f547a7b3d625cf4c"
+      "sha256": "c62cbc42a8f7d8629ad327a6bcb99f642c81457c024627b89a26ce1775487aa3"
     },
     "tools/intel/lib/root-causes-cli.mjs": {
       "blob": "abebc3346fff9e935e02981514722e66176e9c5c",
@@ -3013,20 +3013,20 @@
       "sha256": "dec044b1ad903ab12c9983ce7b2dddb14dcbc56cd1cbe9c08ec2be48ba833865"
     },
     "tools/intel/lib/root-causes.mjs": {
-      "blob": "ae3e0e6ddfaab243cf674e4f362b73db2ba681b0",
-      "bytes": 30142,
+      "blob": "c3cb7456e09d2e564294770416059fdd533aa9e7",
+      "bytes": 31031,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "53ccde8f0bf313e4d61a2909d245068a73606e6a065ee4c10419960f0656cd35"
+      "sha256": "9e7f98f2cb528e7b71d6bed0c5191033d86877c343fddcfa8ce43956fa6eb84e"
     },
     "tools/intel/lib/routing.js": {
-      "blob": "55d746a7784d6ebbe1a23cf6bc043a3f09e7f3f2",
-      "bytes": 18543,
+      "blob": "f9fdcd86e950ac82c02af353df6d0b192a05190f",
+      "bytes": 19144,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "53c33a03fca92181e7fb7406e5be6e547027d353da95912f3dcbc33bd6467293"
+      "sha256": "dc59749106b3a1a8c351446856e94dd69ec89c2f1c95e1657cdb8964e43894b7"
     },
     "tools/intel/lib/secure-coding-specialist.js": {
       "blob": "393d27861f316efc3e3b17b7bd7d6ebcc647ff3e",
@@ -3037,28 +3037,28 @@
       "sha256": "59e3ec289592d5707d0e7d1d492e913598734c71ea6476c2caeb6f0949c26775"
     },
     "tools/intel/lib/signature.js": {
-      "blob": "cc34bda2eac79beff922dad3c559705cde64aac6",
-      "bytes": 31404,
+      "blob": "755636fdf50f7c5a6ae1ddd80d22beb7a74a7930",
+      "bytes": 32026,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "fc66665a84534d823f9bddf216edfa4def2692236bc1db6ab80735b847d6d40b"
+      "sha256": "8f37146e607f5241e0c41b8934f8a5fec9edf7174e0eade6f5db43a7728b6172"
     },
     "tools/intel/lib/signed-envelope.mjs": {
-      "blob": "3bdf3ad673a2869abb3d11b977ed8c5a084fbadc",
-      "bytes": 9057,
+      "blob": "b007f2881a4d11bc5c38719f33e5099c30a5f12b",
+      "bytes": 9364,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "2b3e7568cb49ce30644f8e4ab83540d171d7d65694eae4347d524e83e08a2812"
+      "sha256": "a3101780fab2f6e1619c0175a997daea11d8d09a0210567e362e6784c0aec1d0"
     },
     "tools/intel/lib/sync-client.mjs": {
-      "blob": "67b7b03f0be44884e4a0e78a64b740184f37430b",
-      "bytes": 40303,
+      "blob": "6c676c1851e39aaf91d32a2df34a2dade58d4248",
+      "bytes": 44484,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "00aaef8cfc963d78b7956d3ce4d28b18717cceb22537425d541b938be7ae9f19"
+      "sha256": "ad2acb4e4a8d7c68979db5e673c900ed71aa6a9f18be505f8d7cb29baa6a78b5"
     },
     "tools/intel/lib/testing-verification-specialist.js": {
       "blob": "2c7c5dc1335e8d21782d2cacf3eb6455af433278",
@@ -3077,12 +3077,12 @@
       "sha256": "24aa8b763112a398ab3f83fc9313e1dbb14d60b6069703f7c6a59542eda509be"
     },
     "tools/intel/lib/upkeep.mjs": {
-      "blob": "d19235c045870fa54d6c9c8a45d9e4e4a90bf427",
-      "bytes": 9002,
+      "blob": "1e76d90054600389bc0e74b576041cf47b3da4d6",
+      "bytes": 9090,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "3279d677013e32ecda4295091ea403bfd0260e03be7bc3f89569a51696686480"
+      "sha256": "f1bb181aa7455be0dd047023113cacf08824e0608ef92cefa8ba203743868a39"
     },
     "tools/intel/lib/validate.js": {
       "blob": "d69e2c84126014482dc1bbdcb0396adc732ea2fc",
@@ -3093,12 +3093,12 @@
       "sha256": "1b6564fd7bd5216f34db4d847e7d86a8863e256eb5c66ea4763b3deb7b2390c6"
     },
     "tools/intel/memory/negative-knowledge.mjs": {
-      "blob": "e9726f1043ab8bb844e74c110d79a619ed72d54d",
-      "bytes": 22863,
+      "blob": "5970de98edc0842031c4ff5b386a3a11aeb711e7",
+      "bytes": 23756,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "ebd4785b3b36fe50433cc3198210926ad3bfe1711edffc18b473f04b6504ad1c"
+      "sha256": "fa645456c9f336254eb0cd97487698b386b505c2c05ba846c3a89300b3574572"
     },
     "tools/intel/memory/status.mjs": {
       "blob": "42c0fbe3fdb60b8979d3de01e2f94c858bd9f4a2",
@@ -3109,12 +3109,12 @@
       "sha256": "24f41d5bee7b6b8b78f97e4068519eb4ace5f0927e63d0ba502add0f4188484e"
     },
     "tools/intel/qualify/gates.mjs": {
-      "blob": "3e086945af523541edd357ba8be659bc87f4d0ee",
-      "bytes": 15616,
+      "blob": "3f9fd713636c206be613d0ae478d635c5efe9638",
+      "bytes": 15824,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "083841f31ce794fe570ab4354fd4acd29c7c5db69d2a84df3a9dc4481f3f8389"
+      "sha256": "00716c604fe2fdf7dbe70eb287c5436b98c35fb63ef759e4c1c7d3231443b860"
     },
     "tools/intel/regression/fixture.mjs": {
       "blob": "0cb3561b29943d377170d7224fbc786e193f01a3",
@@ -3181,12 +3181,12 @@
       "sha256": "4c9f23aae4073765b8fa8bca7a726893fa723f9f36589ffbbfa86099b950c6a5"
     },
     "tools/intel/runtime/hardware-node.mjs": {
-      "blob": "0888a67423462242308f7794af12bb1feb6cebcb",
-      "bytes": 2095,
+      "blob": "178e630543332087299b5473507920563743387a",
+      "bytes": 4145,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "5f05e66f7876842a3f0017e71dcb969dbac4afa71e09e48b05c583163a298582"
+      "sha256": "dfca7b3be1a7ea1456c1bdb0b00d50e225f8d03b5a2ff6cbab35e3949bbdfa7e"
     },
     "tools/intel/runtime/hardware.mjs": {
       "blob": "fca0551c04789d063312223459f6331c69a4a20a",
@@ -3213,12 +3213,12 @@
       "sha256": "43e784ae6941a74ca9ef85019b47b285bb2d98288b2fa583f355020db83c204f"
     },
     "tools/intel/runtime/registry.mjs": {
-      "blob": "38bd5450e200dcb2fec4194537e190a2bb717481",
-      "bytes": 22184,
+      "blob": "b57730aeb614a9395448b55cb09861649c5da431",
+      "bytes": 22922,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "cb6da1ef9a923201e64dbd4e7d978a3d016057334565c40736b0f2baca8b9f7d"
+      "sha256": "b6de40e092cb2fdd072cfcff92e4a951a620ba2b3d3cee326236eda113f52cf4"
     },
     "tools/intel/runtime/runtime.mjs": {
       "blob": "366f4e39c021b04d991704e8eeaed917c5e09e38",
@@ -3261,12 +3261,12 @@
       "sha256": "dc71eba833075717fa27dfb6915fab9e8f76b10ce098df2ccb8ae96e69b9b212"
     },
     "tools/intel/worker/ingest.js": {
-      "blob": "524c4a74e0483338e823826c8ce21e499d0d1a54",
-      "bytes": 1218,
+      "blob": "3967e83b5f9ee4b363326da3c3de68667d888beb",
+      "bytes": 1089,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "66fa8018b249665c2abec9c792b8ed334dd5a7c72ee46bf686b1862e2e485f75"
+      "sha256": "00f6379a1be6ebe4fc151d0b8e8b48b3b06fca363dc9c8d328a4cb99e2eecf82"
     },
     "tools/intel/worker/release.js": {
       "blob": "c98a44fb04ab70800514c8c15c517525cca8eece",
@@ -3293,12 +3293,12 @@
       "sha256": "bc98b0338f144b795b59697530d7b3b2c9e768873b6ed4565d142f23c5c29a08"
     },
     "worker/lib/alert-pipeline.js": {
-      "blob": "5f8eb88846bba8a92bd1829912b2743e0425e6e6",
-      "bytes": 11017,
+      "blob": "b360ecf881132a7ad98454c4064276c53fbc67fa",
+      "bytes": 13228,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "761cadc214ea4ad43ed8486c03edd9d640f688a147b7efb19846af428112d32c"
+      "sha256": "5eb0917f10a147f36d28c1fa4c64c1b72c708cd9fb3626d58ab20a9ddb666ea0"
     },
     "worker/lib/alert-state.js": {
       "blob": "ecafce5bd6b2eb8812e8250eff9fd203f48cb93f",
@@ -3333,20 +3333,20 @@
       "sha256": "ec35909fc92904a2a96d7ce917986661b4b06cc7fa2cf687d4fe0879cbb0e574"
     },
     "worker/lib/chain/reader.js": {
-      "blob": "1af6d190bd6ec2e4fb39d496b11cf20124f20fd4",
-      "bytes": 18249,
+      "blob": "79da86f7eec53698f695075f80821f94bdd0ea4c",
+      "bytes": 28247,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "9638fe37ca4c94a20418634e86f10960b044bb44be596e0959651e0dfa5d626d"
+      "sha256": "ed60ab8fd14a235863fcfe296d2171b3c19acd56ea10450c258293ae3f241cbb"
     },
     "worker/lib/control-events.js": {
-      "blob": "9a87b6186c5b4807d87e67f58d9ba67d16238766",
-      "bytes": 15796,
+      "blob": "0ad94833004c4497a921aa7928ee6dbfaca9f3a8",
+      "bytes": 16843,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "dfc2e0cfe8a44c30b20d7ac897e57c363100fabdd0c6ac128093c4c49271222f"
+      "sha256": "35fc557d84a3603c195511bdafb29332697d1bb2ee1e942a938dc05518e174b2"
     },
     "worker/lib/dependency-graph.js": {
       "blob": "1eb3c475c3e3a713c50a27f3109101a797cd83ed",
@@ -3373,20 +3373,20 @@
       "sha256": "75de336f61e3d93a827455f5f7b7da766c7bba7fcf4fdc2b0cd01f171c0b4bbe"
     },
     "worker/lib/economic-admission.js": {
-      "blob": "2ccb5435497f04e8e4e6e5adec6206837eb069a9",
-      "bytes": 12618,
+      "blob": "113f35ccf5652c2ba483cc3e968c811e3dcc5629",
+      "bytes": 17514,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "4d62cbdcbca0b1b2bf8f4f2ce11d4053c5e5d419c943c7b8964f014d2fae201e"
+      "sha256": "7e857b010f1a3eca360c48cb1cd75919d1e46be6c587aef52a843769e36dc823"
     },
     "worker/lib/evidence-store.js": {
-      "blob": "9769fb3ec66d163de8f406620a3b02ff67af40c2",
-      "bytes": 16276,
+      "blob": "9056268b3e89444baa16081d6c43cc4853afbf94",
+      "bytes": 16929,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "a029368abe028d384324d84db9a5e3d6ba26ee97c65993b301cde670a3ad056a"
+      "sha256": "7063bbf2aa9090cc81886f1b082ad0ae0716587f1ae500a786aeb574f4a8d0a5"
     },
     "worker/lib/health-text.js": {
       "blob": "e6c19d54f34f5f970a45484a785a31e2125b6fef",
@@ -3405,12 +3405,12 @@
       "sha256": "1901fe8a0a6efd1d2a251f0ffedbc63fb8b46b651e38846f7a61e8357e6568c4"
     },
     "worker/lib/ingest-adapters.js": {
-      "blob": "f42a72f0f7cd12670d85c304406da7626a6555af",
-      "bytes": 4489,
+      "blob": "7b4994e8ca2ad05b2fd60e79d6f7e691f7312ae2",
+      "bytes": 4900,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "33ac2b773861b32be053e1d83dd25b762ed1ebe9fba0b3fcb1b2a5052f76daf0"
+      "sha256": "2c45d79f0cd8c4fe98626351c81bbdf96ee50717ed12af0c4b0993df7bfbbce5"
     },
     "worker/lib/ingest-contract.js": {
       "blob": "0c070fac298586ec34e9fb3aff855b53f9584852",
@@ -3477,12 +3477,12 @@
       "sha256": "e48f428ab1eeef3ad111a8669324f4dff53c56d7e8678f48dbc501b6564edb38"
     },
     "worker/lib/loan-health.js": {
-      "blob": "9efe819da0c742c3c486416341d3c3f36b0a3a41",
-      "bytes": 11190,
+      "blob": "7654b5a11967659f1551c30ea9f02579d7a51173",
+      "bytes": 12266,
       "pending_prs": [],
       "presence": "present",
       "role": "module",
-      "sha256": "2370cca2893dfc504977a67d6a423a3eac8aeb832dbf9dd880a2209ac5daf4b9"
+      "sha256": "cd5c524c73d923da2a099c28e9b4c8e2571ed13caa6d9e98c4949e8e0595cab0"
     },
     "worker/lib/model-registry.js": {
       "blob": "76041fe55a362bd02ec937b98a9ca433c63726fb",
@@ -5318,7 +5318,7 @@
     "note": "The product repository has no LICENSE file. Reading pinned revisions is allowed. Copying code or text into this public repository is not, until an owner records a clearance."
   },
   "product": {
-    "commit": "d740b7258cf955ba16dcd1bbd9726634cf62a8a4",
+    "commit": "43438c2c51ea93baa4f95e34c45d653a8e134fe1",
     "repo": "DeFiScoring/website"
   },
   "pull_requests": [],
