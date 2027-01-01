@@ -80,7 +80,7 @@ Read at [`79c4a56f`](https://github.com/DeFiScoring/website/tree/79c4a56f6b032c8
 
 1. **Where it runs.** A Worker cannot start a local program. The publisher needs its own computer, and its answers have to reach the Worker over an authenticated connection. Neither exists.
 2. **Time.** One answer took 545 ms at the median through the TypeScript client on a computer with 4 cores, mostly the start of Python and the second reading of the sources. A page should not wait for a new workflow: run it before, and ask only for the stored report.
-3. **TypeScript.** The client in `native/typescript` reaches `platform serve` without a change. It needs a typed `Command` for `platform.report`, which belongs to [#127](https://github.com/DeFiScoring/model/issues/127).
+3. **TypeScript.** The typed reader takes the exact `contract.v1.json` artifact and verifies its pinned digest. It validates the same consumer vectors as Python and calls `platform.report` through the local process transport. [#127](https://github.com/DeFiScoring/model/issues/127)
 4. **Before anybody outside may read a result:** a qualified model or none, rights to real data, an independent evaluation, a Rust operation for internal readers, a scope and a plan right in the product, and the approval of the owner.
 
 ## Limits
@@ -92,3 +92,37 @@ Read at [`79c4a56f`](https://github.com/DeFiScoring/website/tree/79c4a56f6b032c8
 ## Tests
 
 `uv run pytest tests/platform_contract`. `DSI_ANOMALY_BIN` names the built Rust program. Without it one case is skipped, and a skipped test is not a pass.
+
+### Optional specialist process command
+
+`platform.specialist` is an opt-in projection of one synthetic liquidity scenario. It shares the existing process protocol with `platform.report`. Start `platform serve` with `--synthetic-cohort-digest DIGEST` and `--specialist-tools ABSOLUTE_PRIVATE_FILE`. The operator supplies the SHA-256 of reviewed synthetic cohort bytes and the existing domain-tools session configuration. Requests cannot supply either setting. The offline client calls `readSpecialist` through the existing TypeScript process transport.
+
+The publisher checks the requested revision, public audience, chain and age. It verifies the bundle, profile, exact cohort bytes, assumed source and the receipts and deterministic evidence derived from one `liquidity.constant_product` call. It repeats that call through the registered Rust program and authority and requires the complete receipt to match. The supported response gives `amount_out` as a decimal integer string in raw units of the output reserve. An abstention has a reason and a null value. The projection includes a request digest, program and receipt digests, the pinned synthetic cohort digest, effective and expiry times, and an explicit scenario basis. It refuses external research sources, unsupported profiles, missing operator pins, private audiences, source alterations and unreplayable calculations.
+
+The TypeScript reader validates the full shape, exact request identity and time bounds. Its result has synthetic and development-only status. The standard `platform.report` and public `platform.specialist` commands remain available on a process configured for public synthetic fixtures.
+
+The installed test uses a local synthetic authority, the Rust domain binary and the installed Python CLI, then calls the TypeScript process client. Set `DSI_SPECIALIST_MEASURE=30` to measure 30 calls. The transport intentionally starts a fresh process for each call. The first call is reported separately from the warmed-file-cache distribution. The test also checks cancellation before dispatch and direct process cleanup. Replay calls use the bounded timeout of the existing authority client.
+
+
+### Account-scoped specialist command
+
+For a single-account rehearsal, supply `--specialist-operator FILE` alongside the existing cohort and tool flags.
+This mode serves `platform.specialist.scoped` on the local process connection. Other report commands are refused
+on that connection. The TypeScript entry point is `readScopedSpecialist`.
+
+The owner-only operator file contains the schema `dsi.platform-specialist-operator.v1`, the trusted account,
+a public keyring, a signed `permit` envelope and a `knowledge` configuration for a synthetic, public research
+release. Use the existing offline envelope format with payload type `dsi.platform-specialist-scope.v1`.
+The signed scope names an exact account, revision, synthetic cohort, release, revocation notice, one to 128
+report digests, and issue and expiry times in milliseconds. Its lifetime is at most 15 minutes. Keep the
+signing key outside the publisher. Requests supply the account, release and notice that the caller expects
+and embed the existing specialist request. The operator binding and signed scope govern access.
+
+Before reading the report and again before returning the projection, the process verifies the permit and the
+signed current release and notice. A permitted report must name that release. Return expiry is bounded by the
+report, permit, release and notice. The response includes the account and accepted scope digest alongside the
+synthetic projection. The typed reader verifies both request identities and separates abstentions from values.
+
+See the [Cloudflare handoff](CLOUDFLARE.md) for the read-only product boundary and [verification](VERIFICATION.md)
+for test commands and results. To roll back the scoped rehearsal, remove its operator file and stop using the
+scoped command. Preserve the existing public commands for standalone synthetic fixtures.

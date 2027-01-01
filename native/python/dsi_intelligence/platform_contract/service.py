@@ -8,10 +8,12 @@ from typing import Any
 
 from ..assistant.sources import open_sources
 from ..core.errors import DsiError
+from ..core.kit import is_digest
 from ..core.state import store_dir
 from ..core.times import iso
-from .contract import COMMAND, REFUSALS, Json, check_request, refuse_as
+from .contract import COMMAND, REFUSALS, SPECIALIST_COMMAND, Json, check_request, refuse_as
 from .publish import NotAvailable, publish
+from .scoped import COMMAND as SCOPED_COMMAND
 
 
 class Service:
@@ -35,6 +37,12 @@ class Service:
         raise refuse_as("source_unreadable")
 
     async def _answer(self, message: Json) -> Json:
+        operator = self._given.get("specialist-operator")
+        command = message["command"]
+        if "specialist-operator" in self._given and command != SCOPED_COMMAND:
+            raise NotAvailable("scope_not_available")
+        if command in (SPECIALIST_COMMAND, SCOPED_COMMAND):
+            return self._specialist(message, operator)
         if message["command"] != COMMAND:
             raise refuse_as("unknown_command")
         r = check_request(message["input"])
@@ -51,3 +59,34 @@ class Service:
             return await source.search(**query)
 
         return await publish(r, root=store_dir("receipts", self._env) / "workflows", search=search, now=now)
+
+
+    def _specialist(self, message: Json, operator: str | None) -> Json:
+        from ..domain_tools.client import connect
+        from . import scoped, specialist
+
+        command = message["command"]
+        scoped_request = scoped.check_request(message["input"]) if command == SCOPED_COMMAND else None
+        r = scoped_request["projection"] if scoped_request is not None else specialist.check_request(message["input"])
+        if message["revision"] not in (None, r["revision"]):
+            raise refuse_as("revision_changed")
+        pin, config = (self._given.get(k) for k in ("synthetic-cohort-digest", "specialist-tools"))
+        if not is_digest(pin) or not config or (scoped_request is not None and not operator):
+            raise refuse_as("authority_unavailable")
+
+        def clock() -> int:
+            return int(self._clock())
+
+        args = {"operator_file": operator, "cohort": pin, "exclusion_file": self._given.get("exclusion"), "env": self._env, "clock": clock}
+        scope = scoped.authorize(scoped_request, **args) if scoped_request is not None else None
+        root = store_dir("receipts", self._env) / "workflows"
+        projected = specialist.project(
+            r, specialist.read_bundle(root, r["report"]), clock=clock, synthetic_cohort=pin,
+            connect=lambda role: connect(config, role=role, deadline_ms=min(message["deadline_ms"], 5_000)),
+            release=scoped_request["release"] if scoped_request is not None else None,
+        )
+        if scoped_request is None or scope is None:
+            return projected
+        if scoped.authorize(scoped_request, **args) != scope or clock() >= min(scope.expires_at_ms, projected["expires_at_ms"]):
+            raise NotAvailable("scope_changed_during_replay")
+        return scope.result(scoped_request, projected)

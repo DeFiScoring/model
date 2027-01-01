@@ -19,6 +19,7 @@ from ..core.times import utc_ms
 
 Json = dict[str, Any]
 COMMAND = "platform.report"
+SPECIALIST_COMMAND = "platform.specialist"
 SCHEMA: Json = json.loads(files(__package__).joinpath("contract.v1.json").read_text("utf-8"))
 #: The parts that a kind of result has besides its evidence.
 PARTS = MappingProxyType({

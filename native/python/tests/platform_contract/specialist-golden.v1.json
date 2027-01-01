@@ -1,0 +1,16 @@
+{
+  "request": {
+    "schema": "dsi.platform-specialist-request.v1",
+    "audience": "public",
+    "chain_id": "eip155:1",
+    "max_age_ms": 900000
+  },
+  "cases": [
+    {
+      "status": "supported",
+      "reason": null,
+      "value": {"field": "amount_out", "decimal": "90", "unit": "reserve_out_raw_units"}
+    },
+    {"status": "abstained", "reason": "report_abstained", "value": null}
+  ]
+}

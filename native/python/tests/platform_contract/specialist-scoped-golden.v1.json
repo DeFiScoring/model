@@ -1,0 +1,8 @@
+{
+  "request_schema": "dsi.platform-specialist-scoped-request.v1",
+  "result_schema": "dsi.platform-specialist-scoped-result.v1",
+  "account": "synthetic-a",
+  "another_account": "synthetic-b",
+  "release": "1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "notice": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}
