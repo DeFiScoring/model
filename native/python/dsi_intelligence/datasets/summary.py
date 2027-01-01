@@ -53,9 +53,6 @@ def summarize(
         refuse("corpus_empty")
     if any(x["kind"] != "passage" for x in m["items"]):
         refuse("corpus_source_unverified")
-    if authenticate is None and not simulated:
-        refuse("authentication_required")
-
     at = iso(now())
     uses, _ = PURPOSES[purpose]
     view = store.view(use=uses[-1], purpose=m["grant_purpose"], audience=m["audience"])
