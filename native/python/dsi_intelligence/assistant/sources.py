@@ -208,7 +208,7 @@ def open_sources(
     if release != "none" and not knowledge_file and documents is None:
         fail("unavailable", "release_store_required", "pass --knowledge FILE")
     dir, t = store_dir("code-index", env), tick()
-    built = load_index(dir, repo, revision)
+    built = load_index(dir, repo, revision, clone=clone)
     timing["load_index"] = tick() - t
     if release != "none" and knowledge_file:
         documents = _open_knowledge(knowledge_file, exclusion, clock)

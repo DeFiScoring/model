@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import random
 import shutil
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -417,7 +418,7 @@ def test_citations_resolve_the_same_also_inside_a_character(tmp_path: Path) -> N
     same(citations, lambda c: resolve_citation(store, c), node(code, {"dir": str(tmp_path / "s"), "citations": citations}))
 
 
-def test_reviews_queues_and_approved_manifests_are_the_same() -> None:
+def test_reviews_queues_and_manifests_match_the_reference_with_evaluation_closed() -> None:
     r = random.Random(9)
     cases = []
     for _ in range(1500):
@@ -442,7 +443,42 @@ def test_reviews_queues_and_approved_manifests_are_the_same() -> None:
         queue = review_queue(draft=draft, report=c["report"], change=c["change"], log=log)
         return [attempt(lambda: check_review(c["review"], draft, log)), queue, review_template(queue), attempt(lambda: approved_manifest(draft=draft, log=log))]
 
-    same(cases, ours, node(code, cases))
+    legacy_results = node(code, cases)
+    # The legacy manifest already knows how to keep a source closed when a review marked it as evaluation material.
+    # Record that mark for the only reserved path in the generator so the legacy manifest is an independent expected result.
+    extra, positions = [], []
+    for n, c in enumerate(cases):
+        named = [m for m in c["draft"]["members"] if m["path"] == "holdout/x.md"]
+        if named:
+            marks = [{"source_key": m["source_key"], "sha256": m["sha256"], "eval_holdout": True} for m in named]
+            log = [{"at": "2026-01-01T00:00:00Z", "review": {"reviewer": "custodian", "decided_at": "2026-01-01T00:00:00Z", "items": marks}}, *c["log"]]
+            extra.append({**c, "log": log})
+            positions.append(n)
+    protected_manifests = {n: r["ok"][3] for n, r in zip(positions, node(code, extra), strict=True)}
+    changed = 0
+    for n, (c, legacy_result) in enumerate(zip(cases, legacy_results, strict=True)):
+        checked, queue, template, manifest = legacy_result["ok"]
+        protected = {m["source_key"] for m in c["draft"]["members"] if m["path"] == "holdout/x.md"}
+        protected.update(i["source_key"] for e in c["log"] for i in e["review"]["items"] if i.get("eval_holdout") is True)
+        for i in queue["items"]:
+            if i["source_key"] in protected:
+                changed += i["status"] == "opened"
+                i["evaluation_material"] = True
+                if i["status"] == "opened":
+                    i["status"] = "kept_closed"
+        priority = {"changed_since_review": 0, "to_review": 1}
+        queue["items"].sort(key=lambda i: (
+            bool(i.get("evaluation_material")), priority.get(i["status"], 2), i["required_export"] is None, i["path"].encode("utf-16-be"),
+        ))
+        queue["counts"] = dict(Counter(i["status"] for i in queue["items"]))
+        template["items"] = [i for i in template["items"] if i["source_key"] not in protected]
+        expected_manifest = protected_manifests.get(n, manifest)
+        if "ok" in expected_manifest:
+            approved = expected_manifest["ok"]
+            seal_times = [e["at"] for e in c["log"] if any(i.get("eval_holdout") is True and i["source_key"] in protected for i in e["review"]["items"])]
+            approved["exported_at"] = max(approved["exported_at"], *seal_times) if seal_times else approved["exported_at"]
+        assert ours(c) == [checked, queue, template, expected_manifest], n
+    assert changed > 0 and protected_manifests
 
 
 def test_a_legacy_home_continues_with_the_python_command(tmp_path: Path) -> None:
