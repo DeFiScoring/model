@@ -6,6 +6,8 @@ A hard-budget generation needs an exact model binding and a trusted local `Promp
 
 `Backend.prompt_fits` uses that planner for a candidate evidence set. `ask(..., prompt_fits=...)` keeps the first evidence group, explicit requirements and both sides of disagreements. The planner tries removing whole later groups, keeping support links together and relabeling admitted evidence. A required group that cannot fit produces an abstention. The reviewer request is counted independently from its final messages and completion reserve.
 
+Local embedding and reranking callers can pass the remaining `token_budget` and an async or sync `check_qualification` callback bound to the exact model and task. The gateway rejects a reservation above the allowance and checks the callback with the worker grant before sending and before releasing scores or vectors. The numeric reservation uses the existing estimate and charges reported usage when available. Interrupted work returns promptly, settles once, and holds its slot and memory until the backend exits.
+
 Run from `native/python` in the locked runtime.
 
 ```sh

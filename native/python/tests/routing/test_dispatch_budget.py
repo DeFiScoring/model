@@ -120,3 +120,42 @@ async def test_cancellation_stops_an_active_callback_and_charges_unknown_usage_o
     r = await request
     assert closed.is_set() and r["reason"] == "cancelled" and r["output"] is None
     assert r["used"]["tokens"] == 400 and len(r["steps"]) == 1
+
+
+@pytest.mark.parametrize("revoked_role", ["author", "reviewer"])
+@in_loop
+async def test_an_author_or_reviewer_revoked_before_release_cannot_publish(revoked_role):
+    from types import SimpleNamespace
+
+    author_model, reviewer_model = dict(SMALL), dict(OTHER)
+
+    async def author(*_):
+        if revoked_role == "author":
+            author_model["revoked"] = True
+        return {"status": "answered", "output": "private draft", "tokens": 100}
+
+    async def review(*_):
+        assert revoked_role == "reviewer", "a revoked author should not dispatch a review"
+        reviewer_model["revoked"] = True
+        return {"status": "agreed", "tokens": 25}
+
+    f = setup([author_model, reviewer_model])
+    r = await f.go(run=SimpleNamespace(model=author, review=review), needs_review=True, review_tokens=100)
+    expected = "dispatch_no_longer_eligible" if revoked_role == "author" else "reviewer_no_longer_eligible"
+    assert (r["outcome"], r["reason"], r["output"]) == ("abstained", expected, None)
+    assert r["used"]["tokens"] == (100 if revoked_role == "author" else 125)
+
+
+@in_loop
+async def test_fallback_does_not_repeat_the_same_artifact_under_another_route():
+    from routing.routing_support import POLICY
+
+    from dsi_intelligence.routing.router import create_router
+
+    duplicate = {**next(r for r in POLICY["routes"] if r["id"] == "local.code"), "id": "local.code-alias"}
+    policy = {**POLICY, "routes": [*POLICY["routes"], duplicate]}
+    router = create_router(policy=policy, registry=[SMALL, OTHER], tools=[])
+    f = setup([SMALL, OTHER], {Q27: {"status": "failed", "tokens": 100}})
+    r = await f.go(router=router)
+    assert f.calls == [f"model:{Q27}", f"model:{OTHER['model_id']}"]
+    assert r["outcome"] == "answered"

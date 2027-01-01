@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from copy import deepcopy
 from functools import partial
 from math import floor
 from typing import Any
@@ -61,9 +62,18 @@ class RunBudget:
             "used": {"tokens": self.tokens, "wall_ms": max(self.elapsed(), self.reported_wall)}, "budget": self.budget, "steps": list(self.steps),
         }
 
-    async def step(self, kind: str, decision: Json, allowed: int, work: Callable[[], Any]) -> Json:
+    async def step(self, kind: str, decision: Json, allowed: int, work: Callable[[], Any], *, authorize: Callable[[], str | None]) -> Json:
         t0 = self.now()
+        boundary_refusal = None
+
         async def execute() -> Any:
+            nonlocal boundary_refusal
+            try:
+                boundary_refusal = authorize()
+            except Exception:
+                boundary_refusal = "dispatch_check_failed"
+            if boundary_refusal is not None:
+                return {}
             return await value_of(work())
 
         try:
@@ -74,6 +84,8 @@ class RunBudget:
             r = {"status": "failed", "reason": self.check() or "cancelled"}
         except Exception:
             r = {"status": "failed", "reason": "step_threw"}
+        if boundary_refusal is not None:
+            return {"status": "refused", "reason": boundary_refusal}
         tokens = r["tokens"] if is_int(r.get("tokens"), 0) else 0 if kind == "tool" else allowed
         reported = r.get("wall_ms")
         wall = max(self.now() - t0, reported if finite(reported) and reported >= 0 else 0)
@@ -100,7 +112,7 @@ async def climb(
         fail("usage", "bad_time")
     c = account or RunBudget(budget, now=now, signal=signal)
     try:
-        return await _climb(c, router, run, task, start_at, approval_time, budget_bytes, step_tokens, review_tokens, needs_review, max_models)
+        return await _climb(c, router, run, deepcopy(task), start_at, approval_time, budget_bytes, step_tokens, review_tokens, needs_review, max_models)
     finally:
         if account is None:
             c.close()
@@ -110,7 +122,8 @@ async def _climb(
     c: RunBudget, router: Any, run: Any, task: Json, at: int, approval_time: Callable[[], str] | None, budget_bytes: Any,
     step_tokens: int, review_tokens: int, needs_review: bool, max_models: int,
 ) -> Json:
-    tried: list[str] = []
+    tried = list(task.get("exclude", ()))
+    attempted = list(task.get("exclude_model_digests", ()))
 
     def choose(asked: Json) -> Json:
         wall = utc_ms(approval_time()) if approval_time is not None else at
@@ -146,12 +159,16 @@ async def _climb(
     decision = choose(task)
     while decision["decision"] == "route" and decision["executor"] == "tool":
         tool = decision
-        if why := authorized(tool, {**task, "exclude": tried}, 0):
-            return c.end("abstained", why)
-        r = await c.step("tool", tool, 0, lambda tool=tool: run.tool(tool, task))
+        asked_tool = {**task, "exclude": list(tried)}
+        check_tool = partial(authorized, tool, asked_tool, 0)
+        r = await c.step("tool", tool, 0, lambda tool=tool: run.tool(tool, task), authorize=check_tool)
         if why := c.check():
             return c.end("abstained", why)
+        if r.get("status") == "refused":
+            return c.end("abstained", r.get("reason") or "step_refused")
         if r.get("status") == "answered":
+            if why := check_tool():
+                return c.end("abstained", why)
             return c.end("answered", "deterministic_tool", r.get("output"))
         if r.get("status") == "abstained" and r.get("final") is True:
             return c.end("abstained", r.get("reason") if r.get("reason") is not None else "tool_abstained")
@@ -172,34 +189,44 @@ async def _climb(
             reviewer = choose(other)
             if reviewer["decision"] != "route" or reviewer["executor"] != "model" or reviewer["model_digest"] == author["model_digest"]:
                 return c.end("abstained", "no_independent_reviewer")
-        asked = {**task, "exclude": list(tried)}
+        asked = {**task, "exclude": list(tried), "exclude_model_digests": list(attempted)}
         recheck = partial(authorize_author, author, asked, reviewer, other, reserve)
-        if why := recheck():
-            return c.end("abstained", why)
         allowed = allowance(author, asked, step_tokens)
         allowed["authorize"] = recheck
-        r = await c.step("model", author, step_tokens, lambda a=author, limits=allowed: run.model(a, task, limits))
+        r = await c.step("model", author, step_tokens, lambda a=author, limits=allowed: run.model(a, task, limits), authorize=recheck)
         if why := c.check():
             return c.end("abstained", why)
+        if r.get("status") == "refused":
+            return c.end("abstained", r.get("reason") or "step_refused")
         if r.get("status") == "answered":
             if reviewer is None:
+                if why := authorized(author, asked, 0):
+                    return c.end("abstained", why)
                 return c.end("answered", "model", r.get("output"))
-            if why := authorized(reviewer, other, review_tokens):
-                return c.end("abstained", "reviewer_no_longer_eligible" if why == "dispatch_no_longer_eligible" else why)
             allowed = allowance(reviewer, other, review_tokens)
-            return await _reviewed(c, run, task, r.get("output"), reviewer, review_tokens, allowed)
+            standing = partial(authorize_author, author, asked, reviewer, other)
+            allowed["authorize"] = partial(standing, review_tokens)
+            return await _reviewed(c, run, task, r.get("output"), reviewer, review_tokens, allowed, standing)
         tried.append(author["route"])
-        decision = choose({**task, "exclude": tried})
+        attempted.append(author["model_digest"])
+        decision = choose({**task, "exclude": tried, "exclude_model_digests": attempted})
     if why := c.check():
         return c.end("abstained", why)
     last = next((s for s in reversed(c.steps) if s["kind"] == "model"), None)
     return c.end("abstained", f"model_{last['status']}" if last else decision["reason"])
 
 
-async def _reviewed(c: RunBudget, run: Any, task: Json, output: Any, reviewer: Json, review_tokens: int, allowed: Json) -> Json:
-    v = await c.step("review", reviewer, review_tokens, lambda: run.review(reviewer, task, output, allowed))
+async def _reviewed(
+    c: RunBudget, run: Any, task: Json, output: Any, reviewer: Json, review_tokens: int, allowed: Json,
+    standing: Callable[[int], str | None],
+) -> Json:
+    v = await c.step("review", reviewer, review_tokens, lambda: run.review(reviewer, task, output, allowed), authorize=allowed["authorize"])
     if why := c.check():
         return c.end("abstained", why)
+    if v.get("status") == "refused":
+        return c.end("abstained", v.get("reason") or "step_refused")
     if v.get("status") == "agreed":
+        if why := standing(0):
+            return c.end("abstained", why)
         return c.end("answered", "model_needs_person", output, "no_objection")
     return c.end("abstained", "reviewer_objected" if v.get("status") == "objected" else "review_failed")

@@ -284,3 +284,106 @@ async def test_numeric_returns_no_payload_if_settlement_unconfirmed(which: str, 
     assert b.log.count("settle g-1 1") == 1
     assert len([e for e in f.ledger.events() if e["kind"] == "settle"]) == 1
     clean(f.meter)
+
+
+@in_loop
+async def test_generation_withholds_a_reply_completed_between_grant_polls() -> None:
+    live = {"ok": True}
+    b, p = Granting(live=lambda: live), scripted()
+
+    async def generate(*_: Any, **__: Any) -> Any:
+        live.update(ok=False, code="session_revoked")
+        note(tool_proposals=[{"name": "unconfirmed-private-draft"}])
+        return {"text": "revoked draft", "finish_reason": "stop", "usage": {"prompt_tokens": 10, "output_tokens": 5}}
+
+    p.generate = generate
+    f = rig(provider=p, gateway={"broker": session_broker(b, "5" * 64), "grant_poll_ms": 60_000})
+    r = await f.gateway.submit(task(), ask(), report_attempt=True)
+    assert (r["error"]["code"], r["error"]["detail"]) == ("policy_denied", "session_revoked")
+    assert "text" not in r and r["tool_proposals"] == []
+    assert r["accounting"]["tokens_charged"] == b.used["tokens"] == 15
+    clean(f.meter)
+
+
+@pytest.mark.parametrize("port", ["embed", "rerank"])
+@in_loop
+async def test_numeric_withholds_a_reply_after_model_revocation(port: str) -> None:
+    approved = True
+    b, p = Granting(), scripted()
+
+    async def send(**_: Any) -> Any:
+        nonlocal approved
+        approved = False
+        return {"vectors": [[1]], "dim": 1, "scores": [1], "tokens_in": 2}
+
+    setattr(p, port, send)
+    f = rig(provider=p, gateway={"broker": session_broker(b, "5" * 64), "authorize_model": lambda *_: approved})
+    kwargs = {"query": "q"} if port == "rerank" else {}
+    r = await getattr(f.gateway, port)(task(), model_id="tiny", texts=["a"], **kwargs)
+    assert r["error"]["code"] == "model_not_approved"
+    assert not ({"vectors", "scores"} & r.keys())
+    assert b.used["tokens"] == 2
+    clean(f.meter)
+
+
+@in_loop
+async def test_cancelled_numeric_call_holds_its_slot_and_charges_once_until_provider_exits() -> None:
+    signal = CancelToken()
+    entered, finish = asyncio.Event(), asyncio.Event()
+    b, p = Granting(), scripted()
+
+    async def send(**_: Any) -> Any:
+        entered.set()
+        await finish.wait()
+        return {"vectors": [[1]], "dim": 1, "tokens_in": 1}
+
+    p.embed = send
+    f = rig(provider=p, gateway={"broker": session_broker(b, "5" * 64), "limits": {"max_concurrent": 1, "max_queued": 0}})
+    pending = asyncio.create_task(f.gateway.embed(task(), model_id="tiny", texts=["a"], signal=signal))
+    try:
+        await asyncio.wait_for(entered.wait(), 1)
+        signal.cancel()
+        r = await asyncio.wait_for(asyncio.shield(pending), 1)
+        assert r["error"]["code"] == "cancelled" and "vectors" not in r
+        refused = await f.gateway.embed(task(attempt=1), model_id="tiny", texts=["a"])
+        assert refused["error"]["code"] == "overloaded"
+        assert f.meter.snapshot()["pools"]["inference"]["used_bytes"] > 0
+    finally:
+        finish.set()
+        await pending
+        await f.gateway.idle()
+    settled = [e for e in f.ledger.events() if e["kind"] == "settle"]
+    assert len(settled) == sum(e["kind"] == "reserve" for e in f.ledger.events()) == 1
+    assert settled[0]["tokens_basis"] == "reserved"
+    assert b.used["tokens"] == settled[0]["tokens_charged"] > 1
+    clean(f.meter)
+
+
+@in_loop
+async def test_numeric_reservation_and_live_qualification_gate_the_provider() -> None:
+    qualified = True
+    b, p = Granting(), scripted()
+    original = b.redeem
+
+    def redeem(*args: Any) -> Any:
+        nonlocal qualified
+        qualified = False
+        return original(*args)
+
+    async def send(**_: Any) -> Any:
+        pytest.fail("the retrieval port is unqualified at dispatch")
+
+    async def qualification() -> bool:
+        return qualified
+
+    b.redeem, p.embed = redeem, send
+    f = with_broker(b, provider=p)
+    request = {"model_id": "tiny", "texts": ["a"], "check_qualification": qualification}
+    over = await f.gateway.embed(task(), token_budget=8, **request)
+    assert over["error"]["detail"] == "retrieval_reservation_over_budget"
+    assert not b.log and not f.ledger.events()
+    denied = await f.gateway.embed(task(), token_budget=9, **request)
+    assert denied["error"]["detail"] == "retrieval_qualification_lost"
+    assert b.log.count("settle g-1 0") == 1
+    assert [e["tokens_charged"] for e in f.ledger.events() if e["kind"] == "settle"] == [0]
+    clean(f.meter)
