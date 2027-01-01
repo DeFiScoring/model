@@ -181,9 +181,10 @@ def review_queue(*, draft: Record, report: Record, change: Record, log: list[Rec
     for m in draft["members"]:
         d = last.get(m["source_key"])
         protected = m["source_key"] in closed
+        standing = _status_of(m, d, draft)
         items.append({
             "source_key": m["source_key"], "path": m["path"], "sha256": m["sha256"], "bytes": m["bytes"],
-            "status": "kept_closed" if protected and d is not None else _status_of(m, d, draft),
+            "status": "kept_closed" if protected and standing == "opened" else standing,
             **({"revision": m["revision"]} if _bound(draft) else {}),
             "change": status.get(m["path"], "added"), "required_export": needed.get(m["path"]), "same_content_as": same.get(m["path"], []),
             **({"evaluation_material": True} if protected else {}),
