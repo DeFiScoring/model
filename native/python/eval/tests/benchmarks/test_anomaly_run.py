@@ -26,14 +26,30 @@ def log(
     extra=(),
     supplemental=SUPPLEMENTAL,
     omit=(),
+    empty=(),
+    benchmarks_in="tests/evaluation.rs",
+    supplemental_in="tests/supplemental_reports.rs",
 ):
-    lines = [f"     Running tests/evaluation.rs (/x/target/{build}/deps/evaluation-1)", *(f"test {name} ... ok" for name in tests)]
-    lines += [MARK + json.dumps(row) for row in (WANTED.values() if rows is None else rows)]
-    lines += [*supplemental, f"test result: ok. {result}; finished in 1.00s"]
     sources = ROOT / "native/rust/crates/dsi-anomaly/tests"
-    targets = {"tests/" + path.name for path in sources.glob("*.rs")} - {"tests/evaluation.rs"}
-    for label in sorted((targets | {"unittests src/lib.rs", "unittests bin/main.rs"}) - set(omit)):
-        lines += [f"     Running {label} (/x/target/{build}/deps/{Path(label).stem}-1)", DOCS[1]]
+    targets = {"tests/" + path.name for path in sources.glob("*.rs")}
+    suites = (targets | {"unittests src/lib.rs", "unittests bin/main.rs"}) - set(omit)
+    lines = []
+    for label in sorted(suites):
+        lines.append(f"     Running {label} (/x/target/{build}/deps/{Path(label).stem}-1)")
+        if label == "tests/evaluation.rs":
+            lines += [f"test {name} ... ok" for name in tests if name != EXTRA_TEST]
+            summary = f"test result: ok. {result}; finished in 1.00s"
+        else:
+            if label == supplemental_in and EXTRA_TEST in tests:
+                lines.append(f"test {EXTRA_TEST} ... ok")
+            summary = DOCS[1]
+            if label in targets and label not in empty:
+                summary = summary.replace("0 passed", "1 passed")
+        if label == benchmarks_in:
+            lines += [MARK + json.dumps(row) for row in (WANTED.values() if rows is None else rows)]
+        if label == supplemental_in:
+            lines += list(supplemental)
+        lines.append(summary)
     return "\n".join([*lines, *DOCS, *extra, ""])
 
 
@@ -97,6 +113,19 @@ class AnomalyRun(unittest.TestCase):
         self.assertEqual(complete["reports"]["same"], 16)
         duplicate = ["     Running tests/guards.rs (/x/target/release/deps/guards-2)", DOCS[1]]
         self.assertIn("test_program_repeated:tests/guards.rs", self.problems(log(extra=duplicate)))
+
+    def test_zero_tests_in_a_required_integration_target_are_not_a_full_run(self):
+        result = check(log(empty=("tests/availability.rs",)), **ASKED)
+        self.assertIn("test_program_empty:tests/availability.rs", result["problems"])
+        self.assertEqual(result["reports"]["same"], 16)
+
+    def test_report_and_success_markers_belong_to_their_test_programs(self):
+        result = check(log(benchmarks_in="tests/guards.rs", supplemental_in="tests/availability.rs"), **ASKED)
+        self.assertIn("set_output_outside_evaluation", result["problems"])
+        self.assertIn("supplemental_output_outside_suite", result["problems"])
+        self.assertIn(f"test_missing:{EXTRA_TEST}", result["problems"])
+        self.assertEqual(result["outputs"]["same"], 0)
+        self.assertEqual(result["reports"]["same"], 0)
 
     def test_vectors_that_lost_cases_do_not_lower_the_bar(self):
         with tempfile.TemporaryDirectory() as name:

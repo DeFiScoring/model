@@ -166,15 +166,38 @@ def check(log: str, *, revision: str, toolchain: str, seconds: int, vectors: Pat
     problems += [f"test_program_missing:{name}" for name in sorted(REQUIRED_PROGRAMS - totals.keys())]
     problems += [f"test_program_repeated:{name}" for name, count in sorted(totals.items()) if count > 1]
     ends = [*(p.start() for p in programs[1:]), len(log)] if programs else []
-    if len(programs) != len(_RESULT.findall(log)) or any(len(_RESULT.findall(log, p.end(), end)) != 1 for p, end in zip(programs, ends, strict=True)):
+    sections: dict[str, str] = {}
+    no_result = len(programs) != len(_RESULT.findall(log))
+    for program, end in zip(programs, ends, strict=True):
+        label = program[1] or program[3]
+        block = log[program.end() : end]
+        sections.setdefault(label, block)
+        results = _RESULT.findall(block)
+        if len(results) != 1:
+            no_result = True
+        elif label.startswith("tests/") and not int(results[0][0]):
+            problems.append(f"test_program_empty:{label}")
+    if no_result:
         problems.append("a_test_program_gave_no_result")
     if any(p[2] and "/release/" not in p[2] for p in programs):
         problems.append("not_a_release_build")
-    done = Counter(_PASSED.findall(log))
-    problems += [f"test_missing:{name}" for name in (*REBUILT, *COMPARED, EXTRA_TEST) if done[name] != 1]
+    evaluation = sections.get("tests/evaluation.rs", "")
+    supplemental = sections.get("tests/supplemental_reports.rs", "")
+    for block, names in ((evaluation, (*REBUILT, *COMPARED)), (supplemental, (EXTRA_TEST,))):
+        done = Counter(_PASSED.findall(block))
+        problems += [f"test_missing:{name}" for name in names if done[name] != 1]
+
+    def markers(block: str, prefix: str) -> int:
+        return sum(line.startswith(prefix) for line in block.splitlines())
+
     seen = _lines(log, problems)
+    if markers(log, MARK) != markers(evaluation, MARK):
+        problems.append("set_output_outside_evaluation")
+        seen = _lines(evaluation, [])
     sets = {name: _set_row(name, want, seen.get(name, []), problems) for name, want in wanted.items()}
-    matched, unrun = _extra_reports(log, extras, problems)
+    if markers(log, REPORT_MARK) != markers(supplemental, REPORT_MARK):
+        problems.append("supplemental_output_outside_suite")
+    matched, unrun = _extra_reports(supplemental, extras, problems)
     return {
         "schema": SCHEMA,
         "status": "failed" if problems else "complete",
