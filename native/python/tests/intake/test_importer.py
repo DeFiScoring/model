@@ -156,6 +156,16 @@ def test_one_original_id_in_two_records_is_ambiguous_and_duplicates_in_a_tab_are
     assert [resolve_original_id(store, i)["status"] for i in ("R-1", "R-2", "R-9")] == ["ambiguous", "unknown", "unknown"]
 
 
+def test_register_ids_are_exact_and_malformed_rows_never_enter_candidate_text(store: Store) -> None:
+    data = make_xlsx([{"title": "T", "rows": [["ID", "Note"], ["SYN-1", "kept"], [" SYN-1 ", "padded"], ["", "blank"]]}])
+    load(store, one("r.xlsx", data, tabs={"T": {"disposition": "import", "id_column": "ID"}}))
+    [candidate] = list_candidates(store)
+    assert candidate["original_ids"] == ["SYN-1"]
+    assert candidate["text"] == "ID: SYN-1\nNote: kept"
+    [record] = store.load_index()["records"].values()
+    assert record["versions"][-1]["invalid_ids"] == 2
+
+
 def test_identical_content_under_two_sources_is_linked_never_merged(store: Store) -> None:
     load(store, [{"path": "a.md", "data": "same"}, {"path": "b.md", "data": "same"}])
     v = [r["versions"][0] for r in store.load_index()["records"].values()]
@@ -415,12 +425,25 @@ def test_a_source_below_an_archive_member_reaches_the_archive_and_a_withheld_par
     archive = {"path": "z.zip", "data": make_zip([{"name": "m.md", "data": "member"}])}
     child = {"path": "c.md", "data": "child", "parent_key": member_key(key("z.zip"), "m.md")}
     load(store, [archive, child], **at(12))
-    lineage = next(c for c in list_candidates(store) if c["text"] == "child")["lineage"]
+    child_candidate = next(c for c in list_candidates(store) if c["text"] == "child")
+    lineage = child_candidate["lineage"]
     assert key("z.zip") in lineage and child["parent_key"] in lineage
     load(store, [{**archive, "eval_holdout": True}, child], **at(13))
     assert all(c["eval_holdout"] for c in list_candidates(store))
     load(store, [{**archive, "access_class": "withheld"}, child], **at(14))
     assert texts(store) == []
+    assert resolve_citation(store, child_candidate["citation"]) is None
+
+
+def test_a_child_inherits_parent_classification_and_hold(store: Store) -> None:
+    parent = {"path": "parent.md", "data": "Parent data", "access_class": "restricted"}
+    child = {"path": "child.md", "data": "Derived text", "access_class": "public", "parent_key": key("parent.md")}
+    load(store, [parent, child], **at(12))
+    derived = next(c for c in list_candidates(store) if c["text"] == "Derived text")
+    assert derived["access_class"] == "restricted"
+    load(store, [{**parent, "disposition": "hold"}], **at(13))
+    assert list_candidates(store) == []
+    assert resolve_citation(store, derived["citation"]) is None
 
 
 @pytest.mark.parametrize("title", ["coverage intelligence", "Coverage\u00a0Intelligence", " COVERAGE  INTELLIGENCE"])

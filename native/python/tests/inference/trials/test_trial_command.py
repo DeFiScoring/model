@@ -22,9 +22,16 @@ from dsi_intelligence.telemetry.kill_switch import set_switch
 
 
 class Desk:
-    def __init__(self, base: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(self, base: Path, monkeypatch: pytest.MonkeyPatch, *, rehearsal: bool = True) -> None:
         self.bench, self.home = Bench(base), base / "home"
         monkeypatch.setattr(models, "connect", lambda **_: self.bench.world.service)
+        if rehearsal:
+            # Only the synthetic CLI rehearsal exercises accepted ledger standing; production rejects test principals.
+            class RehearsalDecisions(models.ModelDecisions):
+                def standing(self, request: dict[str, Any]) -> str | None:
+                    return self._service.standing(request)
+
+            monkeypatch.setattr(models, "ModelDecisions", RehearsalDecisions)
         (self.home / "attempts").mkdir(parents=True, mode=0o700)
         self.home.chmod(0o700)
         set_switch(self.home / "attempts" / "inference.switch", "enabled")
@@ -56,6 +63,13 @@ def test_check_and_run_go_from_the_files_of_an_operator_to_a_receipt(desk: Desk,
     with pytest.raises(DsiError) as e:
         desk("control", "--repeats", 1, "--out", file)
     assert e.value.code == "receipt_not_written" and file.read_bytes() == before, "evidence is never overwritten"
+
+
+def test_test_authority_cannot_admit_a_cli_trial(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = Desk(tmp_path, monkeypatch, rehearsal=False)
+    code, out, _ = desk("check", ID, *desk.model)
+    assert (code, out["ready"], out["reasons"]) == (EXIT["unavailable"], False, ["test_authority_only"])
+    assert desk.bench.lines("pids") == []
 
 
 def test_the_pin_is_what_the_authority_compares(desk: Desk) -> None:

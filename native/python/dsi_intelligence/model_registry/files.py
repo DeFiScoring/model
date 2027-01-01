@@ -30,12 +30,14 @@ def open_inside(root: str, rel: str) -> BinaryIO:
     """Opens a regular file below root. No step of the way may be a link, so a file cannot be exchanged through one."""
     if not os.path.isabs(root):
         raise FileProblem("root_not_absolute")
+    *folders, name = rel.split("/")
+    if any(part in ("", ".", "..") for part in (*folders, name)):
+        raise FileProblem("invalid_relative_path")
     try:
         at = os.open(root, _NOFOLLOW | os.O_DIRECTORY)
     except OSError:
         raise FileProblem("root_missing_or_link") from None
     try:
-        *folders, name = rel.split("/")
         for f in folders:
             inner = os.open(f, _NOFOLLOW | os.O_DIRECTORY, dir_fd=at)
             os.close(at)
@@ -59,10 +61,15 @@ def open_inside(root: str, rel: str) -> BinaryIO:
 def listed(root: str) -> list[str]:
     """Every path below root that is no folder, links included."""
     out: list[str] = []
-    for folder, folders, names in os.walk(root, followlinks=False):
+    def unreadable(_: OSError) -> None:
+        raise FileProblem("folder_unreadable")
+
+    visited = 0
+    for folder, folders, names in os.walk(root, followlinks=False, onerror=unreadable):
+        visited += 1
         links = [f for f in folders if os.path.islink(os.path.join(folder, f))]
         out += [os.path.relpath(os.path.join(folder, n), root) for n in (*names, *links)]
-        if len(out) > _MAX_LISTED:
+        if visited + len(out) > _MAX_LISTED:
             raise FileProblem("too_many_files")
     return out
 
@@ -90,12 +97,15 @@ class Checked:
     root: str
     problems: tuple[str, ...]
     stamps: Mapping[str, tuple[int, ...]] = field(repr=False)
+    exact: bool = False
 
     def unchanged(self) -> bool:
         """A quick look before each use: the same files, untouched since they were hashed. It does not hash again."""
         if self.problems:
             return False
         try:
+            if self.exact and set(listed(self.root)) != self.stamps.keys():
+                return False
             for rel, stamp in self.stamps.items():
                 with open_inside(self.root, rel) as f:
                     if _stamp(os.fstat(f.fileno())) != stamp:
@@ -130,12 +140,13 @@ def check_files(root: str, files: Sequence[Mapping[str, Any]], *, exact: bool = 
                 problems.add("unlisted_file")
         except FileProblem as e:
             problems.add(e.code)
-    return Checked(root, tuple(sorted(problems)), stamps)
+    return Checked(root, tuple(sorted(problems)), stamps, exact)
 
 
 _FIXED = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
 _STRING, _ARRAY = 8, 9
 _MAX_TEXT, _MAX_ITEMS, _MAX_KEYS = 16 * 1024 * 1024, 10_000_000, 100_000
+_MAX_HEADER_BYTES = 64 * 1024 * 1024
 #: Names of llama.cpp for general.file_type. Any other number stays unknown.
 _FILE_TYPES = {
     0: ("F32", 32), 1: ("F16", 16), 2: ("Q4_0", 4), 7: ("Q8_0", 8), 10: ("Q2_K", 2), 11: ("Q3_K_S", 3), 12: ("Q3_K_M", 3), 13: ("Q3_K_L", 3), 14: ("Q4_K_S", 4),
@@ -148,8 +159,16 @@ class _Header:
 
     def __init__(self, f: BinaryIO) -> None:
         self._f = f
+        start = f.tell()
+        self._end = min(f.seek(0, os.SEEK_END), start + _MAX_HEADER_BYTES)
+        f.seek(start)
+
+    def _check_size(self, n: int) -> None:
+        if self._f.tell() + n > self._end:
+            raise FileProblem("model_header_malformed")
 
     def _take(self, n: int) -> bytes:
+        self._check_size(n)
         data = self._f.read(n)
         if len(data) != n:
             raise FileProblem("model_header_malformed")
@@ -176,7 +195,9 @@ class _Header:
             raise FileProblem("model_header_malformed")
         # Lists, such as the words of the tokenizer, are passed over.
         if of in _FIXED:
-            self._f.seek(n * struct.calcsize(f"<{_FIXED[of]}"), os.SEEK_CUR)
+            size = n * struct.calcsize(f"<{_FIXED[of]}")
+            self._check_size(size)
+            self._f.seek(size, os.SEEK_CUR)
         else:
             for _ in range(n):
                 self._value(of, depth + 1)
@@ -208,10 +229,39 @@ def _facts(kv: Mapping[str, Any]) -> dict[str, Any]:
     architecture = name.decode("utf-8", "replace") if isinstance(name, bytes) else None
     context = kv.get(f"{architecture}.context_length")
     label, bits = _FILE_TYPES.get(kind, (None, None)) if type(kind) is int else (None, None)
+    shards, number = kv.get("split.count", 1), kv.get("split.no")
     return {
         "architecture": architecture, "template_sha256": sha256(template) if isinstance(template, bytes) else None,
         "max_context_tokens": context if type(context) is int and context > 0 else None, "quantization": {"label": label, "bits": bits},
+        "split_count": shards if type(shards) is int and shards > 0 else None,
+        "split_number": number if type(number) is int and number >= 0 else None,
     }
+
+
+def gguf_files_complete(root: str, files: Sequence[str], first: Mapping[str, Any]) -> bool:
+    """Check that the numbered filenames and the shard headers describe a complete set."""
+    count = first["split_count"]
+    if count is None or count < 1 or len(files) != count:
+        return False
+    if count == 1:
+        return first["split_number"] in (None, 0)
+    name = min(files)
+    suffix = f"-00001-of-{count:05d}.gguf"
+    if not name.endswith(suffix) or first["split_number"] != 0:
+        return False
+    stem = name.removesuffix(suffix)
+    expected = [f"{stem}-{i:05d}-of-{count:05d}.gguf" for i in range(1, count + 1)]
+    if set(files) != set(expected):
+        return False
+    try:
+        for index, path in enumerate(expected[1:], 1):
+            with open_inside(root, path) as f:
+                shard = gguf_facts(f)
+            if shard["split_count"] != count or shard["split_number"] != index:
+                return False
+    except (FileProblem, OSError, ValueError, OverflowError):
+        return False
+    return True
 
 
 def cache_bytes_per_token(f: BinaryIO) -> int | None:

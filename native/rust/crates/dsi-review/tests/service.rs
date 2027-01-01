@@ -100,6 +100,7 @@ fn a_message_cannot_choose_the_plan_the_key_the_repository_or_the_verifier() {
         (json!({ "task.goal": 1 }), "invalid_task"),
         (json!({ "author": actor("agent-d") }), "author_is_not_the_writer"),
         (json!({ "author": actor("agent-b") }), "verifier_is_author"),
+        (json!({ "author": with(actor("agent-a"), json!({ "kind": "human" })) }), "author_not_registered"),
         (json!({ "session": "s".repeat(43) }), "session"),
         // The session of somebody else does not make this service work for them.
         (json!({ "session": w.who("agent-c").session }), "session"),

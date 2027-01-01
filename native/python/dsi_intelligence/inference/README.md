@@ -22,7 +22,7 @@
 
 ## Rules it enforces
 
-- A broker must allow the exact request, both on arrival and again at dispatch. Without a broker, every request is denied.
+- A broker must allow the request. Generation authorizes it when it arrives and again after the model is chosen. A redeemed grant and model permission are checked before sending the request. Without a broker, every request is denied.
 - Requests use the names of the capability policy: operation `model_infer`, tool `model-gateway`, host `local-model`. The policy must pin the digest in `gateway.tool`, which changes with any model binding.
 - `session_broker(broker, session)` connects the capability broker. A withdrawn grant, a halt or a silent broker stops running work at the next check, every 250 ms by default. If settling fails, the broker keeps the full reservation charged.
 - `approvals/worker.py` is such a broker for the installed `dsi-authority`. `ask --authority FILE` uses it.
@@ -30,7 +30,7 @@
 - Embeddings and rerankings share the concurrency limit. A second one is refused as `overloaded`, and a generation waits for the slot.
 - A reranking counts the query once for every text, because the server reads it again each time. `llama-server` needs `--reranking`, and a model that reads both ways needs `--ubatch-size` of at least the longest query with its text. A longer one is an error, and nothing is cut off. `mlx_lm.server` cannot rerank.
 - A request may name `model_digest`. It is refused if other bytes are served. The router always names it.
-- A success without token counts or a ledger entry is returned as a failure.
+- A success requires valid token counts and a confirmed settlement. Numeric inference charges actual prompt usage when known and the reservation otherwise. A numeric response above its reserved token allowance is withheld and the reported usage is charged.
 - A cancelled request keeps its memory reserved until the backend has stopped.
 - Tool calls from a model are returned as data with `executable: False`. Nothing runs them.
 - `on_text` passes the answer on while it is written. It is an unchecked preview, it is refused together with a schema, and nothing arrives after a stop.

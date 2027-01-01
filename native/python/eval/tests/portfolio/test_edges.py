@@ -80,7 +80,15 @@ class Numbers(unittest.TestCase):
 
     def test_limits(self):
         self.assertEqual(limit_problems(r.LIMITS), [])
-        for over in ({"loads": [1, 1]}, {"loads": [0, 1]}, {"loads": (1, 2)}, {"max_load_ms": -1}, {"max_load_ms": True}, {"context_tokens": 0}):
+        for over in (
+            {"loads": [1, 1]},
+            {"loads": [0, 1]},
+            {"loads": (1, 2)},
+            {"max_load_ms": -1},
+            {"max_load_ms": True},
+            {"max_load_ms": float("inf")},
+            {"context_tokens": 0},
+        ):
             self.assertEqual(limit_problems({**r.LIMITS, **over}), ["limits"], over)
         with self.assertRaises(TypeError):
             resource_verdict([], r.LIMITS, weights="latest", host="h")
