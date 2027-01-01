@@ -194,7 +194,7 @@ fn an_import_needs_a_current_approval_of_the_same_bytes() {
         json!({ "path": path, "sha256": sha256, "licence": licence, "decision": decision })
     };
     let gate = |rows: &[Value], path: &str, at: &str, drifted: Option<&[&str]>| {
-        let v = import_gate(&lock, &json!({ "reviews": rows }), path, at, drifted).unwrap();
+        let v = import_gate(&lock, &json!({ "schema": "dsi.compat-reviews.v1", "reviews": rows }), path, at, drifted).unwrap();
         assert_eq!(v["allowed"] == true, v["reason"] == "approved");
         v["reason"].as_str().unwrap().to_owned()
     };
@@ -216,6 +216,35 @@ fn an_import_needs_a_current_approval_of_the_same_bytes() {
     assert_eq!(gate(&[], "tools/intel/lib/c.mjs", now, none), "artifact_unmerged");
     assert_eq!(gate(&[], GONE, now, none), "artifact_missing");
     assert_eq!(gate(&[], "constructor", now, none), "not_in_lock");
+    assert_eq!(gate(&[entry(C, "cleared")], "../tools/intel/contracts/a.v1.json", now, none), "not_in_lock");
+}
+
+#[test]
+fn a_missing_blob_cannot_validate_a_locked_revision() {
+    let f = Fixture::new();
+    let lock = f.build();
+    let base = lock["product"]["commit"].as_str().unwrap();
+    let blob = lock["artifacts"][C]["blob"].as_str().unwrap();
+    let (fanout, name) = blob.split_at(2);
+    std::fs::remove_file(f.r.path().join(".git/objects").join(fanout).join(name)).unwrap();
+    let err = drift(&f.git(), &lock, base).unwrap_err();
+    assert_eq!((err.kind, err.code.as_str()), (dsi_contracts::Kind::Drift, "object_missing"));
+}
+
+#[test]
+fn a_non_utf8_path_cannot_alias_a_locked_utf8_path() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let mut f = Fixture::new();
+    let path = "tools/intel/lib/\u{ff}.txt";
+    f.map["capabilities"][0]["artifacts"].as_array_mut().unwrap().push(path.into());
+    let base = f.r.commit(&[(path, "approved bytes")]);
+    let lock = f.at(base);
+    let alias = f.r.path().join(OsStr::from_bytes(b"tools/intel/lib/\xff.txt"));
+    std::fs::rename(f.r.path().join(path), alias).unwrap();
+    let current = f.r.commit(&[]);
+    assert_eq!(drift(&f.git(), &lock, &current).unwrap()["changes"], json!([{ "path": path, "change": "removed" }]));
 }
 
 #[test]

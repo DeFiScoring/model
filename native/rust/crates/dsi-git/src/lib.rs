@@ -154,6 +154,9 @@ impl Git {
             let tab = record.iter().position(|b| *b == b'\t').ok_or_else(malformed)?;
             let meta = latin1(&record[..tab]);
             let [mode, kind, oid, size] = meta.split_ascii_whitespace().collect::<Vec<_>>()[..] else { return Err(malformed()) };
+            if kind == "blob" && size == "BAD" && is_oid(oid) {
+                return Err(DsiError::with(Kind::Drift, "object_missing", oid));
+            }
             let bytes = if size == "-" { None } else { Some(size.parse().map_err(|_| malformed())?) };
             let name = &record[tab + 1..];
             let text = std::str::from_utf8(name);

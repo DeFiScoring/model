@@ -32,7 +32,8 @@ fn role_of(path: &str) -> &'static str {
 }
 
 fn tree(git: &Git, commit: &str) -> Result<Tree> {
-    Ok(git.list_tree(commit)?.into_iter().map(|e| (e.path.clone(), e)).collect())
+    // Git's display spelling for a non-UTF-8 path can match a different, valid UTF-8 path in the lock.
+    Ok(git.list_tree(commit)?.into_iter().filter(|e| e.valid_path).map(|e| (e.path.clone(), e)).collect())
 }
 fn file<'a>(tree: &'a Tree, path: &str) -> Option<&'a Entry> {
     tree.get(path).filter(|e| e.is_file())
@@ -184,7 +185,7 @@ fn list<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
 /// Compares the locked files with another revision. Only capabilities that use a changed path are affected.
 ///
 /// # Errors
-/// `usage` for a lock with another form, `drift` for an unknown revision.
+/// `usage` for a lock with another form, `drift` for an unknown revision or an unavailable blob.
 pub fn drift(git: &Git, lock: &Value, rev: &str) -> Result<Value> {
     let bad = || DsiError::new(Kind::Usage, "bad_lock");
     if lock["schema"] != "dsi.compat-lock.v1" {
