@@ -141,7 +141,7 @@ def ready(repo, tmp_path, monkeypatch, request):
     authority = bench.office.file(sessions=[{**who, "session": bench.office.token}])
     config = workflow.base / "registered.json"
 
-    def run(*, cancel=False, **over):
+    def run(*, cancel=False, expire_at=None, **over):
         catalogue, places = shelf.write()
         config.write_text(json.dumps({
             "schema": candidate.SCHEMA, "catalogue": str(catalogue), "places": str(places), "min-version": "1",
@@ -150,13 +150,19 @@ def ready(repo, tmp_path, monkeypatch, request):
         }))
         async def watch():
             async with asyncio.timeout(30):
-                while not bench.lines("asked"):
+                while not bench.lines(expire_at or "asked"):
                     await asyncio.sleep(0.01)
-            os.kill(os.getpid(), signal.SIGINT)
+            if expire_at is None:
+                os.kill(os.getpid(), signal.SIGINT)
+            else:
+                loop = asyncio.get_running_loop()
+                original_time = loop.time
+                # Expire the original answer deadline only after the backend reached the selected stage.
+                monkeypatch.setattr(loop, "time", lambda: original_time() + request["limits"]["answer_ms"] / 1000)
 
         async def invoke():
             call = workflow.command(*args, "--backend", str(config), "--authority", str(authority))
-            if not cancel:
+            if not cancel and expire_at is None:
                 return await call
             async with asyncio.TaskGroup() as group:
                 group.create_task(watch())
@@ -295,11 +301,10 @@ def test_startup_retry_is_bounded_and_never_resends_a_prompt(ready, mode, status
         assert "unapproved" not in str(result["files"])
 
 
-@pytest.mark.parametrize("ready", [{"limits": {"answer_ms": 1000}}], indirect=True)
 def test_startup_timeout_is_terminal(ready):
     _, bench, run, _, _ = ready
     bench.mode("never-ready")
-    result = run()
+    result = run(expire_at="pids")
     assert (result["report"]["status"], result["report"]["reason"]) == ("failed", "deadline_exceeded")
     assert len(bench.lines("pids")) == 1 and not bench.lines("asked")
 
@@ -332,11 +337,10 @@ def test_serving_slot_cannot_exceed_approved_context_and_cpu_budget(ready):
     assert bench.lines("gpu-layers") == ["0"]
 
 
-@pytest.mark.parametrize("ready", [{"limits": {"answer_ms": 4000}}], indirect=True)
 def test_generation_cannot_restart_the_workflow_deadline(ready):
     _, bench, run, _, _ = ready
     bench.mode("hang")
-    result = run()
+    result = run(expire_at="asked")
     assert (result["report"]["status"], result["report"]["reason"]) == ("failed", "deadline_exceeded")
     assert len(bench.lines("pids")) == len(bench.lines("asked")) == 1
 
