@@ -14,7 +14,7 @@ import shutil
 import socket as net
 import tempfile
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from math import ceil
 from pathlib import Path
@@ -147,7 +147,11 @@ def refusals(registry: Registry, m: Model, settings: Settings, sessions: Session
 class _Server:
     """One model server under the supervisor, with everything that a trial has to clean up."""
 
-    def __init__(self, registry: Registry, m: Model, settings: Settings, stop: CancelToken, abort: Callable[[str], object]) -> None:
+    def __init__(
+        self, registry: Registry, m: Model, settings: Settings, stop: CancelToken, abort: Callable[[str], object],
+        *, before_start: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
+        self._before_start = before_start
         self._registry, self._m, self._settings, self._stop, self._abort = registry, m, settings, stop, abort
         self._folder = Path(tempfile.mkdtemp(prefix="dsi-"))  # only its owner can enter it, so nobody else reaches the socket
         self.server: Any = None
@@ -187,6 +191,10 @@ class _Server:
         return self._m.digest if not self._registry.file_problems(self._m) else "0" * 64
 
     async def _start(self, **target: Any) -> Any:
+        if self._before_start is not None:
+            await self._before_start()
+        if self._stop.cancelled:
+            raise InferenceError("cancelled")
         work = start(start_sidecar(**target))
         if not await ended(work, self._stop):
             work.cancel()
@@ -304,7 +312,17 @@ class _Trial:
         return await control_arm(serving, binding, self.settings, stop)
 
     async def _candidate(self, stop: CancelToken, abort: Callable[[str], object], admitted: str) -> None:
-        server, ledger, gateway = _Server(self.registry, self.m, self.settings, stop, abort), open_ledger(), None
+        async def authorize_start() -> None:
+            _, reasons = await asyncio.to_thread(self.registry.admission, self.m, iso(self.clock()), statement_digest=admitted)
+            if reasons:
+                self.reasons.extend(reasons[:-1])
+                raise DsiError("refused", reasons[-1])
+            # The authority check can take time. Recheck the file stamps before the process starts.
+            if self.registry.file_problems(self.m):
+                raise InferenceError("backend_identity_mismatch")
+
+        server = _Server(self.registry, self.m, self.settings, stop, abort, before_start=authorize_start)
+        ledger, gateway = open_ledger(), None
         try:
             await server.load()
             self.found["cold_load_ms"] = round(server.server.cold_load_ms)

@@ -26,17 +26,33 @@ def _stamp(s: os.stat_result) -> tuple[int, ...]:
     return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
 
 
-def open_inside(root: str, rel: str) -> BinaryIO:
-    """Opens a regular file below root. No step of the way may be a link, so a file cannot be exchanged through one."""
+def _directory(root: str) -> int:
+    """Open an absolute directory one component at a time without following links."""
     if not os.path.isabs(root):
         raise FileProblem("root_not_absolute")
+    try:
+        at = os.open("/", _NOFOLLOW | os.O_DIRECTORY)
+        try:
+            for part in root.split("/"):
+                if part in ("", "."):
+                    continue
+                inner = os.open(part, _NOFOLLOW | os.O_DIRECTORY, dir_fd=at)
+                os.close(at)
+                at = inner
+        except BaseException:
+            os.close(at)
+            raise
+    except OSError:
+        raise FileProblem("root_missing_or_link") from None
+    return at
+
+
+def open_inside(root: str, rel: str) -> BinaryIO:
+    """Opens a regular file below root. No step of the way may be a link, so a file cannot be exchanged through one."""
     *folders, name = rel.split("/")
     if any(part in ("", ".", "..") for part in (*folders, name)):
         raise FileProblem("invalid_relative_path")
-    try:
-        at = os.open(root, _NOFOLLOW | os.O_DIRECTORY)
-    except OSError:
-        raise FileProblem("root_missing_or_link") from None
+    at = _directory(root)
     try:
         for f in folders:
             inner = os.open(f, _NOFOLLOW | os.O_DIRECTORY, dir_fd=at)
@@ -76,15 +92,22 @@ def listed(root: str) -> list[str]:
 
 def read_owned(file: str, limit: int = 8 * 1024 * 1024) -> bytes:
     """A file that decides which program runs. Only its owner may be able to change it."""
+    parent, name = os.path.split(os.path.join(os.getcwd(), file))
     try:
-        fd = os.open(file, _NOFOLLOW | os.O_NONBLOCK)
-    except OSError:
+        directory = _directory(parent)
+        try:
+            fd = os.open(name, _NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        finally:
+            os.close(directory)
+    except (OSError, FileProblem):
         raise DsiError("usage", "input_unreadable") from None
     with os.fdopen(fd, "rb") as f:
         s = os.fstat(f.fileno())
         if not stat.S_ISREG(s.st_mode) or s.st_uid != os.geteuid() or s.st_mode & 0o022:
             raise DsiError("refused", "file_not_owned", "only its owner may write it")
         data = f.read(limit + 1)
+        if _stamp(os.fstat(f.fileno())) != _stamp(s):
+            raise DsiError("drift", "input_changed_while_reading")
     if len(data) > limit:
         raise DsiError("usage", "input_too_large")
     return data

@@ -2,7 +2,7 @@
 
 Says which local models exist, exactly what they are, and who allowed them to run ([#210](https://github.com/DeFiScoring/model/issues/210)). It reads files that are already on the machine. It downloads nothing, starts nothing and has no function that approves or qualifies a model.
 
-The way of a model from a file to its use is in [OPERATING.md](OPERATING.md).
+See [OPERATING.md](OPERATING.md) for registry operations and [COMMISSIONING.md](COMMISSIONING.md) for candidate selection and the first specialist rehearsal.
 
 **No model is registered, admitted or qualified today.** It knows nothing about product scores or grades.
 

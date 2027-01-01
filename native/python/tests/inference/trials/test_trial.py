@@ -283,3 +283,27 @@ def test_the_memory_of_a_group_counts_every_process_in_it() -> None:
 
 def test_the_fixed_prompts_do_not_change_by_accident() -> None:
     assert digest(PROMPTS)[:16] == "00700441e25451ca" and len(CASES) == 4
+
+
+@pytest.mark.parametrize("real_sessions", [pytest.param(False, id="stand-in"), rust])
+def test_revoking_the_selected_admission_at_launch_starts_no_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, real_sessions: bool,
+) -> None:
+    bench = Bench(tmp_path, rust=real_sessions)
+    selected = digest(bench.shelf.admissions[0]["statement"])
+    invoke = trial._Server._start
+
+    async def withdraw_at_launch(self: Any, **target: Any) -> Any:
+        if real_sessions:
+            bench.world.revoke("record-digest", selected)
+        else:
+            bench.world.revoke("actor", "owner-1")
+        return await invoke(self, **target)
+
+    monkeypatch.setattr(trial._Server, "_start", withdraw_at_launch)
+    result = bench.run(total_ms=120_000)
+    assert result["reasons"] == ["decision_revoked" if real_sessions else "reviewer_withdrawn"]
+    assert result["arms"]["control"] is not None
+    assert result["arms"]["candidate"] is None
+    assert not result["cleanup"]["server_started"]
+    assert bench.lines("pids") == []

@@ -11,10 +11,10 @@ import pytest
 from approvals.approval_support import BIN, World
 from model_registry.registry_support import AT, AUTHORS, TASK_KIND, Shelf, context_for, file_of, gguf, model_authority
 
-from dsi_intelligence.core.canonical import digest, sha256
+from dsi_intelligence.core.canonical import canonical, digest, sha256
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.model_registry.decisions import ModelDecisions, evidence_problem
-from dsi_intelligence.model_registry.documents import Catalogue
+from dsi_intelligence.model_registry.documents import Catalogue, load_catalogue
 from dsi_intelligence.model_registry.registry import open_registry, prompt_matches
 from dsi_intelligence.model_registry.view import choose
 from dsi_intelligence.routing.router import load_policy
@@ -331,9 +331,17 @@ def test_local_governance_through_the_real_authority(shelf: Shelf, tmp_path: Pat
     assert decisions.standing(record["request"]) == "test_authority_only"
     assert route(shelf, rust)["decision"] == "route"
     assert route(shelf, rust, kind="research")["decision"] == "abstain"
+    previous = canonical(shelf.catalogue()).encode()
     rust.revoke("record-digest", digest(record["statement"]))
     assert rust.service.standing(record["request"]) == "decision_revoked"
     assert route(shelf, rust)["decision"] == "abstain" and run_refusals(shelf, rust) == []
+
+    with pytest.raises(DsiError, match="catalogue_downgrade"):
+        load_catalogue(previous, min_version=shelf.version + 1)
+    restored = open_registry(load_catalogue(previous), places=shelf.places(), standing=rust.service.standing)
+    model = restored.find(ID)
+    assert restored.verify(model) == []
+    assert restored.qualification(model, TASK_KIND, AT) == (None, ["decision_revoked"])
 
 
 def test_a_newer_stop_revokes_eligibility_without_changing_the_signed_history(shelf: Shelf, world: World) -> None:
