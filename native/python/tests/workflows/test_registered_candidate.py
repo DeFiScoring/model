@@ -8,15 +8,20 @@ import os
 import signal
 
 import pytest
+from approvals.approval_support import now_ms
+from domain_tools.world import World, needs_programs
 from inference.test_local import gone
 from inference.trials.trial_support import PROGRAM as TRIAL_PROGRAM
 from inference.trials.trial_support import Bench
 from model_registry.registry_support import AUTHORS, context_for, file_of
 from workflows.test_domain import GAVE, Client, Domain
+from workflows.workflow_support import MINUTE
 
 from dsi_intelligence.approvals.adapters import request_of
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.inference.providers.loopback import LoopbackProvider
+from dsi_intelligence.inference.trials import machine
 from dsi_intelligence.model_registry.decisions import ModelDecisions
 from dsi_intelligence.model_registry.registry import Model, Registry
 from dsi_intelligence.specialists.profiles.catalog import profile
@@ -33,7 +38,36 @@ def workflow_answer(text):
 """
 PROGRAM = (TRIAL_PROGRAM.replace(b"def answer(c, body):", ANSWER.encode() + b"def answer(c, body):")
            .replace(b"if text in ANSWERS:", b"if True:")
-           .replace(b"json.dumps(ANSWERS[text])", b"json.dumps(workflow_answer(text))"))
+           .replace(b"json.dumps(ANSWERS[text])", b"json.dumps(workflow_answer(text))")
+           .replace(b'note("pids", str(os.getpid()))', b"""
+note("pids", str(os.getpid()))
+if MODE == "exit-once" and not os.path.exists(os.path.join(HERE, "first-exit")):
+    note("first-exit", "yes")
+    os._exit(7)
+if MODE == "exit-always":
+    os._exit(7)
+""", 1)
+           .replace(b'    asked.append(1)', b"""
+    asked.append(1)
+    if MODE == "grow-and-wait":
+        kept.append(b"x" * 250_000_000)
+        c.recv(1)
+        return
+""")
+           .replace(b'    head(c, "text/event-stream")', b"""
+    head(c, "text/event-stream")
+    if MODE == "tool-call":
+        event(c, {"model": body["model"], "choices": [{"delta": {"tool_calls": [
+            {"index": 0, "function": {"name": "unapproved", "arguments": "{}"}}
+        ]}}]})
+""")
+           .replace(b'"n_ctx": int', b'"n_ctx": 64 if MODE == "wrong-context" else int')
+           .replace(b'"prompt_tokens": 40', b'"prompt_tokens": 4096 if MODE == "overreported-context" else 40')
+           .replace(b'    return {\n        "build_info"', b'''
+    note("context", ARGS["--ctx-size"])
+    note("gpu-layers", ARGS.get("--n-gpu-layers", "auto"))
+    return {
+        "build_info"'''))
 
 
 def sign_liquidity_qualification(bench, **over):
@@ -57,12 +91,22 @@ def sign_liquidity_qualification(bench, **over):
 
 
 @pytest.fixture
-def ready(repo, tmp_path, monkeypatch):
-    workflow = Domain(repo, tmp_path)
+def ready(repo, tmp_path, monkeypatch, request):
+    options = getattr(request, "param", {}).copy()
+    approved_context = options.pop("approved_context", 4096)
+    if options.pop("native_calculator", False):
+        workflow = Domain(repo, tmp_path, now=now_ms() // MINUTE * MINUTE)
+        office = tmp_path / "domain-office"
+        office.mkdir()
+        world = World(office)
+        workflow.pin = json.loads(world.places["tools"].read_text())["domain-tools"]["digest"]
+        workflow.tools_file = str(world.file())
+    else:
+        workflow = Domain(repo, tmp_path)
+        workflow.client = Client()
+        monkeypatch.setattr(running, "connect", lambda *_args, **_kw: workflow.client)
     workflow.prepare()
-    workflow.client = Client()
-    monkeypatch.setattr(running, "connect", lambda *_args, **_kw: workflow.client)
-    args = workflow.written()
+    args = workflow.written(**options)
     request = json.loads(workflow.base.joinpath("request.json").read_text())
     bench = Bench(tmp_path / "bench", context_tokens=4096, parallel=1)
     shelf = bench.shelf
@@ -73,7 +117,7 @@ def ready(repo, tmp_path, monkeypatch):
         "tasks": [TASK, "triage"], "runtime": digest(shelf.runtime),
     })
     bench.admit()
-    statement = sign_liquidity_qualification(bench)
+    statement = sign_liquidity_qualification(bench, max_context_tokens=approved_context)
     rejected, reasons = shelf.open(bench.world, verify=False).qualification(shelf.model(), TASK, "2026-12-27T12:00:00Z")
     assert rejected is None and "synthetic" in reasons
 
@@ -140,6 +184,7 @@ def test_registered_workflow_binds_the_answer_to_the_served_candidate_and_replay
     assert receipt["parts"]["runtime"] == digest(bench.shelf.runtime)
     assert receipt["parts"]["weights"] == digest(bench.shelf.weights)
     assert receipt["tokenizer"] == bench.shelf.weights["tokenizer_sha256"]
+    assert receipt["admission"] == digest(bench.shelf.admissions[0]["statement"])
     assert receipt["qualification"] == digest(qualified)
     assert report["registered_candidate"]["used"] == receipt
     assert len(bench.lines("asked")) == len(workflow.client.asked) == 1
@@ -206,3 +251,107 @@ def test_registered_cancellation_yields_one_terminal_receipt_and_ends_the_server
     assert result["report"]["status"] == "cancelled", (result["report"], result["err"])
     assert result["report"]["answer"] is None
     assert len(bench.lines("asked")) == len(bench.lines("pids")) == 1
+
+
+@pytest.mark.parametrize(("fault", "reason"), [
+    ("operator-budget", "candidate_over_budget"),
+    ("host-room", "candidate_memory_not_free"),
+    ("unmeasurable-room", "candidate_host_memory_unknown"),
+    ("missing-execute", "candidate_runtime_not_executable"),
+])
+def test_local_runtime_preflight_refuses_before_launch(ready, monkeypatch, fault, reason):
+    _, bench, run, _, _ = ready
+    override = {}
+    if fault == "operator-budget":
+        override["budget_bytes"] = 1
+    elif fault == "missing-execute":
+        (bench.shelf.server / "llama-server").chmod(0o644)
+    else:
+        monkeypatch.setattr(machine, "free_memory", lambda: 1 if fault == "host-room" else None)
+    result = run(**override)
+    assert (result["report"]["status"], result["report"]["reason"]) == ("refused", reason)
+    assert bench.lines("pids") == bench.lines("asked") == []
+
+
+@pytest.mark.parametrize(("mode", "status", "reason", "starts", "calls"), [
+    ("exit-once", "answered", "claims_need_a_reader", 2, 1),
+    ("exit-always", "failed", "backend_unavailable", 2, 0),
+    ("wrong-context", "refused", "backend_identity_mismatch", 1, 0),
+    ("prose", "failed", "inference_malformed_output", 1, 1),
+    ("tool-call", "refused", "candidate_unexpected_tool_call", 1, 1),
+    ("overreported-context", "refused", "candidate_context_exceeded", 1, 1),
+    ("grow-and-wait", "refused", "candidate_memory_reservation_exceeded", 1, 1),
+])
+def test_startup_retry_is_bounded_and_never_resends_a_prompt(ready, mode, status, reason, starts, calls):
+    _, bench, run, _, _ = ready
+    bench.mode(mode)
+    result = run()
+    assert (result["report"]["status"], result["report"]["reason"]) == (status, reason)
+    assert len(bench.lines("pids")) == starts and len(bench.lines("asked")) == calls
+    if mode == "exit-once":
+        assert result["report"]["registered_candidate"]["used"]["startup_attempts"] == 2
+    else:
+        assert not (result["report"]["answer"] or {}).get("claims")
+        assert "unapproved" not in str(result["files"])
+
+
+@pytest.mark.parametrize("ready", [{"limits": {"answer_ms": 1000}}], indirect=True)
+def test_startup_timeout_is_terminal(ready):
+    _, bench, run, _, _ = ready
+    bench.mode("never-ready")
+    result = run()
+    assert (result["report"]["status"], result["report"]["reason"]) == ("failed", "deadline_exceeded")
+    assert len(bench.lines("pids")) == 1 and not bench.lines("asked")
+
+
+def test_live_withdrawal_after_startup_denies_dispatch_and_later_run(ready, monkeypatch):
+    _, bench, run, _, _ = ready
+    capabilities = LoopbackProvider.capabilities
+
+    async def withdrawn(self, **kw):
+        reply = await capabilities(self, **kw)
+        bench.world.revoke("approval", f"decision.n{bench.world.count}")
+        return reply
+
+    monkeypatch.setattr(LoopbackProvider, "capabilities", withdrawn)
+    first, second = run(), run()
+    assert first["report"]["status"] == second["report"]["status"] == "refused"
+    assert first["report"]["reason"] == second["report"]["reason"] == "candidate_not_qualified"
+    assert first["report"]["answer"] is None
+    assert len(bench.lines("pids")) == 1 and not bench.lines("asked")
+
+
+@pytest.mark.parametrize("ready", [{"approved_context": 2048}], indirect=True)
+def test_serving_slot_cannot_exceed_approved_context_and_cpu_budget(ready):
+    _, bench, run, _, _ = ready
+    result = run()
+    used = result["report"]["registered_candidate"]["used"]
+    assert used is not None, result["report"]
+    assert 0 < used["context_tokens"] <= 2048
+    assert bench.lines("context") == [str(used["context_tokens"])]
+    assert bench.lines("gpu-layers") == ["0"]
+
+
+@pytest.mark.parametrize("ready", [{"limits": {"answer_ms": 4000}}], indirect=True)
+def test_generation_cannot_restart_the_workflow_deadline(ready):
+    _, bench, run, _, _ = ready
+    bench.mode("hang")
+    result = run()
+    assert (result["report"]["status"], result["report"]["reason"]) == ("failed", "deadline_exceeded")
+    assert len(bench.lines("pids")) == len(bench.lines("asked")) == 1
+
+
+@needs_programs
+@pytest.mark.parametrize("ready", [{"native_calculator": True}], indirect=True)
+def test_registered_transport_binds_native_calculation_to_workflow_receipt(ready):
+    workflow, bench, run, _, _ = ready
+    result = run()
+    report = result["report"]
+    assert report["status"] == "answered", (report, result["err"])
+    calculation = json.loads(result["files"]["calculation.ndjson"])
+    assert calculation["output"]["amount_out"] == "90"
+    assert calculation["origin"]["schema"] == "dsi.domain-receipt/1"
+    assert report["registered_candidate"]["used"]["startup_attempts"] == 1
+    assert report["answer"]["claims"][0]["text"] == GAVE["text"]
+    assert workflow.replay(result["bundle"])[1]["same"]
+    assert len(bench.lines("asked")) == 1
