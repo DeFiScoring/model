@@ -356,6 +356,10 @@ def _files(root: Path) -> dict[str, bytes]:
 def test_the_same_exports_give_the_same_store_byte_for_byte(tmp_path: Path) -> None:
     r = random.Random(7)
     runs = [history(r, 12) for _ in range(40)]
+    runs.append([bundle([
+        {"path": "parent.md", "data": "Restricted source.", "access_class": "restricted"},
+        {"path": "child.md", "data": "Public-labelled child.", "access_class": "public", "parent_key": f"src_{sha256('parent.md')[:32]}"},
+    ])])
     theirs = node(_IMPORT, [{"dir": str(tmp_path / f"js-{i}"), "exports": [_given(x) for x in exports]} for i, exports in enumerate(runs)])
     reasons: set[str] = set()
     served = copies = held = tightened = 0
