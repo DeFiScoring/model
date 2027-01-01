@@ -28,6 +28,23 @@ fn at(p: i64, h: &str) -> (i64, String) {
 }
 
 #[test]
+fn one_message_cannot_overrun_the_record_limit() {
+    let mut r = Replay::new(ETH, start(), Limits { max_rewind: 4, max_records: 3 }).unwrap();
+    let before = r.checkpoint();
+    assert_eq!(r.apply_json(&l("a101", &[("x", 1), ("x", 2)])).unwrap_err().code, "capacity_reached");
+    assert_eq!(r.checkpoint(), before);
+    r.apply_json(&head("a101")).unwrap();
+    let at_two = r.checkpoint();
+    assert_eq!(r.apply_json(&h("a103", 103, "a102")).unwrap_err().code, "capacity_reached");
+    assert_eq!(r.checkpoint(), at_two);
+    r.apply_json(&h("a101", 101, "g100")).unwrap();
+    r.apply_json(&head("a102")).unwrap();
+    let full = r.checkpoint();
+    assert_eq!(Replay::restore(&full.text, &full.digest, ETH, 3).unwrap().checkpoint(), full);
+    assert_eq!(Replay::restore(&full.text, &full.digest, ETH, 2).unwrap_err().code, "capacity_reached");
+}
+
+#[test]
 fn a_fork_rewinds_to_the_common_ancestor_and_keeps_the_orphans() {
     let r = run(&cat(&[&line("a", 101, 5, "g100"), &[head("a105")], &line_on(ETH, "b", 104, 3, "a103", 10), &[head("b106")]]));
     assert!(ok(&r));
@@ -556,7 +573,7 @@ fn a_full_replay_refuses_new_records_and_keeps_answering() {
             }
         }
     }
-    assert!(refused > 10 && r.records() <= 14);
+    assert!(refused > 10 && r.records() <= 12);
     for m in [head("a103"), fin(105, "a105"), with(l("q", &[]), json!({"total": 9}))] {
         assert_eq!(code(r.apply_json(&m)), "capacity_reached");
     }

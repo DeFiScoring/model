@@ -168,6 +168,11 @@ def scenario(r: random.Random, n: int) -> list[list[Any]]:
 def test_the_same_operations_give_the_same_answers_and_the_same_bytes(tmp_path: Path, seed: int) -> None:
     ops = scenario(random.Random(seed), 40)
     ours, theirs = in_python(tmp_path / "py", ops), in_legacy(tmp_path / "js", ops)
+    if seed == 8:
+        [direct] = [i for i, (name, args) in enumerate(ops) if name == "withdraw" and args["input"] == "exp.n35"]
+        # The old impact map marked descendants only. A directly withdrawn live memory must also be invalidated.
+        assert theirs[direct] == {"ok": {"purge": [], "invalidate": [], "stale": [], "known": True}}
+        theirs[direct] = {"ok": {"purge": [], "invalidate": ["memory:exp.n35"], "stale": [], "known": True}}
     for i, (op, a, b) in enumerate(zip(ops, ours, theirs, strict=True)):
         assert a == b, (i, op)
     assert stored(tmp_path / "py") == stored(tmp_path / "js") and len(stored(tmp_path / "py")) == 4

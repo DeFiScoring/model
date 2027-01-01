@@ -72,3 +72,22 @@ def test_long_runs_are_charged_to_the_index_before_being_kept():
     texts = {"synthetic": "longword " * 4 + "x" * 100}
     with pytest.raises(DsiError, match=r"near_scan_incomplete.*index"):
         near.near_duplicates(texts, limits=near.ScanLimits(max_index_chars=40))
+
+
+def test_verbatim_copies_share_normalization_but_each_row_counts_toward_the_input_limit(monkeypatch):
+    template = "Reserve factors can move when the oracle changes."
+    texts = {f"doc.{i:02}": template for i in range(10)}
+    texts["variant"] = template.upper()
+    expected = exhaustive(texts, 60)
+    scanned = []
+    original = near.runs_of
+
+    def record(text):
+        scanned.append(text)
+        return original(text)
+
+    monkeypatch.setattr(near, "runs_of", record)
+    assert near.near_duplicates(dict(reversed(list(texts.items())))) == expected
+    assert scanned == [template, template.upper()]
+    with pytest.raises(DsiError, match=r"near_scan_incomplete.*text"):
+        near.near_duplicates(texts, limits=near.ScanLimits(max_chars=len(template) * 2))

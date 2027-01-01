@@ -8,11 +8,12 @@ from datasets.test_command import _input, run, write
 from knowledge.knowledge_support import AT, HOUR, NONE, Channel, code, decision_for, iso
 from readiness.readiness_support import evaluation, seal
 
-from dsi_intelligence.core.canonical import digest
+from dsi_intelligence.core.canonical import MAX_SAFE, digest
 from dsi_intelligence.core.times import utc_ms
 from dsi_intelligence.datasets import summary
 from dsi_intelligence.datasets.use import use_subject
 from dsi_intelligence.knowledge.release.exclusion import exclusion_list
+from dsi_intelligence.readiness.corpus import rights_identity
 from dsi_intelligence.readiness.gates import corpus_gate
 from dsi_intelligence.readiness.inputs import read
 
@@ -63,11 +64,52 @@ def test_output_of_the_real_command_is_aggregate_and_repeatable(ready, tmp_path)
     assert legacy["digest"] == m["digest"]
     fixture = evaluation(synthetic=True)
     receipt = seal({**fixture, "parts": {**fixture["parts"], "corpus": m["digest"]}})
-    accepted = read([json.dumps(doc).encode() for doc in (legacy, receipt)])
+    for evidence in (out, legacy):
+        accepted = read([json.dumps(doc).encode() for doc in (evidence, receipt)])
+        assert not accepted.refused
+        [evaluated] = accepted.evaluations.values()
+        assert evaluated["parts"]["corpus"] == accepted.corpora[evidence["id"]]["digest"]
+        assert corpus_gate(evidence["id"], accepted, int(args["now"]()))["reason"] == "corpus_is_synthetic"
+
+
+def test_callback_cannot_replace_the_signed_authority_or_mix_modes(ready):
+    _, _, _, _, _, manifest, _, _, args = ready
+
+    def authenticate(*_):
+        pytest.fail("the callback must not run when the authority mode is refused")
+
+    assert code(lambda: summary.summarize(manifest, **{**args, "simulated": False, "authenticate": authenticate})) == "authentication_required"
+    assert code(lambda: summary.summarize(manifest, **{**args, "authority": object()})) == "dataset_authority_ambiguous"
+    assert code(lambda: summary.summarize(manifest, **{**args, "authority": object(), "simulated": False,
+                                                        "authenticate": authenticate})) == "dataset_authority_ambiguous"
+
+
+def test_readiness_distinguishes_a_seal_from_current_source_standing(ready):
+    _, ch, _, _, _, manifest, _, _, args = ready
+    snapshot = summary.summarize(manifest, **args)
+
+    def reseal(**changes):
+        body = {k: v for k, v in {**snapshot, **changes}.items() if k != "evidence_digest"}
+        return {**body, "evidence_digest": digest(body)}
+
+    claimed = reseal(synthetic=False, authority="authenticated")
+    accepted = read([json.dumps(claimed).encode()])
     assert not accepted.refused
-    [evaluated] = accepted.evaluations.values()
-    assert evaluated["parts"]["corpus"] == accepted.corpora[legacy["id"]]["digest"]
-    assert corpus_gate(legacy["id"], accepted, int(args["now"]()))["reason"] == "corpus_is_synthetic"
+    assert corpus_gate(claimed["id"], accepted, ch.time)["reason"] == "corpus_source_state_unverified"
+    assert corpus_gate(claimed["id"], accepted, utc_ms(claimed["rights_expire_at"]))["state"] == "expired"
+    renewed = reseal(rights_checked_at=iso(ch.time + 1000))
+    changed = reseal(notice={**snapshot["notice"], "sequence": snapshot["notice"]["sequence"] + 1})
+    assert rights_identity(snapshot) == rights_identity(renewed) != rights_identity(changed)
+    for document, reason in (
+        ({**snapshot, "items": 99}, "corpus:seal_broken"),
+        (reseal(provenance={**snapshot["provenance"], "text": "private passage"}), "corpus:wrong_form"),
+        (reseal(excluded={"withheld": MAX_SAFE, "revoked": 1}), "corpus:wrong_form"),
+        (reseal(grant_purpose="research"), "corpus:wrong_form"),
+        (reseal(synthetic=False), "corpus:wrong_form"),
+        (reseal(as_of="2028-01-01T00:00:00Z"), "corpus:impossible_date"),
+    ):
+        refused = read([json.dumps(document).encode()])
+        assert refused.refused == {reason: 1} and not refused.corpora
 
 
 def test_expired_rights_and_withdrawals_never_return_a_summary(ready):

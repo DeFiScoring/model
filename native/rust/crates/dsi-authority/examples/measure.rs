@@ -33,18 +33,18 @@ fn flow(b: &Broker, r: &Value) {
     assert!(b.settle(&g, &usage(0, 0, 0, 0)).allowed());
 }
 
-fn model_decisions() {
+fn scoped_decisions(operations: &[(&str, &str, &str)]) {
     let w = common::W::new();
     let anchor = rusqlite::Connection::open_with_flags(w.dirs.anchor.join(ANCHOR_FILE), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     let count = || anchor.query_row("SELECT count(*) FROM operations", [], |row| row.get::<_, i64>(0)).unwrap();
     let before = count();
-    for (operation, purpose) in [("model_admit", "local_trial"), ("model_qualify", "specialist_qualification")] {
+    for &(operation, audience, purpose) in operations {
         let requests: Vec<_> = (0..12)
             .map(|i| {
                 let subject = common::d(&format!("{operation}.{i}"));
                 let r = dsi_policy::decision::Request {
                     operation: operation.into(),
-                    audience: "models".into(),
+                    audience: audience.into(),
                     purpose: purpose.into(),
                     input_digest: subject.clone(),
                     subject_digest: subject,
@@ -66,15 +66,21 @@ fn model_decisions() {
             t.elapsed()
         });
         println!("{operation}: {}", spread(timings.collect()));
+        if operation == "dataset_use" {
+            let l = w.ledger();
+            let r = &requests[0].0;
+            println!("  standing: {}", timed(100, || assert_eq!(l.standing(Some(r)), None)));
+        }
     }
-    assert_eq!(count() - before, 24);
+    assert_eq!(count() - before, 12 * operations.len() as i64);
     println!("completed operations: {before} -> {}", count());
 }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("models") {
-        model_decisions();
-        return;
+    match std::env::args().nth(1).as_deref() {
+        Some("models") => return scoped_decisions(&[("model_admit", "models", "local_trial"), ("model_qualify", "models", "specialist_qualification")]),
+        Some("dataset") => return scoped_decisions(&[("dataset_use", "datasets", "dataset_research")]),
+        _ => {}
     }
     let now = system_clock()().unwrap();
     let h = H::at(now);

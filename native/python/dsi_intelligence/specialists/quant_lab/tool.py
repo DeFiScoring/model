@@ -26,16 +26,19 @@ def _text(v: float | None) -> str | None:
 def summary(experiment: Mapping[str, Any], model: str) -> tuple[Json, Json]:
     """(output, units). The unit says "research estimate", so no figure stands alone as a fact."""
     r = experiment["models"].get(model)
-    if r is None or r["gain_over_best_baseline"] is None:
+    historic = experiment["schema"] == "dsi.lab-experiment.v1"
+    gain_key = "gain_over_best_baseline" if historic else "gain_over_reference"
+    if r is None or r[gain_key] is None:
         fail("usage", "no_candidate_with_this_name")
-    measure, gain = experiment["measure"], r["gain_over_best_baseline"]
-    best = experiment["best_baseline"]
+    measure, gain = experiment["measure"], r[gain_key]
+    best = experiment["best_baseline" if historic else "reference_baseline"]
     figures = {
         "candidate_error": _text(r[measure]), "baseline_error": _text(experiment["models"][best][measure]),
         "gain": _text(gain["mean"]), "gain_low": _text(gain["low"]), "gain_high": _text(gain["high"])}
     output = {"experiment": experiment["family"], "candidate": model, "baseline": best, "measure": measure, "verdict": r["verdict"],
+              "baseline_policy": "historical_test_selected" if historic else "fixed_by_label_kind",
               "survivorship": experiment["survivorship"]["status"], **figures}
-    return output, dict.fromkeys(figures, "(research estimate)")
+    return output, {k: "(research estimate)" for k, v in figures.items() if v is not None}
 
 
 def factor_summary(result: Mapping[str, Any], factor: str) -> tuple[Json, Json]:
@@ -56,7 +59,7 @@ def factor_summary(result: Mapping[str, Any], factor: str) -> tuple[Json, Json]:
 def lab_tool(experiments: Sequence[Mapping[str, Any]]) -> DomainTools:
     """call(request) for run_specialist(). The request names one experiment or study by its digest, and one model or factor."""
     by = {e["digest"]: e for e in experiments}
-    kinds = {METHOD: "dsi.lab-experiment.v1", FACTOR: "dsi.lab-factor-result.v1"}
+    kinds = {METHOD: {"dsi.lab-experiment.v1", "dsi.lab-experiment.v2"}, FACTOR: {"dsi.lab-factor-result.v1"}}
 
     def call(request: Json) -> Json:
         if request["method"] not in kinds:
@@ -64,7 +67,7 @@ def lab_tool(experiments: Sequence[Mapping[str, Any]]) -> DomainTools:
         e = by.get(request["inputs"].get("experiment"))
         if e is not None and digest({k: v for k, v in e.items() if k != "digest"}) != e["digest"]:
             fail("drift", "experiment_altered")
-        if e is not None and e["schema"] != kinds[request["method"]]:
+        if e is not None and e["schema"] not in kinds[request["method"]]:
             e = None
         output, units = None, {}
         if e is not None:

@@ -26,7 +26,8 @@ class Embedder:
     async def embed(self, texts: Sequence[str], *, signal: CancelToken | None = None) -> list[Any]:
         """One array of doubles per text, or an error. It never falls back to another embedder."""
         attempt, self._attempt = self._attempt, self._attempt + 1
-        r = await self._gateway.embed({**self._task, "attempt": attempt}, model_id=self.name, texts=texts, signal=signal)
+        task = {**self._task, "attempt": attempt, "model_id": self.name, "model_digest": self.model_digest}
+        r = await self._gateway.embed(task, model_id=self.name, texts=texts, signal=signal)
         if not r["ok"]:
             fail("unavailable", r["error"]["code"])
         if r["dim"] != self.dim:
