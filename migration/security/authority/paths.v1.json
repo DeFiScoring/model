@@ -274,7 +274,15 @@
    "needs": "signed",
    "operations": [],
    "without": "refused",
-   "open": "It asks for dataset_use. The authority has no such operation, so no real use can be approved yet. Tests pass simulated=True, and the permit then says that it is not authenticated."
+   "open": "The version 1 permit is a simulation receipt. A callback can exercise the fixture and cannot authenticate the use."
+  },
+  {
+   "file": "native/python/dsi_intelligence/datasets/authority.py",
+   "owner": 390,
+   "needs": "signed",
+   "operations": ["dataset_use"],
+   "without": "refused",
+   "open": "Only synthetic research releases can produce signed aggregate evidence. An operator must configure the Rust host and consumers must recheck the current release and notice."
   },
   {
    "file": "native/python/dsi_intelligence/datasets/snapshot.py",
@@ -282,7 +290,15 @@
    "needs": "signed",
    "operations": [],
    "without": "refused",
-   "open": "use.py checks the decision, and the snapshot carries its permit."
+   "open": "The version 1 snapshot is a fixture format. Its embedded permit cannot authorize access."
+  },
+  {
+   "file": "native/python/dsi_intelligence/workflows/cohort.py",
+   "owner": 290,
+   "needs": "signed",
+   "operations": [],
+   "without": "refused",
+   "open": "The dataset use port independently authenticates both computation and retrieval permits against the current release and exclusion state. dataset_use is not yet a supported authority operation; private cohorts are refused without an authenticated permit."
   },
   {
    "file": "native/python/dsi_intelligence/datasets/summary.py",
@@ -290,7 +306,7 @@
    "needs": "signed",
    "operations": [],
    "without": "refused",
-   "open": "The dataset use port checks the permit against current signed release and exclusion state. dataset_use is not yet a supported authority operation. The explicit simulated path is marked synthetic, and the legacy diagnostic is always synthetic."
+   "open": "An operator can supply the signed port for synthetic research summaries. The summary checks standing again and binds the live release, notice, rights and exclusion state. The CLI has the explicit simulated path."
   },
   {
    "file": "native/python/dsi_intelligence/inference/grants.py",

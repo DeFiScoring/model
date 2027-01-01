@@ -53,6 +53,35 @@ fn counts(d: Delivery) -> Counts {
 fn send(l: &mut Ledger, id: &str, at: &str, items: &[Value]) -> dsi_replay::Result<Delivery> {
     l.deliver(&Batch { attempt_id: id, known_at: at, items, checkpoint: None, interrupt_after: None })
 }
+
+#[test]
+fn a_retry_must_reuse_the_same_stream_and_cursor() {
+    let mut ledger = mk().l;
+    let at = t(1);
+    let items = [item(json!({}))];
+    let page = |checkpoint| Batch { attempt_id: "one", known_at: &at, items: &items, checkpoint, interrupt_after: None };
+    ledger.deliver(&page(Some(("source-a", json!(1))))).unwrap();
+    assert!(matches!(ledger.deliver(&page(Some(("source-a", json!(1))))).unwrap(), Delivery::Replayed(_)));
+    for substituted in [None, Some(("source-b", json!(1))), Some(("source-a", json!(2)))] {
+        assert_eq!(ledger.deliver(&page(substituted)).unwrap(), Delivery::AttemptIdReused);
+    }
+    assert_eq!(ledger.checkpoint("source-a"), Some(&json!(1)));
+    assert_eq!(ledger.checkpoint("source-b"), None);
+    assert_eq!(ledger.counts(), (1, 0, 0));
+}
+
+#[test]
+fn a_cursor_past_the_frozen_page_count_is_corrupt() {
+    let mut ledger = mk().l;
+    let at = t(1);
+    let page = vec![item(json!({}))];
+    ledger.deliver(&Batch { attempt_id: "old", known_at: &at, items: &page, checkpoint: Some(("stream", json!(3))), interrupt_after: None }).unwrap();
+    let before = ledger.economic_digest().unwrap();
+    let result = crawl(&mut ledger, &[page], &Plan::new("stream", &[]), &mut Prng::new(1), || t(2));
+    assert_eq!(result.unwrap_err().code, "checkpoint_after_end");
+    assert_eq!(ledger.checkpoint("stream"), Some(&json!(3)));
+    assert_eq!(ledger.economic_digest().unwrap(), before);
+}
 impl L {
     fn put(&mut self, min: i64, items: &[Value]) -> Delivery {
         self.n += 1;
@@ -332,6 +361,22 @@ fn cache_errors_are_not_misses_and_future_knowledge_is_not_served() {
     for broken in ["{", "null", "{}", "[]", "{\"entry\":{},\"seal\":\"\"}"] {
         kv.m.values_mut().for_each(|v| *v = broken.into());
         assert_eq!(get(&kv, &x, t(1), 1), Outcome::Failed("corrupt"), "{broken}");
+    }
+}
+
+#[test]
+fn cache_refuses_future_queries_and_inconsistent_entries_with_valid_seals() {
+    let (mut kv, x) = (Kv::default(), id("x", "r1"));
+    cache::put(&mut kv, &x, &good(), &t(1), 60, 10).unwrap();
+    assert_eq!(cache::get(&kv, &x, &t(0), &t(1)).unwrap_err().code, "as_of_after_now");
+    let key = x.key().unwrap();
+    let base: Value = serde_json::from_str(&kv.m[&key]).unwrap();
+    for (field, value) in [("/entry/v", json!(2)), ("/entry/reading/status", json!("unavailable")), ("/entry/reading/observed_at", json!(t(2)))] {
+        let mut changed = base.clone();
+        *changed.pointer_mut(field).unwrap() = value;
+        changed["seal"] = digest(&changed["entry"]).unwrap().into();
+        kv.m.insert(key.clone(), changed.to_string());
+        assert_eq!(cache::get(&kv, &x, &t(1), &t(1)).unwrap(), Outcome::Failed("corrupt"), "{field}");
     }
 }
 

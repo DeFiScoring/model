@@ -52,6 +52,11 @@ class Example:
     newest: int
     last_label: Any = None
     key: str = field(default="")
+    lineage: tuple[str, ...] = ()
+
+    @property
+    def sources(self) -> tuple[str, ...]:
+        return self.lineage or (self.group,)
 
 
 def check_manifest(m: Any) -> Json:
@@ -159,9 +164,18 @@ def _label(label: Json, history: History, at: int, until: int) -> tuple[Any, int
     return next((s for s in said if s != label["classes"][0]), label["classes"][0]), known, rows
 
 
-def build(manifest: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], times: Sequence[int], *, until: int) -> tuple[list[Example], Json]:
-    """(examples, counts of what was left out). until: nothing known after it is read, not even for a label."""
+def visible_rows(rows: Sequence[Mapping[str, Any]], until: int) -> list[Mapping[str, Any]]:
+    # Keep malformed timestamps for normal validation. A valid future timestamp cannot disclose the payload early.
+    return [r for r in rows if (known := utc_ms(r.get("known_at"))) is None or known <= until]
+
+
+def build(
+    manifest: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], times: Sequence[int], *, until: int,
+    decisions_only: bool = False, entities: Sequence[str] = (),
+) -> tuple[list[Example], Json]:
+    """Build features at each decision time and resolve labels as of `until`. Optionally retain decisions awaiting an outcome."""
     m = check_manifest(manifest)
+    rows = visible_rows(rows, until)
     seen = read_rows(rows)
     if {r["source_digest"] for r in rows} - set(m["source_digests"]):
         fail("refused", "source_not_in_manifest")
@@ -170,23 +184,32 @@ def build(manifest: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], times:
         by[r.entity].append(r)
     out, left = [], {"label_not_known_yet": 0, "label_missing": 0}
     span = m["label"]["horizon_seconds"] * 1000
-    for entity in sorted(by):
+    dates = sorted(set(times))
+    for entity in sorted(set(by) | set(entities)):
         history = History(by[entity])
-        for at in sorted(set(times)):
-            made = {f["name"]: _feature(f, history, at) for f in m["features"]}
-            y, known, label_rows = _label(m["label"], history, at, until)
-            if at + span > until or known > until:
+        for at in dates:
+            if decisions_only:
+                y, known = None, at
+            elif at + span > until:
                 left["label_not_known_yet"] += 1
+                y, known = None, at + span
+            else:
+                y, known, _ = _label(m["label"], history, at, until)
+                if y is None:
+                    left["label_missing"] += 1
+            if y is None and not decisions_only:
                 continue
-            if y is None:
-                left["label_missing"] += 1
-                continue
+            made = {f["name"]: _feature(f, history, at) for f in m["features"]}
             used = [r for _, rs in made.values() for r in rs]
-            group = next((r.group for r in label_rows if r.group), None) or f"{entity}/{at // span}"
             x = {k: v for k, (v, _) in made.items()}
             before = history.view(at, since=at - 10 * span, until=at)
+            # Only the decision's latest visible event can declare its source lineage.
+            # Sharing a feature value or reusing an older lookback row is normal.
+            lineage = tuple(sorted({r.group for r in before if r.event == before[-1].event and r.group}))
+            group = lineage[0] if lineage else f"{entity}/{at}"
             last = next((r.values[m["label"]["value"]] for r in reversed(before) if r.values.get(m["label"]["value"]) is not None), None)
+            key = digest([[k, None if v is None else repr(v)] for k, v in sorted(x.items())])
             out.append(Example(
                 entity, at, group, x, y, known, tuple(sorted({r.digest for r in used})), max((r.known for r in used), default=at),
-                number_of(last) if m["label"]["kind"] == "number" else last, digest([[k, None if v is None else repr(v)] for k, v in sorted(x.items())])))
+                number_of(last) if m["label"]["kind"] == "number" else last, key, lineage))
     return sorted(out, key=lambda e: (e.at, e.entity)), left

@@ -53,8 +53,11 @@ impl Event {
 /// One name for one event. The network is part of it, so equal hashes on two networks stay apart.
 ///
 /// # Errors
-/// When a field of the network's event identity is absent.
+/// When the event names another network or an identity field is invalid.
 pub fn event_key(id: &str, e: &Event) -> Result<String> {
+    if e.network.as_deref().is_some_and(|network| network != id) {
+        return Err(Error::refused("wrong_chain"));
+    }
     let mut parts: Vec<Value> = vec![id.into()];
     for k in network(id)?.event_identity {
         let bad = || Error::usage("event_identity").with(*k);
@@ -141,13 +144,14 @@ pub struct Completeness {
 /// the number of headers, and not on the size of the range.
 ///
 /// # Errors
-/// On a malformed range, or on two blocks at one position.
+/// On a malformed range, conflicting header coordinates, or two blocks at one position.
 pub fn completeness(id: &str, from: i64, to: i64, headers: &[Link], bodies: &HashSet<&str>, retained_from: i64) -> Result<Completeness> {
     let slots = network(id)?.position == Position::Slot;
     if from < 0 || retained_from < 0 || to < from || !dsi_replay::canonical::is_safe(to) {
         return Err(Error::usage("bad_range"));
     }
     let mut by: BTreeMap<i64, &Link> = BTreeMap::new();
+    let mut positions = HashMap::new();
     for h in headers {
         if !dsi_replay::canonical::is_safe(h.position) || !h.parent_position.is_none_or(dsi_replay::canonical::is_safe) {
             return Err(Error::usage("bad_position"));
@@ -155,8 +159,19 @@ pub fn completeness(id: &str, from: i64, to: i64, headers: &[Link], bodies: &Has
         if slots && h.parent_position.is_none_or(|p| p >= h.position) {
             return Err(Error::usage("slot_parent_required"));
         }
-        if by.insert(h.position, h).is_some_and(|old| old.hash != h.hash) {
-            return Err(Error::refused("two_branches"));
+        if !slots && h.below() != h.position - 1 {
+            return Err(Error::usage("parent_position_mismatch"));
+        }
+        if let Some(old) = by.insert(h.position, h) {
+            if old.hash != h.hash {
+                return Err(Error::refused("two_branches"));
+            }
+            if old.parent != h.parent || old.below() != h.below() {
+                return Err(Error::refused("header_contradiction"));
+            }
+        }
+        if positions.insert(h.hash.as_str(), h.position).is_some_and(|old| old != h.position) {
+            return Err(Error::refused("header_contradiction"));
         }
     }
     let mismatch = |h: &&Link| by.get(&h.below()).filter(|p| p.hash != h.parent).map(|p| (h.position, h.parent.clone(), p.hash.clone()));
@@ -266,6 +281,7 @@ pub(crate) fn content(e: &Event, fields: &[&str]) -> Result<Vec<Value>> {
 /// # Errors
 /// When either side is malformed, or the rows are of another network.
 pub fn compare_indexer(id: &str, blocks: &[Canonical<'_>], rows: &[Event], indexed_to: i64, fields: &[&str]) -> Result<IndexerReport> {
+    network(id)?;
     let positions = || blocks.iter().map(|b| b.position);
     let (Some(first), Some(last)) = (positions().min(), positions().max()) else { return Err(Error::refused("no_canonical_blocks")) };
     if fields.is_empty() {
@@ -275,6 +291,9 @@ pub fn compare_indexer(id: &str, blocks: &[Canonical<'_>], rows: &[Event], index
     if at.len() != blocks.len() {
         return Err(Error::refused("two_branches"));
     }
+    if at.values().collect::<HashSet<_>>().len() != blocks.len() {
+        return Err(Error::refused("header_contradiction"));
+    }
     let text = |e: &Event| canonical(&content(e, fields)?.into());
     let mut want = HashMap::new();
     for b in blocks {
@@ -282,7 +301,7 @@ pub fn compare_indexer(id: &str, blocks: &[Canonical<'_>], rows: &[Event], index
             if e.position != b.position || e.block_hash != b.hash {
                 return Err(Error::usage("event_of_another_block"));
             }
-            if want.insert(event_key(id, e)?, (b.position, text(e)?)).is_some() {
+            if want.insert(event_key(id, e)?, (b.position, text(e)?, false)).is_some() {
                 return Err(Error::refused("canonical_event_repeated"));
             }
         }
@@ -290,9 +309,6 @@ pub fn compare_indexer(id: &str, blocks: &[Canonical<'_>], rows: &[Event], index
     let mut out = IndexerReport { judged: (first, last.min(indexed_to)), ..IndexerReport::default() };
     let mut got = HashSet::new();
     for r in rows {
-        if r.network.as_ref().is_some_and(|n| n != id) {
-            return Err(Error::refused("wrong_chain"));
-        }
         let k = event_key(id, r)?;
         out.above_watermark += usize::from(r.position > indexed_to);
         let Some(ours) = at.get(&r.position) else {
@@ -304,15 +320,16 @@ pub fn compare_indexer(id: &str, blocks: &[Canonical<'_>], rows: &[Event], index
         }
         if *ours != r.block_hash {
             out.orphaned.push(k);
-        } else if let Some(w) = want.get(&k) {
-            if *w != (r.position, text(r)?) {
+        } else if let Some((position, content, present)) = want.get_mut(&k) {
+            *present = true;
+            if (*position, content.as_str()) != (r.position, text(r)?.as_str()) {
                 out.altered.push(k);
             }
         } else {
             out.invented.push(k);
         }
     }
-    out.missing = want.iter().filter(|(k, e)| e.0 <= indexed_to && !got.contains(*k)).map(|(k, _)| k.clone()).collect();
+    out.missing = want.into_iter().filter_map(|(key, (position, _, present))| (position <= indexed_to && !present).then_some(key)).collect();
     let mut wrong = false;
     for list in [&mut out.missing, &mut out.orphaned, &mut out.invented, &mut out.altered, &mut out.repeated] {
         list.sort_by(|a, b| compare(a, b));

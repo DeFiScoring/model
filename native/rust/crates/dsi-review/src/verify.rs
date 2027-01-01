@@ -267,10 +267,20 @@ pub fn verify_candidate<J: Jail>(desk: &Desk<J>, trust: &Trust, order: &Order) -
     if writer == mine {
         return no("verifier_is_author");
     }
-    // The authority knows who wrote for this task. A caller that names somebody else would hide the real writer.
-    if desk.broker.writers_of(&who.task_id)?.iter().any(|w| at_start.identity(w).as_ref() != Some(&writer)) {
-        return no("author_is_not_the_writer");
-    }
+    let check_author = |office: &Office<'_>| {
+        if !office.is(author) {
+            return no("author_not_registered");
+        }
+        if office.withdrawn(id_of(author), None)? {
+            return no("author_withdrawn");
+        }
+        // Match every writer the authority recorded, including writers added while the review was running.
+        if desk.broker.writers_of(&who.task_id)?.iter().any(|w| office.identity(w).as_ref() != Some(&writer)) {
+            return no("author_is_not_the_writer");
+        }
+        Ok(())
+    };
+    check_author(&at_start)?;
     let mark = public_key_text(&order.key.verifying_key());
     // Nobody could use a receipt with another key.
     let Some(key) = at_start.signer(me, |k| public_key_text(k) == mark).filter(|_| at_start.is(&who.actor)) else {
@@ -350,6 +360,7 @@ pub fn verify_candidate<J: Jail>(desk: &Desk<J>, trust: &Trust, order: &Order) -
     });
     assert_contract("receipt", &receipt)?;
     may_go_on()?;
+    check_author(&office())?;
     Ok(Verdict { envelope: sign_receipt(receipt, order.key)?, findings: sheet.findings, risks })
 }
 
