@@ -46,6 +46,18 @@ def test_no_grant_an_expired_grant_and_another_audience_leave_a_source_out() -> 
     assert ids(r) == [] and left(r)["a"] == "no_grant" and len(set(left(r).values())) == 3
 
 
+def test_missing_ineligible_and_future_parents_exclude_descendants() -> None:
+    at = "2026-03-01T00:00:00Z"
+    parent = passage("parent", known_at="2026-04-01T00:00:00Z")
+    child = passage("child", depends_on=["doc.parent"])
+    leaf = passage("leaf", depends_on=["doc.child"])
+    control = passage("unrelated")
+    for materials in ([child, leaf], [parent, child, leaf], [{**parent, "known_at": at, "grant": None}, child, leaf]):
+        result = build([control, *materials], as_of=at)
+        assert ids(result) == ["unrelated"]
+        assert left(result)["child"] == left(result)["leaf"] == "dependency_unavailable"
+
+
 def test_a_grant_for_another_source_is_none() -> None:
     assert left(build([passage("a", grant=grant("b"))])) == {"a": "grant_for_other_source"}
 
@@ -70,6 +82,11 @@ def test_material_from_the_future_changes_nothing_in_the_manifest() -> None:
     assert left(r) == {"c": "not_yet_known", "d": "not_yet_known", "e": "known_time_unknown", "f": "facts_missing"}
 
 
+def test_a_historical_successor_cannot_inherit_a_later_manifest() -> None:
+    previous = build([passage("later", known_at="2026-04-01T00:00:00Z")])["manifest"]
+    assert code(lambda: build([], version=2, previous=previous, as_of="2026-03-01T00:00:00Z")) == "dataset_from_the_future"
+
+
 def test_a_source_counts_from_the_moment_it_was_known_and_not_from_its_event() -> None:
     m = passage("a", event_at="2025-10-01T00:00:00Z", known_at="2026-03-01T00:00:00Z")
     assert ids(build([m], as_of="2026-02-28T23:59:59Z")) == [] and ids(build([m], as_of="2026-03-01T00:00:00Z")) == ["a"]
@@ -87,6 +104,14 @@ def test_a_correction_replaces_the_old_text_only_after_it_was_known_and_history_
 def test_a_withdrawn_correction_does_not_bring_the_wrong_text_back() -> None:
     ms = [passage("a"), passage("b", correction_of="doc.a")]
     assert left(build(ms, withdrawn=["doc.b"])) == {"a": "corrected", "b": "withdrawn"}
+
+
+def test_earliest_correction_is_selected_by_time_when_timestamp_precision_differs() -> None:
+    earlier = "2026-03-01T00:00:00Z"
+    later = "2026-03-01T00:00:00.500Z"
+    corrections = [("doc.a", when) for when in (later, earlier)]
+    manifest = build([passage("a")], purpose="research", corrections=corrections)["manifest"]
+    assert manifest["items"][0]["corrected_at"] == earlier
 
 
 def test_a_correction_without_its_time_counts_from_the_day_we_had_it() -> None:
@@ -228,6 +253,22 @@ def test_rows_keep_old_and_corrected_values_apart() -> None:
     assert len(by) == 3 and "1.5" not in json.dumps(r["manifest"]) + json.dumps(r["report"])
 
 
+def test_mirrored_readings_stay_together_across_temporal_cohorts() -> None:
+    first = row("1.5", "2026-01-06T00:00:00Z")
+    mirror = row("1.5", "2026-03-05T00:00:00Z", source="mirror")
+    disagreement = row("1.7", "2026-03-06T00:00:00Z", source="other")
+    later_point = row("1.5", "2026-01-07T00:00:00Z", event="2026-01-06T00:00:00Z")
+    ms = from_observations([first, mirror, disagreement, later_point], grants=list(map(grant, ("feed", "mirror", "other"))), role="oracle")
+    by_id = {x["id"]: x for x in build(ms, split=CUTS)["manifest"]["items"]}
+    assert by_id[first["id"]]["group"] == by_id[mirror["id"]]["group"]
+    assert by_id[first["id"]]["split"] == by_id[mirror["id"]]["split"] == by_id[disagreement["id"]]["split"] == "dev"
+    assert by_id[later_point["id"]]["split"] == "train"
+    protected = {"manifest": build(ms[1:2], purpose="evaluation")["manifest"], "texts": {}}
+    checked = build([ms[0], *ms[2:]], split=CUTS, separate_from=[protected])
+    assert ids(checked) == [later_point["id"]]
+    assert set(left(checked).values()) == {"in_other_dataset"}
+
+
 def test_rows_are_not_split_at_random_and_a_source_without_a_grant_is_left_out() -> None:
     ms = from_observations([row("1", "2026-01-06T00:00:00Z")], grants=[], role="oracle")
     assert code(lambda: build(ms, purpose="research", split=SHARES)) == "split_needs_time"
@@ -252,6 +293,22 @@ def test_a_dataset_takes_nothing_that_another_one_keeps_for_itself() -> None:
         assert code(lambda texts=texts: build(ms, separate_from=[{**other, "texts": texts}])) == "other_dataset_text_missing"
 
 
+def test_same_source_object_is_kept_on_one_side_and_excluded_from_comparison_dataset() -> None:
+    early = passage("early")
+    later = passage("alias", source_digest=early["source_digest"], known_at="2026-04-01T00:00:00Z")
+    manifest = build([early, later], split=CUTS)["manifest"]
+    assert {x["split"] for x in manifest["items"]} == {"dev"}
+    assert manifest["counts"]["groups"] == 1
+    other = {"manifest": build([early], purpose="evaluation")["manifest"], "texts": {early["id"]: early["text"]}}
+    assert left(build([later], purpose="training", separate_from=[other])) == {"alias": "in_other_dataset"}
+
+    # Even a new self-consistent checksum and split counts cannot separate this source object.
+    manifest["items"][1].update(split="train", group="grp_forged")
+    manifest["counts"].update(groups=2, splits={"dev": 1, "train": 1})
+    manifest["digest"] = digest({k: v for k, v in manifest.items() if k != "digest"})
+    assert code(lambda: check_dataset(manifest)) == "group_on_two_sides"
+
+
 # The manifest itself
 
 
@@ -264,6 +321,7 @@ def test_a_manifest_has_no_text_and_says_that_nobody_approved_it() -> None:
     lambda m: m["items"][0].update(split="dev" if m["items"][0]["split"] == "train" else "train"),
     lambda m: m["items"][0].update(known_at="2026-12-01T00:00:00Z"), lambda m: m["items"].reverse(), lambda m: m.update(status="approved"),
     lambda m: m.update(purpose="anything"), lambda m: m["counts"].update(items=99), lambda m: m.update(extra=1), lambda m: m["items"][0].pop("group"),
+    lambda m: m["items"][0].update(source_digest="not-a-digest"),
 ])
 def test_a_changed_manifest_is_refused_also_with_a_new_digest(change: Any) -> None:
     m = json.loads(json.dumps(build([passage("a", source="s"), passage("b", source="s")], split=SHARES)["manifest"]))

@@ -40,9 +40,9 @@ class ModelDecisions:
     def __init__(self, service: AuthorityService) -> None:
         self._service = service
 
-    @property
-    def standing(self) -> Standing:
-        return self._service.standing
+    def standing(self, request: Json) -> str:
+        """The installed authority only enables test principals. Ledger success is rehearsal evidence."""
+        return self._service.standing(request) or "test_authority_only"
 
     @staticmethod
     def request_for(kind: str, statement: Json, context: Mapping[str, Any], authors: Sequence[str], *, receipts: Sequence[Any] = ()) -> Json:
@@ -69,7 +69,7 @@ class ModelDecisions:
             visit.authenticate(envelope, statement)
             return {"statement": digest(statement)}
 
-        return {**run(self._service, request, envelope, perform=perform, probe=lambda _: "not_done"), "request": request}
+        return {**run(self._service, request, envelope, perform=perform, probe=lambda _: "not_done"), "request": request, "synthetic": True}
 
 
 def unconnected(command: str, value: Json) -> NoReturn:

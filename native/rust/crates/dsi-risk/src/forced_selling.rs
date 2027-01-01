@@ -13,6 +13,7 @@
 //!    no price is made up for it.
 //!
 //! This is a scenario. It carries no probability.
+pub use crate::cascade::MAX_ROUNDS;
 use crate::cascade::Oracle;
 use crate::liquidity::{Level, book};
 use crate::{Result, need, one_or_less};
@@ -22,8 +23,6 @@ use std::collections::VecDeque;
 
 /// Name of the calculation.
 pub const METHOD: &str = "forced-selling/1";
-/// Limit of the calculation.
-pub const MAX_ROUNDS: u32 = 1_000;
 
 /// One borrower with units of the one asset.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

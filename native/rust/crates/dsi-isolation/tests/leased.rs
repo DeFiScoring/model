@@ -81,6 +81,19 @@ fn an_authorized_run_is_metered_and_its_output_accepted_under_the_fencing_token(
 }
 
 #[test]
+fn a_disposable_worktree_cannot_export_partial_changes_after_a_signal() {
+    let w = World::new();
+    let (b, now): (Broker, _) = (w.h.broker(), || w.h.clock.t());
+    let d = Desk { broker: &b, runner: &w.r, now: &now };
+    let mut wt = w.open(&d, "agent-a", ttl(10)).unwrap();
+    let out = wt.execute(&["/bin/sh", "-c", "echo draft > a.txt; kill -TERM $$"], RunOptions::default()).unwrap();
+    assert_eq!((out.exit_code, out.exit_signal), (None, Some(15)));
+    assert!(wt.execute(&["/bin/sh", "-c", "true"], RunOptions::default()).unwrap().ok());
+    assert!(wt.finish().unwrap().files.is_empty());
+    assert!(clean(&w.r));
+}
+
+#[test]
 fn a_halt_a_lost_lease_and_a_spent_budget_stop_leased_work() {
     let w = World::new();
     let (b, now): (Broker, _) = (w.h.broker(), || w.h.clock.t());

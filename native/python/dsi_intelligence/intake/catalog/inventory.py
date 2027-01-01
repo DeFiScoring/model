@@ -19,7 +19,7 @@ from ...core.times import is_utc
 from ..jstext import stringify, trim
 from ..manifest import MANIFEST_SCHEMA, check_manifest
 from ..zip import unsafe_path
-from .snapshot import source_key
+from .snapshot import export_revision, source_key
 
 Record = dict[str, Any]
 _NOT_LETTERS = regex.compile(r"[^\p{L}\p{N}]+")
@@ -118,18 +118,46 @@ def redacted_inventory(report: Record, change: Record) -> Record:
     }
 
 
-def draft_manifest(inventory: Record, *, hmac_key: bytes, export_id: str, exported_at: str, exported_by: str) -> Record:
+def draft_manifest(
+    inventory: Record, *, hmac_key: bytes, export_id: str, exported_at: str, exported_by: str, folder_snapshot: Record | None = None,
+) -> Record:
     """A manifest in which every file is on hold and restricted. Importing it stores nothing that a search could find.
 
     A person then opens single files. The inventory cannot do that, because it only knows that a file can be read.
     """
     held = evaluation_contents((e["path"], e["sha256"], e["bytes"]) for e in inventory["entries"])
+    origins = {} if folder_snapshot is None else _bind_inventory(inventory, folder_snapshot)
     members = [{
         "path": e["path"], "bytes": e["bytes"], "sha256": e["sha256"],
         "source_key": source_key(hmac_key, f"folder:{unicodedata.normalize('NFC', e['path'])}"), "revision": e["sha256"], "modified_at": None,
         "parent_key": None, "access_class": "restricted", "disposition": "hold", "source_state": "unclassified",
+        **origins.get(e["path"], {}),
         **({"eval_holdout": True} if evaluation_path(e["path"]) or e["sha256"] in held else {}),
     } for e in inventory["entries"] if not unsafe_path(e["path"])]
     manifest = {"schema": MANIFEST_SCHEMA, "version": 1, "export_id": export_id, "exported_at": exported_at, "exported_by": exported_by, "members": members}
     check_manifest(stringify(manifest).encode())
     return {"manifest": manifest, "unsafe_paths": len(inventory["entries"]) - len(members)}
+
+
+def _bind_inventory(inventory: Record, snapshot: Record) -> dict[str, Record]:
+    """Bind the full local export to its checked folder enumeration by path, size, and exported bytes."""
+    folders = {f["source_key"]: f["name"] for f in snapshot["files"] if f["kind"] == "folder"}
+    by_path: dict[str, Record] = {}
+    for f in snapshot["files"]:
+        if f["kind"] != "file":
+            continue
+        parts = [folders[k] for k in f["lineage"][1:]] + [f["name"]]
+        path = "/".join(parts)
+        if any("/" in part for part in parts) or unsafe_path(path) or path in by_path:
+            refuse("catalogue_export_path")
+        by_path[path] = f
+    files = {f["path"]: f for f in inventory["entries"]}
+    if files.keys() != by_path.keys():
+        refuse("catalogue_export_membership")
+    origins = {}
+    for path, e in files.items():
+        f = by_path[path]
+        if f["bytes"] != e["bytes"] or f["sha256"] != e["sha256"]:
+            refuse("catalogue_export_bytes")
+        origins[path] = {k: f[k] for k in ("source_key", "parent_key", "modified_at")} | {"revision": export_revision(f)}
+    return origins

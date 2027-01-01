@@ -149,3 +149,91 @@ Two groups of changes of the first pass showed real holes in the tests, not in t
 ## Rollback
 
 Revert the merge commit, or remove `availability.rs`, its line in `lib.rs`, its tests, its example and this file. Nothing reads its snapshots.
+
+## Dated evidence and source independence in the shadow replay
+
+This update is based on `f3f0f17357686b03d8c7d05cbed56c7d9168c20d` and uses Rust 1.97.0. The optional `dsi.availability-shadow/1` view follows the collector's last distinct poll and the effective date of its last usable reading or advancing head. A late observation can restore response evidence while the reading remains stale. A correction must name the retained revision of the same source, subject and effective date and increase its revision number. It replaces that citation from its first-known time. Withdrawing the current reading immediately removes its support. A recent revision of an old reading supplies evidence of a stale response or a withdrawn value. The poll and effective clocks retain their original dates. Historical readings outside the two retained citations require a replay from the dated input log. The ordinary monitor and classifier keep their existing output formats and policy.
+
+Upstream aliases observed through the cutoff join a source's component even when a relay later goes silent or returns to its calibrated label. Only an origin established in calibration contributes a vote. Each source retains at most eight alternate origin names. Exceeding that bound withholds independent quorum for the scoped view and requests a more complete replay. A shared origin explains why reports may be correlated. The view still asks for verified hash-linked replay when removals are reported. Conflicting replacements remain visible even if a report claims linked evidence or agrees on the orphan alone.
+
+The synthetic offline runner compares the exact affected feed sets and surfaces classifier abstentions through the existing `comparison` field. The specialist consumes that field and the explicit evidence gaps before generating. Its scope is the same public synthetic subject and cutoff as the Rust replay. The product reference was read through Git objects at website revision `43438c2c51ea93baa4f95e34c45d653a8e134fe1`. Compatibility drift includes the alert and narrative surfaces. Evidence here exercises the offline interfaces, including inert delivery and corrections, with no product or customer operation.
+
+### Reproduction
+
+Run in `native/rust` with the locked inputs:
+
+```bash
+cargo fmt -p dsi-anomaly -- --check
+cargo clippy --locked --offline -p dsi-anomaly --all-targets -- -D warnings
+cargo test --locked --offline -p dsi-anomaly --no-fail-fast
+cargo test --release --locked --offline -p dsi-anomaly --no-fail-fast -- --show-output > anomaly.log 2>&1
+cargo build --release --locked --offline -p dsi-anomaly --example availability_study --example availability_shadow --example anomaly_load
+target/release/examples/availability_study shadow > availability-study.json
+target/release/examples/availability_shadow two_outages_and_recovery 70007 50
+target/release/examples/availability_shadow two_outages_and_recovery 70007 50 restart-reverse
+target/release/examples/availability_shadow conflicting_sources 70007 35
+target/release/examples/anomaly_load bench --events 100000
+target/release/examples/anomaly_load bench --events 200000
+```
+
+Run the release commands with the same toolchain in a second checkout at the base revision for the comparison. The `shadow` study fixes the policy and five published seeds 81001–81005. The case-manifest digest is `9136d8f4ac6a525af8a76c5ba2d6ec81058889bf6b493a635acfd6349d9b26e2` and the policy digest is `ed6a53e8adb06f8d1d1dd363472619b1b54df7e3762c33a739f26e580de47f1d`. The study reports per-family missed incidents, alarm precision, false quiet ticks, delay, abstention and reorganization requests. A feed incident is a flag during the frozen window. Changing a signal's label alone adds no detection. A request to verify the chain adds no automatic confirmation. The tapes are public synthetic cases and independent qualification still requires a separate evaluator and an independent corpus.
+
+To reproduce the specialist handoff, set `DSI_AVAILABILITY_SHADOW_PROGRAM` to the built example's absolute path and `DSI_AVAILABILITY_SHADOW_SHA256` to the SHA-256 of those bytes. From `native/python`, use the locked environment to run `PYTHONPATH=.:tests python -m pytest -q tests/specialists/profiles/test_shadow_monitor.py tests/specialists/profiles/shadow_runtime.py`. From `native/python/eval` run `python -m unittest discover -s tests/monitoring -v`. For the complete release gate use the log validator in #401 with the exact code revision, Rust version and elapsed seconds as documented in [README.md](README.md). For the Session 27 handoff, rehearse #397's timeline tests only with pinned offline authority and calculation binaries.
+
+Checkpoint version `dsi.availability-state/3` includes response dates, revision lineage and alias bounds. The monitor also records the replacement height and block timestamp for new removal reports. Reports within a chain and orphaned block must agree on replacement hash, height, block time and ancestor position to corroborate. A disagreement keeps the original dated record references and reports `conflicting_reports`. Restoring a version 3 checkpoint that lacks the new coordinates preserves the evidence without permitting those reports to vote. The monitor refuses earlier checkpoint versions. To recover, rebuild from the immutable dated observations and the same calibration window. To roll back, disable the optional shadow reader or return to the earlier build and rebuild its checkpoint from the same replay log.
+
+### Frozen shadow study results
+
+The base and candidate produced the same study JSON, SHA-256 `4506b7dfd9aaeba0272457a116c95c77b6f68a260a1f8a29af0a1fcf57578b9d`. The new regressions add dated correction, reverted alias, alias bound and simultaneous failure checks outside this frozen study. The five seeded runs per family produced these feed-interval results.
+
+| Family | Labelled feed intervals | Classifier misses | Classifier false quiet ticks | Shadow misses | Shadow false quiet ticks |
+|---|---:|---:|---:|---:|---:|
+| `all_feeds_dark` | 30 | 0 | 0 | 0 | 0 |
+| `asynchronous_outage` | 10 | 0 | 0 | 0 | 0 |
+| `asynchronous_quiet` | 0 | 0 | 0 | 0 | 0 |
+| `burst_gaps_quiet` | 0 | 0 | 0 | 0 | 2 |
+| `chain_stands_feeds_dark` | 30 | 30 | 0 | 0 | 0 |
+| `corrections_while_silent` | 10 | 0 | 0 | 0 | 0 |
+| `late_and_out_of_order` | 0 | 0 | 0 | 0 | 0 |
+| `level_jump` | 0 | 0 | 0 | 0 | 0 |
+| `mirrored_reorg_reports` | 0 | 0 | 0 | 0 | 0 |
+| `mirrors_dark` | 20 | 0 | 0 | 0 | 0 |
+| `no_value_answers` | 10 | 0 | 0 | 0 | 0 |
+| `outage_in_quiet_hours` | 10 | 0 | 0 | 0 | 0 |
+| `outage_in_the_window` | 10 | 0 | 0 | 0 | 0 |
+| `quiet_hours` | 0 | 0 | 0 | 0 | 0 |
+| `removed_source` | 10 | 0 | 0 | 0 | 0 |
+| `reorg_reports_of_other_blocks` | 0 | 0 | 0 | 0 | 0 |
+| `short_resets` | 0 | 0 | 0 | 0 | 0 |
+| `total_silence` | 30 | 0 | 0 | 0 | 0 |
+| `two_outages_and_recovery` | 20 | 0 | 0 | 0 | 0 |
+| `two_reorg_reports` | 0 | 0 | 0 | 0 | 0 |
+| All | 190 | 30 | 0 | 0 | 2 |
+| Excluding `chain_stands_feeds_dark` | 160 | 0 | 0 | 0 | 2 |
+
+Across all families 160 of the classifier's 160 alarm runs and 190 of the shadow monitor's 192 alarm runs overlapped labelled intervals. Median delay was four and three one-minute ticks respectively. Longest delays were 13 and 9 ticks. Out of 66,418 quiet feed ticks the shadow monitor flagged two. Its removal view requested evidence on all ten unconfirmed tapes and confirmed zero removals. It also kept five sets of reports from independent groups pending verified replay. The matched false-alarm and independent qualification gates remain open. The change is limited to the opt-in shadow path.
+
+### Reserve balance and verified replay controls
+
+The release integration tests exercise a synthetic reserve balance of 1,000 tokens and a drop to 600 at tick 25. Three independent sources report the common movement in the positive case. The controls hold the balance steady, give the lower value to one provider only, or remove the values from all sources. The test checks the downward finding, detection delay, exact reading digests, and when each cited reading first became available. It records each case and its observed delay under `dsi.synthetic-reserve-control/1` in the Cargo output.
+
+The neighboring chain fixture replaces a branch in the deterministic Rust chain replay, obtains the actual orphaned blocks and converts that result through the existing adapter. The ordinary classifier then identifies the reorganization. The separate shadow view asks for verified replay when a provider reports a removal, even when two independent reports agree or a report claims it used linked headers. Shadow evidence has no path to financial actions, grading or production changes.
+
+### Offline integration evidence
+
+Python 3.12.14 passed the 23 shadow tests against both debug and release executables, including byte-identical replay after reversing input order and restoring from a checkpoint. The final release executable's SHA-256 was `add36d62f5733b0f680aaa35ba0b384e6c08cbd4a1481571d524c6d0bf2df3bf`. In `conflicting_sources 70007 35`, all feeds reported and the independent prices disagreed. The classifier emitted `conflicting_sources`, the specialist reported `shadow_classifier_uncertain`, and the inference callback saw zero dispatches. Both replay orders and the seed spelling `070007` produced SHA-256 `86e4983660d92bd7c759761a6eb9883576f80db7576120def2ddaaa9df6ab35a`.
+
+The 26 handover and specialist timeline tests passed in isolation with the #397 interfaces pinned at `54b8cc0238d63ff6f3ba4a30668a711709ade679`. The replay covers replaced liquidation evidence, missing blocks, stale prices, assurance changes, simultaneous incidents and late arrival. The observer used the installed authority and domain tools from the synthetic assurance rehearsal. Session 02's validator tests passed 10 of 10 at #401 head `5edd566832c6a03c6b006fdb0c6383484bd67e09`. These overlay checks leave the upstream PR branches untouched.
+
+All 52 Python monitoring checks passed with the product object available. The pinned product state-machine check ran 4,000 synthetic timelines using Node 22.24.0, with byte-verified input from current website `worker/lib/alert-state.js` blob `ecafce5bd6b2eb8812e8250eff9fd203f48cb93f`. The suite also checks hysteresis, correction lineage, unresolved delivery, duplicate notices and safe explanation fallback. Customer delivery and real qualification require separate owner approval and evidence.
+
+### Bounded replay measurements
+
+The release `anomaly_load` command ran on the same Linux x86-64 cloud instance and locked Rust toolchain for both revisions. Each row is one run at each revision on a shared instance. The throughput measurements describe those runs. Use an isolated repetition to assess timing regressions.
+
+| Requested records | Actual records | Base records/s | Candidate records/s | Base peak RSS KiB | Candidate peak RSS KiB | Peak slots / buffer in both builds |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100,000 | 100,016 | 1,456 | 1,857 | 24,932 | 24,716 | 10,240 / 257 |
+| 200,000 | 200,042 | 1,441 | 2,378 | 25,012 | 24,948 | 10,240 / 258 |
+
+Both builds produced classifier output digest `5254a374ef9f351c25b46555b6f8ebeed474d786de3719675359b9f28ca89909` for the smaller run and `5559182450f10c47c203a2f964cc34b2ffc9b93e8a1a21cd766e313a7758aec2` for the larger run. The paired replay also matched input, calibration, classifier, ordinary availability and ordinary replay digests at all 15 installed specialist cutoffs. Four full shadow receipts changed as intended, covering feed silence, missing observations and corrections. In the 5,000-tick release replay, checkpoint samples ranged from 3,809 to 3,819 bytes on the base and 4,707 to 4,717 bytes on the candidate. Both retained zero waiting records and zero removal reports at every sample.

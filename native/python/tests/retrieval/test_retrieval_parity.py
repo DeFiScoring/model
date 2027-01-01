@@ -164,7 +164,16 @@ def test_whole_searches_and_packs_agree() -> None:
     answered = packed = compound = cached = 0
     for j, t in zip(jobs, legacy_jobs([("search", j) for j in jobs]), strict=True):
         ours = search_job(**j)
-        same(ours, t["ok"])
+        reference = t["ok"]
+        if j["model"]:
+            # The legacy builder embeds these rows, although its search also excludes them. Compare all remaining vectors
+            # and the full result, and require the protected rows to be absent from the native index.
+            withheld_docs = set(j["exclude"])
+            withheld_code = {c["id"] for c in j["code"] if c["path"].startswith("evals/")}
+            vectors = [[row for row in rows if row[0] not in withheld]
+                       for rows, withheld in zip(reference["vectors"], (withheld_docs, withheld_code), strict=True)]
+            reference = {**reference, "vectors": vectors}
+        same(ours, reference)
         for o in ours["out"]:
             answered += o["x"]["status"] == "ok"
             packed += o["pack"]["ok"]
