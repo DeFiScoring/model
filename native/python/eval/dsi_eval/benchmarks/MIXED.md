@@ -1,10 +1,14 @@
 # Mixed specialist load rehearsal
 
-From `native/python/eval`, identify the installed runtime and the pinned
-benchmark worker as described in the benchmark README. Example plan:
+From `native/python/eval`, identify the installed runtime and benchmark worker
+as described in the benchmark README. Generate `process.json` in the same
+container or host as the runs. It declares the executable, runtime and worker
+digests, host fingerprint, CPU affinity count, readable cgroup limits, fixture
+candidate digest, quantization (null for the stand-in) and acceptance-policy
+digest. Every run must match that declaration.
 
 ```json
-{"synthetic":true,"seed":299,"loads":[1,2,4,8],"repeats":3,"memory_budget_bytes":805306368}
+{"synthetic":true,"seed":299,"loads":[1,2,4,8],"repeats":3,"memory_budget_bytes":805306368,"context_tokens":4096,"lookup_mode":"uncached","plateau_periods":8,"fault_probe":true}
 ```
 
 ```sh
@@ -15,9 +19,11 @@ The seeded schedule fixes a plateau, a burst from a noisy submitter and a
 recovery window. It mixes installed lexical retrieval, a deterministic exact
 arithmetic stand-in, scripted generation, and a scripted reviewer using the
 native claim-checking path. The default windows form a smoke workload. Set
-`"plateau_periods":8` for 96 plateau arrivals over 14.25 seconds, and
+`"plateau_periods":8` for 96 plateau arrivals over a 14.4 s measurement window, and
 `"fault_probe":true` to inject one recovery failure per replay. The full
-schedule and SHA-256 are in the report.
+schedule and SHA-256 are in the report. Use the same context limit (2,048–4,096)
+and `lookup_mode` for each load. In `cached` mode the worker reuses the result
+of one fixed lexical query over its unchanged synthetic corpus.
 
 At each feasible load, three fresh processes and three prewarmed processes run
 the same arrival stream. A bounded queue and per-case deadline keep failed,
@@ -25,16 +31,33 @@ cancelled and rejected requests in the accounting. The worker waits for the
 gateway to settle and checks for open reservations. Wall latency starts at the
 planned arrival, even when the event loop admits a job late. The receipt reports
 that admission delay, the time waiting after enqueue, and time in service. The
-evaluator reconciles the durations, attempts and charged tokens with per-task rows.
-Warm runs record a separate successful warmup. CPU time and RSS describe the
-observed worker process. These controls have no distinct first-token observation
-or GPU observations. Both fields retain missing coverage.
+evaluator reconciles the durations, attempts and charged tokens with per-task
+rows. It reports p50/p95 by workload class and counts verified completions
+inside the plateau separately from the burst and recovery. Warm runs record a
+separate successful warmup. CPU time and RSS describe the worker process. The
+first-content metric records when the scripted provider first emits text.
+GPU usage, energy and model token latency require device and backend coverage.
 
 Fixture-verified completions per minute describe this script and its hardware.
 They provide no independently accepted task count, unit cost or approved
 operating range. A live sweep needs approved candidates, a longer sustained
-plateau, real evaluation decisions and trustworthy device counters. Rollback
-removes the optional replay command and leaves dispatcher settings in place.
+plateau, real evaluation decisions and trustworthy device counters.
+
+## Native tool batching
+
+Build the locked release `lending_trace` example from `native/rust/Cargo.toml`
+with `cargo build --locked --release -p dsi-finance --example lending_trace`.
+From `native/python/eval`, run the separate exact-unit conversion workload
+using the absolute path and SHA-256 of that binary.
+
+```sh
+python -m tests.benchmarks.tool_load --sha256 "$binary_sha256" --cases 32 --runs 7 "$lending_trace"
+```
+
+Each pair uses the same fixed input and checks every output against independent
+integer expectations. The result digest, hardware, concurrency and workload
+must match before comparing one process per request with one process per batch.
+Reported throughput includes the measurement wrapper and process starts.
 
 ## Scripted rehearsal results
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from math import inf
 from typing import Any
 
 from ..core.canonical import digest, is_digest, seal, sealed
@@ -22,7 +23,7 @@ MIN_RUNS = 20
 
 
 def _nonnegative(value: Any) -> bool:
-    return is_number(value) and value >= 0
+    return is_number(value) and 0 <= value < inf
 
 
 def limit_problems(limits: Any) -> list[str]:
