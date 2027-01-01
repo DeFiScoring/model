@@ -17,13 +17,14 @@ from ..core.strict import parse as strict
 NAME = "datasets"
 SUMMARY = (
     "Datasets with separate rights for each purpose: datasets preflight INPUT.json --at TIME | datasets build INPUT.json | "
-    "datasets check MANIFEST.json [OTHER.json] | datasets impact INPUT.json"
+    "datasets check MANIFEST.json [OTHER.json] | datasets impact INPUT.json | datasets summary INPUT.json --simulated [--legacy-diagnostic]"
 )
-_PREFLIGHT = ("grants", "facts", "exclusion", "grant_purpose", "audience")
+_PREFLIGHT = ("grants", "facts", "exclusion", "grant_purpose", "audience", "knowledge")
 _BUILD = (
     "name", "version", "purpose", "grant_purpose", "audience", "as_of", "split", "facts", "observations", "grants", "role", "exclusion", "knowledge",
     "previous",
 )
+_SUMMARY = ("manifest", "facts", "exclusion", "knowledge", "decision", "built_by", "purpose")
 _KNOWLEDGE = ("dir", "watermark", "keyring", "channel")
 
 
@@ -54,23 +55,38 @@ def _keep(folder: Path, name: str, value: Any) -> str:
     return f"datasets/{name}"
 
 
-def _preflight(file: str, at: str, env: Mapping[str, str]) -> tuple[dict[str, Any], bool]:
+def _preflight(file: str, at: str, env: Mapping[str, str], clock: Callable[[], float]) -> tuple[dict[str, Any], bool]:
+    from ..core.times import utc_ms
     from ..intake.importer import list_candidates
     from ..intake.store import open_store
     from ..knowledge.release.command import exclusion_from_input
+    from ..knowledge.release.store import open_release_store
     from .preflight import preflight
 
     x = _given(file, _PREFLIGHT)
+    asked = utc_ms(at)
+    if asked is not None and asked > clock():
+        fail("usage", "as_of_in_future")
     if not isinstance(x.get("grant_purpose"), str) or not isinstance(x.get("audience"), str):
         fail("usage", "invalid_arguments", "grant_purpose and audience")
     exclusion = exclusion_from_input(x.get("exclusion"))
+    k, withdrawn, check = x.get("knowledge"), (), {"state": "not_supplied"}
+    if k is not None:
+        if not isinstance(k, dict) or set(k) != set(_KNOWLEDGE):
+            fail("usage", "invalid_arguments", f"knowledge: {', '.join(_KNOWLEDGE)}")
+        store = open_release_store(**k, exclusion=exclusion, now=clock)
+        notice, standing = store.notice_state(), store.status()
+        withdrawn = store.revoked()
+        check = {"state": "verified", "notice": standing["notice"], "expires_at": notice["expires_at"]}
     r = preflight(
         candidates=list_candidates(open_store(store_dir("research", env))), grants=x.get("grants", []), facts=x.get("facts", []), exclusion=exclusion,
-        grant_purpose=x["grant_purpose"], audience=x["audience"], at=at,
+        grant_purpose=x["grant_purpose"], audience=x["audience"], at=at, withdrawn=withdrawn,
     )
+    if k is not None and (store.notice_state() != notice or store.status() != standing):
+        fail("refused", "dataset_source_changed")
     shown = {k: v for k, v in r.items() if k != "lines"}
     ready = r["passages"] > 0 and set(r["status"]) == {"ready"}
-    return {**shown, "exclusion": "supplied" if exclusion else "missing, everything is quarantined"}, ready
+    return {**shown, "withdrawal_check": check, "exclusion": "supplied" if exclusion else "missing, everything is quarantined"}, ready
 
 
 def _build(file: str, env: Mapping[str, str], clock: Callable[[], float]) -> tuple[dict[str, Any], bool]:
@@ -89,7 +105,7 @@ def _build(file: str, env: Mapping[str, str], clock: Callable[[], float]) -> tup
     exclusion, withdrawn, release = exclusion_from_input(x.get("exclusion")), [], None
     materials = from_observations(x.get("observations", []), grants=x.get("grants", []), role=x.get("role", "blockchain"))
     if k is not None:
-        store = open_release_store(**k, exclusion=exclusion, now=lambda: now)
+        store = open_release_store(**k, exclusion=exclusion, now=clock)
         uses, fixed = PURPOSES[purpose]
         view = store.view(use=uses[-1], purpose=fixed or x.get("grant_purpose") or "", audience=x["audience"])
         materials += from_view(view, x.get("facts", []))
@@ -100,6 +116,11 @@ def _build(file: str, env: Mapping[str, str], clock: Callable[[], float]) -> tup
         corrections=corrections_of(x.get("facts", [])),
     )
     m, folder = out["manifest"], store_dir("research", env) / "datasets"
+    if k is not None:
+        ids = [item["id"] for item in m["items"] if item["kind"] == "passage"]
+        standing = store.recheck(view, ids)
+        if not standing["same_state"] or len(standing["live"]) != len(ids):
+            fail("refused", "dataset_source_changed")
     files = [_keep(folder, f"{m['name']}-v{m['version']}.{kind}.json", out[kind]) for kind in ("manifest", "report")]
     return {
         "schema": "dsi.dataset-build.v1", "manifest_digest": m["digest"], "status": m["status"], "purpose": purpose, "counts": m["counts"],
@@ -133,17 +154,55 @@ def _impact(file: str) -> tuple[dict[str, Any], bool]:
     return r, not r["datasets"] and not r["artifacts"]
 
 
+def summary_from_request(
+    x: Any, clock: Callable[[], float], *, simulated: bool, read: Callable[[str], Any],
+) -> dict[str, Any]:
+    """Run the same dataset observation for the CLI and the local readiness report."""
+    from ..knowledge.release.command import exclusion_from_input
+    from ..knowledge.release.store import open_release_store
+    from .summary import summarize
+
+    if not isinstance(x, dict) or set(x) - set(_SUMMARY) or not isinstance(x.get("facts", []), list):
+        fail("usage", "invalid_arguments", "summary inputs")
+    k = x.get("knowledge")
+    if (
+        not isinstance(k, dict) or set(k) != set(_KNOWLEDGE)
+        or not isinstance(k["keyring"], dict)
+        or not all(isinstance(k[n], str) for n in ("dir", "watermark", "channel"))
+        or not all(isinstance(x.get(n), str) for n in ("manifest", "built_by", "purpose"))
+    ):
+        fail("usage", "invalid_arguments", "summary inputs")
+    exclusion = exclusion_from_input(x.get("exclusion"))
+    store = open_release_store(**k, exclusion=exclusion, now=clock)
+    return summarize(
+        read(x["manifest"]), store=store, exclusion=exclusion, facts=x.get("facts", []), decision=x.get("decision"),
+        built_by=x["built_by"], purpose=x["purpose"], now=clock, simulated=simulated,
+    )
+
+
+def _summary(file: str, clock: Callable[[], float], *, simulated: bool, legacy: bool) -> dict[str, Any]:
+    from .summary import diagnostic
+
+    out = summary_from_request(_given(file, _SUMMARY), clock, simulated=simulated, read=_read)
+    return diagnostic(out) if legacy else out
+
+
 def run(argv: Sequence[str], io: Any, *, clock: Callable[[], float] = lambda: time.time_ns() // 1_000_000) -> int:
     """Exit code 0: everything is ready, separate or unaffected. 1: something is missing or affected."""
     try:
-        values, args = parse(argv, {"at": "text"}, positionals=True)
+        values, args = parse(argv, {"at": "text", "simulated": "flag", "legacy-diagnostic": "flag"}, positionals=True)
     except OptionError:
         fail("usage", "invalid_arguments")
     given = getattr(io, "env", None)
     env, at = os.environ if given is None else given, values.get("at")
+    simulated, legacy = bool(values.get("simulated")), bool(values.get("legacy-diagnostic"))
+    if (simulated or legacy) and (not args or args[0] != "summary"):
+        fail("usage", "invalid_arguments", SUMMARY)
     match args:
+        case ["summary", file] if at is None:
+            out, good = _summary(file, clock, simulated=simulated, legacy=legacy), True
         case ["preflight", file] if at:
-            out, good = _preflight(file, at, env)
+            out, good = _preflight(file, at, env, clock)
         case ["build", file] if at is None:
             out, good = _build(file, env, clock)
         case ["check", *files] if at is None and len(files) in (1, 2):

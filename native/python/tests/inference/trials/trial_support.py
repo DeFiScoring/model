@@ -32,7 +32,7 @@ ID = "triage-tiny"
 
 class Bench:
     def __init__(self, base: Path, *, mode: str = "ok", rust: bool = False, dialect: str = "llama.cpp", **serving: Any) -> None:
-        self.world = model_authority(base / "people")
+        self.world = model_authority(base / "people", real=rust)
         self.shelf = s = Shelf(base / "shelf", synthetic=True, program=PROGRAM)
         (s.server / "answers.json").write_text(json.dumps({c["text"]: c["expected"] for c in CASES}))
         self.mode(mode)

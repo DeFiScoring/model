@@ -110,6 +110,42 @@ func firstPlanner(t *testing.T, seed int) map[string]string {
 	// Two parts were added after the digests: the time of reading, and findings about names that do not exist.
 	built := reconciled(t, s, facts)
 	same(t, "time of reading", built.Report.Inputs.ReadAt, s.ObservedAt)
+	// The native report now cites the scope that actually overlaps the pull. Verify that
+	// corrected evidence before projecting only the historical citation for the old digest.
+	for i := range built.Report.Findings {
+		f := &built.Report.Findings[i]
+		if f.Reason != "unlinked_pull_request_changes_owned_paths" {
+			continue
+		}
+		x := s.issue(f.Subjects[0].Number)
+		p := s.pull(f.Subjects[1].Number)
+		if x == nil || p == nil || len(x.Parsed.OwnedPaths) == 0 || len(f.Evidence) != 2 {
+			t.Fatal("unlinked pull lacks its source")
+		}
+		owned := x.Parsed.OwnedPaths
+		var overlapping *PathMention
+		for _, path := range p.Paths {
+			for j := range owned {
+				if Covers(owned[j].Path, path.Path) {
+					overlapping = &owned[j]
+					break
+				}
+			}
+			if overlapping != nil {
+				break
+			}
+		}
+		if overlapping == nil {
+			t.Fatal("reported pull does not overlap its issue")
+		}
+		want := s.LocateIssue(x, Span{overlapping.Start, overlapping.End})
+		if want == nil {
+			t.Fatal("overlapping scope has no source")
+		}
+		same(t, "corrected overlapping citation", f.Evidence[1], *want)
+		old := owned[0]
+		f.Evidence[1] = *s.LocateIssue(x, Span{old.Start, old.End})
+	}
 	report := must[any](t)(wire.Parse(must[[]byte](t)(wire.Canonical(built.Report)))).(obj)
 	delete(report["inputs"].(obj), "read_at")
 	delete(report["counts"].(obj), "missing_named_part")

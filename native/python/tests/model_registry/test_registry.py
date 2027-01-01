@@ -3,17 +3,19 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import pytest
-from approvals.approval_support import BIN, CONTEXT, Rust, World, now_ms
-from model_registry.registry_support import AT, AUTHORS, OPERATIONS, Shelf, file_of, gguf, model_authority
+from approvals.approval_support import BIN, World
+from model_registry.registry_support import AT, AUTHORS, TASK_KIND, Shelf, context_for, file_of, gguf, model_authority
 
 from dsi_intelligence.core.canonical import digest, sha256
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.model_registry.decisions import ModelDecisions, evidence_problem
-from dsi_intelligence.model_registry.registry import prompt_matches
+from dsi_intelligence.model_registry.documents import Catalogue
+from dsi_intelligence.model_registry.registry import open_registry, prompt_matches
 from dsi_intelligence.model_registry.view import choose
 from dsi_intelligence.routing.router import load_policy
 
@@ -40,7 +42,7 @@ def test_registered_files_alone_let_nothing_run(shelf: Shelf, world: World) -> N
     shelf.sign(world, "admission", shelf.admission())
     assert run_refusals(shelf, world) == []
     r = shelf.open(world)
-    assert r.qualification(r.find(ID), "triage", AT) == (None, ["not_qualified_for_task"]), "an admission says nothing about quality"
+    assert r.qualification(r.find(ID), TASK_KIND, AT) == (None, ["not_qualified_for_task"]), "an admission says nothing about quality"
     assert run_refusals(shelf) == ["authority_unavailable"], "without the authority the same catalogue proves nothing"
 
 
@@ -93,7 +95,9 @@ def test_what_nobody_knows_stops_the_model_even_with_a_signature(shelf: Shelf, w
     shelf.sign(world, "admission", shelf.admission())
     shelf.sign(world, "qualification", shelf.qualification())
     r = shelf.open(world)
-    assert r.run_refusals(r.find(ID), AT) == [why] and r.qualification(r.find(ID), "triage", AT) == (None, [why])
+    assert r.run_refusals(r.find(ID), AT) == [why]
+    statement, reasons = r.qualification(r.find(ID), TASK_KIND, AT)
+    assert statement is None and why in reasons
 
 
 def test_time_withdrawal_and_a_stopped_authority_end_an_admission(shelf: Shelf, world: World) -> None:
@@ -114,17 +118,17 @@ def test_time_withdrawal_and_a_stopped_authority_end_an_admission(shelf: Shelf, 
 def test_only_a_registered_person_who_is_no_author_signs(shelf: Shelf, world: World) -> None:
     d = ModelDecisions(world.service)
     s = shelf.admission()
-    own = d.request_for("admission", s, CONTEXT, ["owner-1"])
-    assert d.record("admission", s, world.approve(own), CONTEXT, ["owner-1"])["code"] == "reviewer_is_author"
-    assert d.record("admission", s, None, CONTEXT, AUTHORS)["status"] == "refused"
+    own = d.request_for("admission", s, context_for("admission"), ["owner-1"])
+    assert d.record("admission", s, world.approve(own), context_for("admission"), ["owner-1"])["code"] == "reviewer_is_author"
+    assert d.record("admission", s, None, context_for("admission"), AUTHORS)["status"] == "refused"
     with pytest.raises(DsiError) as e:
-        d.request_for("admission", s, CONTEXT, [])
+        d.request_for("admission", s, context_for("admission"), [])
     assert e.value.code == "authors_missing"
     # A signature for an admission is none for a qualification.
     q = shelf.qualification()
-    wrong = world.approve(d.request_for("admission", s, CONTEXT, AUTHORS))
-    assert d.record("qualification", q, wrong, CONTEXT, AUTHORS)["code"] == "wrong_operation"
-    shelf.admissions.append({"statement": s, "request": d.request_for("admission", s, CONTEXT, AUTHORS)})
+    wrong = world.approve(d.request_for("admission", s, context_for("admission"), AUTHORS))
+    assert d.record("qualification", q, wrong, context_for("qualification"), AUTHORS, receipts=[shelf.receipt()])["code"] == "wrong_operation"
+    shelf.admissions.append({"statement": s, "request": d.request_for("admission", s, context_for("admission"), AUTHORS)})
     assert run_refusals(shelf, world) == ["not_recorded"], "a request that nobody signed"
 
 
@@ -148,17 +152,43 @@ def test_an_alias_is_never_resolved(shelf: Shelf) -> None:
         assert e.value.code == "model_not_registered"
 
 
+def test_catalogue_and_model_handles_preserve_the_digested_identity(shelf: Shelf) -> None:
+    raw = shelf.catalogue()
+    r = open_registry(Catalogue(raw), places=shelf.places())
+    raw["profiles"][0]["serving"]["parallel"] += 1
+    raw["runtimes"][0]["build"] = "substitute"
+    r0 = r.find(ID)
+    assert (r0.profile["serving"]["parallel"], r0.runtime["build"]) == (2, "b1-synthetic")
+    r0.profile["serving"]["parallel"] += 1
+    assert r.verify(r0) == ["model_identity_changed"]
+    assert r.find(ID).profile["serving"]["parallel"] == 2
+
+
+def test_legacy_evidence_cannot_authorize_one_exact_specialist_task(shelf: Shelf) -> None:
+    old = shelf.receipt(schema="dsi.portfolio-receipt/1")
+    assert evidence_problem(shelf.qualification(evidence=[digest(old)]), [old]) == "evaluation_legacy_unresolved"
+
+
+def test_status_uses_the_expiry_of_an_admission_that_actually_stands(shelf: Shelf, world: World) -> None:
+    shelf.sign(world, "admission", shelf.admission(expires_at="2027-01-01T00:00:00Z"))
+    revoked = shelf.sign(world, "admission", shelf.admission())
+    r = shelf.open(world, withdrawn=[digest(revoked["statement"])])
+    [m] = r.status(AT)["models"]
+    assert m["may_run_in_trial"]
+    assert m["admitted_until"] == "2027-01-01T00:00:00Z"
+
+
 def test_a_qualification_rests_on_real_runs_of_the_same_profile(shelf: Shelf) -> None:
     def why(**o: Any) -> str | None:
         r = shelf.receipt(**o)
         return evidence_problem(shelf.qualification(evidence=[digest(r)]), [r])
 
     assert why() is None
-    assert why(synthetic=True) == "evidence_is_synthetic"
-    assert why(synthetic=None) == "evidence_is_synthetic"
+    assert why(synthetic=True) == "evaluation_with_a_stand_in"
+    assert why(synthetic=None) == "evidence_wrong_form"
     assert why(profile="0" * 64) == "evidence_of_other_profile"
-    assert why(identity="incomplete") == "evidence_without_identity"
-    assert why(result="failed") == "evidence_not_completed"
+    assert why(identity="unverified") == "evaluation_without_identity"
+    assert why(result="failed") == "evaluation_not_completed"
     assert evidence_problem(shelf.qualification(), []) == "evidence_incomplete"
     assert evidence_problem(shelf.qualification(), [shelf.receipt(), shelf.receipt(note=1)]) == "evidence_incomplete"
 
@@ -169,28 +199,28 @@ def test_a_synthetic_model_never_qualifies(tmp_path: Path, world: World) -> None
     s.sign(world, "qualification", s.qualification())
     r = s.open(world)
     m = r.find(ID)
-    assert (r.run_refusals(m, AT), r.qualification(m, "triage", AT)) == ([], (None, ["synthetic"]))
-    assert r.status(AT)["models"][0]["qualified"] == {"triage": False}
+    assert (r.run_refusals(m, AT), r.qualification(m, TASK_KIND, AT)) == ([], (None, ["synthetic"]))
+    assert r.status(AT)["models"][0]["qualified"] == {TASK_KIND: False}
 
 
 def test_a_withdrawn_or_expired_newest_version_brings_no_older_one_back(shelf: Shelf, world: World) -> None:
     shelf.sign(world, "qualification", shelf.qualification())
     second = shelf.sign(world, "qualification", shelf.qualification(version=2, expires_at="2026-12-20T00:00:00Z"))
     r = shelf.open(world)
-    assert r.qualification(r.find(ID), "triage", AT) == (None, ["qualification_expired"])
+    assert r.qualification(r.find(ID), TASK_KIND, AT) == (None, ["qualification_expired"])
     r = shelf.open(world, withdrawn=[digest(second["statement"])])
-    assert r.qualification(r.find(ID), "triage", AT) == (None, ["withdrawn"])
+    assert r.qualification(r.find(ID), TASK_KIND, AT) == (None, ["withdrawn"])
 
 
 # -- routing ----------------------------------------------------------------------------------------------------------
 
 POLICY = {
     "schema": "dsi.routing-policy.v1", "version": 1, "routes": [{
-        "id": "local.triage", "kinds": ["triage"], "executor": "model", "max_classification": "internal", "risk_ceiling": "low", "candidate": "tiny-4b-q4km",
+        "id": "local.triage", "kinds": [TASK_KIND], "executor": "model", "max_classification": "internal", "risk_ceiling": "low", "candidate": "tiny-4b-q4km",
         "family": "synth",
     }],
 }
-TASK = {"kind": "triage", "risk": "low", "classification": "public", "context_tokens": 1000}
+TASK = {"kind": TASK_KIND, "risk": "low", "classification": "public", "context_tokens": 1000}
 
 
 def route(s: Shelf, world: World | None, at: str = AT, budget: int = 10**10, **o: Any) -> dict[str, Any]:
@@ -252,7 +282,11 @@ def test_the_folder_of_an_adapter_may_hold_nothing_else(shelf: Shelf, world: Wor
     shelf.places = lambda: {**old(), digest(adapter): str(away)}  # type: ignore[method-assign]
     shelf.sign(world, "admission", shelf.admission())
     assert run_refusals(shelf, world) == []
+    registry = shelf.open(world)
+    model = registry.find(shelf.id)
+    assert registry.verify(model) == []
     file_of(away, "more.py", b"x")
+    assert registry.file_problems(model) == ["adapter:changed_since_verified"]
     assert run_refusals(shelf, world) == ["adapter:unlisted_file"]
 
 
@@ -271,17 +305,67 @@ def test_a_clean_process_finds_the_same_digest_and_identity(shelf: Shelf) -> Non
 
 
 @pytest.mark.skipif(not BIN, reason="set DSI_AUTHORITY_BIN to the built dsi-authority")
-def test_the_real_authority_lets_no_model_through_that_it_does_not_know(shelf: Shelf, tmp_path: Path) -> None:
-    """Until #114 adds the two operations, the program refuses them. Then this test has to become the full flow."""
-    (tmp_path / "rust").mkdir()
-    rust = Rust(tmp_path / "rust")
-    d = ModelDecisions(rust.service)
-    for kind, statement in (("admission", shelf.admission()), ("qualification", shelf.qualification())):
-        request = d.request_for(kind, statement, CONTEXT, AUTHORS)
-        out = d.record(kind, statement, rust.approve(request), CONTEXT, AUTHORS)
-        assert out["status"] == "refused" and rust.service.standing(request) is not None
-        (shelf.admissions if kind == "admission" else shelf.qualifications).append({"statement": statement, "request": request})
-    r = shelf.open(rust)
+def test_local_governance_through_the_real_authority(shelf: Shelf, tmp_path: Path) -> None:
+    rust = model_authority(tmp_path / "rust", real=True)
+    decisions = ModelDecisions(rust.service)
+    statement, context = shelf.admission(), context_for("admission")
+    request = decisions.request_for("admission", statement, context, AUTHORS)
+    envelope = rust.approve(request, statement={"authors": AUTHORS})
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        attempts = [pool.submit(decisions.record, "admission", statement, envelope, context, AUTHORS) for _ in range(2)]
+        outcomes = [attempt.result()["status"] for attempt in attempts]
+    assert outcomes.count("done") == 1 and set(outcomes) <= {"done", "in_progress", "already_done"}
+    admission = {"statement": statement, "request": request}
+    shelf.admissions.append(admission)
+    assert rust.service.standing(admission["request"]) is None
+    assert decisions.standing(admission["request"]) == "test_authority_only"
+    assert run_refusals(shelf, rust) == []
+    for change, code in (({"verdict": "defer"}, "verdict_defer"), ({"capability": "retrieval"}, "evidence_of_other_capability")):
+        receipt = shelf.receipt(**change)
+        statement = shelf.qualification(evidence=[digest(receipt)])
+        with pytest.raises(DsiError, match=code):
+            decisions.request_for("qualification", statement, context_for("qualification"), AUTHORS, receipts=[receipt])
+        assert run_refusals(shelf, rust) == [] and route(shelf, rust)["decision"] == "abstain"
+    record = shelf.sign(rust, "qualification", shelf.qualification())
+    assert rust.service.standing(record["request"]) is None
+    assert decisions.standing(record["request"]) == "test_authority_only"
+    assert route(shelf, rust)["decision"] == "route"
+    assert route(shelf, rust, kind="research")["decision"] == "abstain"
+    rust.revoke("record-digest", digest(record["statement"]))
+    assert rust.service.standing(record["request"]) == "decision_revoked"
+    assert route(shelf, rust)["decision"] == "abstain" and run_refusals(shelf, rust) == []
+
+
+def test_a_newer_stop_revokes_eligibility_without_changing_the_signed_history(shelf: Shelf, world: World) -> None:
+    shelf.sign(world, "admission", shelf.admission())
+    record = shelf.sign(world, "qualification", shelf.qualification())
+    newer = shelf.receipt(verdict="stop", measured_at="2026-12-20T00:00:00Z")
+    changed = shelf.open(world, evaluations=[newer])
+    assert changed.qualification(changed.find(ID), TASK_KIND, AT) == (None, ["evaluation_superseded"])
+    assert changed.catalogue.qualifications == [record] and changed.run_refusals(changed.find(ID), AT) == []
+
+
+def test_a_specialist_with_two_required_capabilities_defers_on_partial_coverage(shelf: Shelf) -> None:
+    from dsi_intelligence.specialists.profiles.catalog import profile
+
+    name = "cross-chain-reasoning"
+    shelf.profile.update(specialist={"id": name, "version": 1, "digest": profile(name)["digest"]}, tasks=["cross_chain_reasoning"])
+    one = shelf.receipt(capability="blockchain-intelligence")
+    two = shelf.receipt(capability="protocol-intelligence")
+    statement = shelf.qualification(evidence=[digest(one)])
+    assert evidence_problem(statement, [one]) == "evidence_coverage_incomplete"
+    assert evidence_problem({**statement, "evidence": [digest(one), digest(two)]}, [two, one]) is None
+
+
+def test_one_artifact_does_not_inherit_qualification_for_its_other_task(shelf: Shelf, world: World) -> None:
+    unrelated = "risk_explanation"
+    shelf.profile["tasks"].append(unrelated)
+    shelf.sign(world, "qualification", shelf.qualification())
+    r = shelf.open(world)
     m = r.find(ID)
-    assert r.run_refusals(m, AT) and r.qualification(m, "triage", AT)[0] is None
-    assert OPERATIONS == ("model_admit", "model_qualify") and now_ms() > 0
+    assert r.qualification(m, TASK_KIND, AT)[0] is not None
+    assert r.qualification(m, unrelated, AT) == (None, ["not_qualified_for_task"])
+    with pytest.raises(DsiError, match="unsupported_qualification_scope"):
+        ModelDecisions(world.service).request_for(
+            "qualification", shelf.qualification(task_kind=unrelated), context_for("qualification"), AUTHORS, receipts=[shelf.receipt()],
+        )

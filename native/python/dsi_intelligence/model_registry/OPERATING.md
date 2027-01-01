@@ -14,7 +14,7 @@ From a file on the disk to a specialist in use, and back. Refs [#210](https://gi
 
 A passed test proves an adapter or a rule. It says nothing about a model. Do not call a model evaluated because a stand-in or an invented receipt passed.
 
-**The way stops at step 4 today.** The approval authority does not know `model_admit` and `model_qualify`, so it refuses every signature about a model. A person has to decide to add them.
+The authority must explicitly enable `model_admit` and `model_qualify`. Its current trust configuration supports test identities only. The test fixtures exercise the approval flow without granting permission to run a real model.
 
 ## Steps
 
@@ -39,7 +39,7 @@ Keep the catalogue, the places file and all receipts outside Git, in a folder th
    dsi-intelligence models status --catalogue CATALOGUE --places PLACES --verify
    ```
 
-4. **Admit.** A person who did not write the documents signs. The admission allows local trials until a date and says nothing about quality.
+4. **Admit.** A person who did not write the documents signs an admission with purpose `local_trial`. It permits local trials of the exact profile until the approval or statement expires.
 
    ```bash
    dsi-intelligence models request admission INPUT
@@ -54,7 +54,33 @@ Keep the catalogue, the places file and all receipts outside Git, in a folder th
    ```
 
 6. **Evaluate.** The evaluator runs fresh cases that nobody here has seen, and releases a receipt of totals. This program cannot start it or read its cases.
-7. **Qualify.** Another person signs for one kind of task, one scope and an end date, and names the receipts of steps 5 and 6. The commands are those of step 4 with `qualification`.
+7. **Qualify.** Prepare a `dsi.model-qualification.v2` statement using purpose `specialist_qualification`. Set `task_kind` to an exact task from [the qualification map](qualification-map.v1.json). Use the `qualification_mapping` digest from model status as `binding.mapping`. Copy the evaluator candidate and part digests into the binding, together with the specialist reference and model kind. Include each required `dsi.portfolio-receipt/2` in `receipts` and its full canonical document digest in `statement.evidence`. This binds the task, evaluator version, criteria, verdict, exact model parts and evidence lineage. The signed scope and context must fit the mapping and evaluation. A reviewer who took no part in building or evaluating the profile signs the request.
+
+   ```bash
+   dsi-intelligence models request qualification INPUT --catalogue CATALOGUE
+   dsi-intelligence models apply qualification INPUT --catalogue CATALOGUE --envelope ENVELOPE --program P --state S --anchor A --policy L --tools T
+   ```
+
+   Retain the statement, request and receipts together in the catalogue qualification record. Add further aggregate evaluations to the catalogue’s `evaluations` array so current status can reflect a newer stop or defer under the same task and criteria. Request preparation and apply both check for withdrawn and superseded evidence. Apply uses the live clock. Keep older statements and v1 aggregate receipts for history. Qualification requires a fresh task-bound evaluation and a signed review.
+
+### Specialist evaluation coverage
+
+The mapping pins exact specialist profiles and a public, low-risk scope. All profiles here require owner-accepted criteria, current evidence and independent review. The listed capability families refer to the current evaluator interfaces.
+
+| Specialist task | Required capabilities | Additional evidence needed |
+|---|---|---|
+| `protocol_intelligence` | Protocol intelligence | |
+| `cross_chain_reasoning` | Blockchain intelligence and protocol intelligence | |
+| `contract_assurance` | Security research and deterministic tools | Task-bound engine evidence |
+| `oracle_integrity` | Blockchain intelligence and security research | |
+| `risk_explanation` | Financial reasoning and deterministic tools | Task-bound engine evidence |
+| `liquidity_liquidation` | Financial reasoning and deterministic tools | Task-bound engine evidence |
+| `systemic_stress` | Financial reasoning and research forecasting | Task-bound forecast evidence |
+| `anomaly_incident` | Blockchain intelligence and security research | |
+| `scenario_forecasting` | Financial reasoning and research forecasting | Task-bound forecast evidence |
+| `research_synthesis` | Protocol intelligence and retrieval | |
+
+The existing portfolio observations command issues model receipts. The engine and forecast evaluators need a reviewed receipt interface for the listed multi-capability tasks. The retrieval tasks `retrieval_embed`, `retrieval_rerank` and `retrieval_entail` also need independently issued exact registry-profile lineage. The adaptation rehearsal's historical qualification statement can still be inspected in the catalogue. It cannot provide an admission or qualification. The integrated trial can use the typed availability and failure results from `trial check` and `trial run`.
 8. **Look.** Make a report regularly and after every change. It names the first blocked step of each specialist.
 
    ```bash

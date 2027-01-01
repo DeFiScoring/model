@@ -123,6 +123,62 @@ fn the_ledger_accepts_the_same_records_and_reads_the_same_values() {
     assert_eq!([pair(["feed.a", "feed.d"]), pair(["feed.a", "feed.b"])], ["single_source", "corroborated"]);
 }
 #[test]
+fn a_reserve_drain_is_independent_of_stale_or_missing_provider_observations() {
+    use common::{START, reading};
+    use dsi_anomaly::classify::Direction;
+    use dsi_anomaly::synthetic::{Frame, Plan, blank, world};
+
+    let cases = ["quiet", "reserve_drain", "provider_error", "missing_evidence"];
+    let trigger = at(25);
+    for case in cases {
+        let plan = Plan {
+            noise: false,
+            providers: vec![("feed.a", "up.a"), ("feed.b", "up.b"), ("feed.c", "up.c")],
+            reading: reading(move |mut observation, spot| {
+                observation.metric = "metric.reserve_balance".into();
+                observation.unit = "unit.reserve_token".into();
+                let period = spot.i >= 25;
+                let drained = period && (case == "reserve_drain" || (case == "provider_error" && spot.provider == "feed.c"));
+                observation.value = Some(if drained { "600.00000000" } else { "1000.00000000" }.into());
+                if period && case == "missing_evidence" {
+                    observation = blank(observation, Status::Missing, "reason.missing-observation");
+                }
+                vec![observation]
+            }),
+            ..Plan::default()
+        };
+        let tape = world(&Frame { subjects: &["pool.fixture"], ..Frame::new("reserve-controls-1", START) }, plan);
+        let result = run(&tape);
+        let after = || result.verdicts().filter(|row| row.verdict.at.ms >= trigger.ms).map(|row| &row.verdict);
+        let changes: Vec<_> = after().filter(|v| v.all().any(|f| f.category == Category::LegitimateChange)).collect();
+        let expected = case == "reserve_drain";
+        assert_eq!(!changes.is_empty(), expected, "{case}");
+        if expected {
+            let first = changes[0];
+            assert_eq!(first.direction, Some(Direction::Down));
+            assert!(first.at.ms <= at(27).ms);
+            let finding = first.all().find(|f| f.cause == Some("independent_agreement")).unwrap();
+            let records = tape.read().unwrap();
+            assert!(finding.evidence.iter().all(|citation| {
+                records.iter().any(|record| record.id() == citation.id && record.digest() == citation.digest && record.known() <= first.known_by.ms)
+            }));
+        }
+        if case == "provider_error" {
+            assert!(after().any(|v| v.all().any(|f| f.category == Category::ProviderIncident && f.providers == ["feed.c"])));
+        }
+        if case == "missing_evidence" {
+            assert!(after().any(|v| v.finding.category.abstains()));
+        }
+        let distinct = changes.len();
+        let first = changes.first().map(|d| (d.at.ms - trigger.ms) / dsi_anomaly::synthetic::TICK);
+        println!(
+            "dsi.synthetic-reserve-control/1 {}",
+            json!({"case": case, "expected_reserve_movement": expected, "reserve_change_ticks": distinct, "delay_ticks": first})
+        );
+    }
+}
+
+#[test]
 fn a_reorganization_found_by_the_canonical_replay_explains_the_orphaned_readings() {
     let x = dev("unconfirmed_reorganization");
     let report = mark(&x.records, ChainEvent::Reorg);

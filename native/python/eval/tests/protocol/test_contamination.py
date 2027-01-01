@@ -25,6 +25,16 @@ class Cases(unittest.TestCase):
         self.assertEqual(codes(scan(cases=[])), ["input_invalid"])
         self.assertEqual(codes(scan(cases=[case("a", "development", as_of="2026-02-31T00:00:00Z")])), ["input_invalid"])
 
+    def test_scan_time_is_sealed_when_supplied_and_invalid_dates_block(self):
+        cases = [case("a", "development"), case("b", "heldout")]
+        report = scan(cases=cases, scanned_at=LATE)
+        self.assertEqual(report["scanned_at"], LATE)
+        self.assertTrue(report["clean"])
+        self.assertTrue(sealed(report))
+        invalid = scan(cases=cases, scanned_at="2026-02-31T00:00:00Z")
+        self.assertFalse(invalid["clean"])
+        self.assertEqual(codes(invalid), ["input_invalid"])
+
     def test_copies_across_splits_are_found(self):
         code = "export function pageCount(total, size) {\n  return Math.floor(total / size) + 1;\n}\n"
         renamed = "// tidy\nexport function nPages(count, per) { return Math.floor(count / per) + 7; }"
@@ -149,6 +159,13 @@ class Splits(unittest.TestCase):
         self.assertEqual([(f["code"], f["detail"]) for f in r["scan"]["findings"]], [("families_not_independent", "shared_lineage")])
         self.assertEqual(assign_splits(cases[:1], cutoff=EARLY)["assignment"], {"a": "development"})  # exactly at the cutoff
         self.assertEqual(assign_splits([made("a", "yesterday"), cases[1]], cutoff=EARLY)["assignment"]["a"], "excluded")
+
+    def test_a_case_id_cannot_be_submitted_twice_across_the_cutoff(self):
+        before = case("reused", "development")
+        after = {**case("other", "heldout"), "id": before["id"]}
+        for submitted in ([before, after], [after, before], [before, before]):
+            with self.assertRaisesRegex(TypeError, "^duplicate case id$"):
+                assign_splits(submitted, cutoff=EARLY)
 
     def test_bad_input_is_refused(self):
         self.assertRaises(TypeError, assign_splits, [case("a", "x")], cutoff="2026-03-01")

@@ -36,6 +36,18 @@ fn positions_that_share_a_feed_fail_together() {
 }
 
 #[test]
+fn correlated_exposures_cannot_net_negative_values_or_merge_distinct_holders() {
+    let b = |holder: &str, value: &str| json!({"position_id": "same", "holder": holder, "value": value, "source_id": "feed-b"});
+    let a = json!({"position_id": "same", "holder": "owner-a", "value": "30", "source_id": "feed-a"});
+    let q = |second: Value| json!({"exposures": [a, second], "upstreams": {"feed-a": "shared", "feed-b": "shared"}});
+    let same = result("exposure.common_oracle", q(b("owner-a", "30")));
+    let group = &same["groups"][0];
+    assert_eq!((&group["value"], &group["share"], &group["sources"]), (&json!("30"), &json!("1"), &json!(["feed-a", "feed-b"])));
+    assert_eq!(run("exposure.common_oracle", q(b("owner-b", "30"))).unwrap_err(), "position_holder_conflict");
+    assert_eq!(run("exposure.common_oracle", q(b("owner-a", "-30"))).unwrap_err(), "negative_exposure");
+}
+
+#[test]
 fn a_reserve_that_nobody_checked_gives_a_range() {
     let one =
         |id: &str, value: &str, haircut: &str, verified: bool| json!({ "id": id, "value": value, "haircut": haircut, "verified": verified, "liquid": true });
@@ -292,8 +304,18 @@ fn a_seizure_names_only_the_releases_that_were_read() {
     let a = run("lending.aave.seizure", q.clone()).unwrap();
     assert_eq!((&a.result["outcome"], &a.result["repaid"], &a.result["seized"]), (&json!("liquidated"), &json!("7500000000"), &json!("3937500000000000000")));
     let read: Vec<&str> = a.receipt["method"]["sources"].as_array().unwrap().iter().map(|s| s["release"].as_str().unwrap()).collect();
-    assert_eq!(read, ["aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6"]);
-    assert_eq!(run("lending.aave.seizure", put(q.clone(), "release", json!("aave-v3.7"))).unwrap_err(), "unsupported_release");
+    assert_eq!(read, ["aave-v3.3", "aave-v3.4", "aave-v3.5", "aave-v3.6", "aave-v3.7"]);
+    assert_eq!(a.receipt["method"]["version"], "2");
+
+    let new_release = put(q.clone(), "release", json!("aave-v3.7"));
+    assert_eq!(result("lending.aave.seizure", new_release.clone())["repaid"], "7500000000");
+    let old_version = put(call("lending.aave.seizure", new_release.clone()), "method_version", json!("1"));
+    assert_eq!(ask(&old_version).unwrap_err(), "method_version_unknown");
+
+    let old_observation = put(call("lending.aave.seizure", new_release), "evidence.0.observed_at", json!("2025-12-31T22:59:59Z"));
+    let withheld = ask(&old_observation).unwrap();
+    assert_eq!((withheld.state, withheld.reason), ("abstained", Some("evidence_stale")));
+    assert_eq!(run("lending.aave.seizure", put(q.clone(), "release", json!("aave-v3.8"))).unwrap_err(), "unsupported_rounding_profile");
     abstains("lending.aave.seizure", put(q, "debt.price", Value::Null), "missing_price");
 }
 
@@ -319,7 +341,8 @@ fn a_reserve_has_the_rates_of_its_curve() {
     let r = result("lending.aave.rates", q.clone());
     // 1 + 4 * 40/80 = 3 percent. Suppliers are owed 200, so they get 3 * 0.2 * 0.9 = 0.54 percent.
     assert_eq!((&r["borrow_rate"], &r["supply_rate"]), (&json!("30000000000000000000000000"), &json!("5400000000000000000000000")));
-    assert_eq!(run("lending.aave.rates", put(q.clone(), "release", json!("aave-v3.7"))).unwrap_err(), "unsupported_release");
+    assert_eq!(result("lending.aave.rates", put(q.clone(), "release", json!("aave-v3.7"))), r);
+    assert_eq!(run("lending.aave.rates", put(q.clone(), "release", json!("aave-v3.8"))).unwrap_err(), "unsupported_rounding_profile");
     abstains("lending.aave.rates", put(q.clone(), "total_debt", json!(format!("1{}", "0".repeat(77)))), "u256_overflow");
     assert_eq!(run("lending.aave.rates", put(q, "curve.kink", json!(1))).unwrap_err(), "input_malformed");
 }
@@ -416,6 +439,19 @@ fn a_provider_loses_against_holding_when_the_price_moves() {
 }
 
 #[test]
+fn a_portfolio_receipt_requires_evidence_at_the_portfolio_block() {
+    let q = json!({"block": 100, "max_price_age_seconds": 3600, "comet": [], "morpho": [], "searched": [{"place": "comet", "answered": true}]});
+    let matching = call("exposure.positions", q);
+    assert_eq!(ask(&matching).unwrap().state, "calculated");
+    let wrong = put(matching.clone(), "evidence.0.block.position", json!(99));
+    let a = ask(&wrong).unwrap();
+    assert_eq!((a.state, a.reason, a.result), ("abstained", Some("evidence_block_mismatch"), Value::Null));
+    let unpinned = put(put(matching, "evidence.0.block", Value::Null), "evidence.0.finality", Value::Null);
+    let a = ask(&unpinned).unwrap();
+    assert_eq!((a.state, a.reason, a.result), ("abstained", Some("evidence_block_required"), Value::Null));
+}
+
+#[test]
 fn an_unread_price_decides_nothing_and_an_old_one_only_for_the_contract() {
     let value = |v: &str, at: Value| json!({ "value": { "value": v, "block": 100, "updated_at": at } });
     let q = |price: Value| {
@@ -442,6 +478,13 @@ fn an_unread_price_decides_nothing_and_an_old_one_only_for_the_contract() {
     let mut silent = q(value("125000000000", json!(T - 10)));
     silent["searched"][0]["answered"] = json!(false);
     assert_eq!(partial("exposure.positions", silent, "values_not_read")["current"]["unanswered"], json!(["comet"]));
+
+    // The block observation is only 60 seconds old. It does not refresh its older price.
+    let requested = put(call("exposure.positions", q(value("125000000000", json!(T - 61)))), "max_age_seconds", json!(60));
+    let a = ask(&requested).unwrap();
+    assert_eq!((a.state, a.reason), ("partial", Some("values_not_read")));
+    assert_eq!(a.result["positions"][0]["contract"], sure);
+    assert!(a.result["positions"][0]["current"]["liquidatable"].is_null());
 }
 
 #[test]

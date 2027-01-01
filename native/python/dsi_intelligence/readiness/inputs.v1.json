@@ -153,6 +153,9 @@
     "schema": {
      "const": "dsi.model-status.v1"
     },
+    "qualification_mapping": {
+     "$ref": "#/$defs/digest"
+    },
     "registry_digest": {
      "$ref": "#/$defs/digest"
     },
@@ -204,6 +207,9 @@
        },
        "weights": {
         "$ref": "#/$defs/digest"
+       },
+       "artifact_parts": {
+        "$ref": "#/$defs/evaluation/properties/parts"
        },
        "adapter": {
         "type": [
@@ -314,6 +320,15 @@
              ]
             }
            }
+          },
+          "mapping": {
+           "$ref": "#/$defs/digest"
+          },
+          "candidate": {
+           "$ref": "#/$defs/digest"
+          },
+          "parts": {
+           "$ref": "#/$defs/evaluation/properties/parts"
           },
           "evidence": {
            "type": "array",

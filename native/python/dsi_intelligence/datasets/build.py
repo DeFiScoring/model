@@ -9,7 +9,7 @@ a person. What became known after as_of is not mentioned in it at all. Only the 
 from __future__ import annotations
 
 import re
-from collections import Counter
+from collections import Counter, defaultdict, deque
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any
@@ -19,9 +19,9 @@ from ..core.errors import refuse
 from ..core.jsre import js
 from ..core.kit import has_exactly, is_digest, is_int
 from ..core.times import utc_ms
-from ..knowledge.release.exclusion import excluded
 from ..knowledge.release.record import check_grant, grant_allows
 from .facts import check_facts
+from .materials import material_excluded
 from .near import LIMIT, near_duplicates
 
 Record = dict[str, Any]
@@ -62,18 +62,31 @@ def _name(value: object, what: str) -> str:
 # What may be used
 
 
-def descendants(materials: Sequence[Record], roots: Collection[str]) -> set[str]:
-    """IDs of the materials below these roots: records, sources, original IDs, and what depends on any of them."""
-    gone, seen = set(roots), set()
-    changed = True
-    while changed:
-        changed = False
-        for m in materials:
-            if m["id"] in seen or gone.isdisjoint((m["id"], m["source_id"], *m["lineage"], *m["original_ids"], *m["depends_on"])):
-                continue
-            seen.add(m["id"])
-            gone.add(m["id"])
-            changed = True
+def descendants(materials: Sequence[Record], roots: Collection[str], *, copies: bool = False) -> set[str]:
+    """Follow source and dependency links, and exact passage copies when applying evaluation exclusions."""
+    if not roots:
+        return set()
+    below: dict[str, list[str]] = defaultdict(list)
+    by_copy: dict[tuple[str, str], list[str]] = defaultdict(list)
+    copy_keys: dict[str, tuple[tuple[str, str], ...]] = {}
+    for m in materials:
+        i = m["id"]
+        for parent in {i, m["source_id"], *m["lineage"], *m["original_ids"], *m["depends_on"]}:
+            below[parent].append(i)
+        if copies and m["kind"] == "passage":
+            copy_keys[i] = tuple((k, m[k]) for k in ("digest", "source_digest"))
+            for key in copy_keys[i]:
+                by_copy[key].append(i)
+    pending, seen = deque(roots), set()
+    while pending:
+        parent = pending.popleft()
+        linked = below.pop(parent, [])
+        for key in copy_keys.get(parent, ()):
+            linked.extend(by_copy.pop(key, ()))
+        for i in linked:
+            if i not in seen:
+                seen.add(i)
+                pending.append(i)
     return seen
 
 
@@ -103,7 +116,8 @@ def _known_at(m: Record) -> int | None:
     """When a reader could first have it. A passage also has to be valid, because retrieval uses that date."""
     if m["known_at"] is None:
         return None
-    return max(_ms(m["known_at"], "known_at"), _ms(m["valid_from"], "valid_from") if m["valid_from"] else 0)
+    known = _ms(m["known_at"], "known_at")
+    return max(known, _ms(m["valid_from"], "valid_from")) if m["valid_from"] else known
 
 
 def _corrects(m: Record) -> list[tuple[str, str]]:
@@ -118,6 +132,28 @@ def corrections_of(facts: Iterable[Any]) -> list[tuple[str, str]]:
 
 
 # What belongs together
+
+
+def _partition_marks(m: Mapping[str, Any]) -> set[tuple[str, str]]:
+    if m["kind"] == "observation":
+        point = [m[k] for k in ("entity", "scope", "event_at")]
+        marks = {("reading", digest([*point, m["digest"]]))}
+        # Uncorrected observations of the same point can reveal each other even when the feeds disagree.
+        # An explicit correction is still a new dated fact. Copies of it remain linked by the reading mark.
+        if m["correction_of"] is None:
+            marks.add(("observed_point", digest([*point, m["role"]])))
+        return marks
+    if m["kind"] != "passage":
+        return set()
+    return {
+        ("digest", m["digest"]), ("source_digest", m["source_digest"]),
+        *(("source", s) for s in m["lineage"]), *((k, m[k]) for k in ("family", "claim") if m[k]),
+    }
+
+
+def excluded_materials(materials: Sequence[Record], exclusion: Any) -> set[str]:
+    """Apply exclusions to copies of a marked object or passage as well as its descendants."""
+    return descendants(materials, {m["id"] for m in materials if material_excluded(exclusion, m)}, copies=True)
 
 
 def _groups(items: Sequence[Record], near: Iterable[tuple[str, str, int]], by_time: bool) -> dict[str, list[str]]:
@@ -138,10 +174,9 @@ def _groups(items: Sequence[Record], near: Iterable[tuple[str, str, int]], by_ti
     first: dict[tuple[str, str], str] = {}
     present = {m["id"] for m in items}
     for m in items:
-        keys = [("digest", m["digest"])] if m["kind"] == "passage" else []
-        keys += [("group", m["group"])] if m["group"] else []
-        if m["kind"] == "passage":
-            keys += [("source", s) for s in m["lineage"]] + [(k, m[k]) for k in ("family", "claim") if m[k]]
+        keys = _partition_marks(m)
+        if m["group"]:
+            keys.add(("group", m["group"]))
         for key in keys:
             join(m["id"], first.setdefault(key, m["id"]))
         links = [*m["depends_on"], *m["supersedes"]]
@@ -243,16 +278,37 @@ def _assign(
     return placed, dropped
 
 
+def partition_changes(manifest: Record, materials: Sequence[Record]) -> set[str]:
+    """Revalidate partition boundaries using live material and the manifest's frozen cut dates."""
+    split = manifest["split"]
+    if split["method"] == "none":
+        return set()
+    by_time = split["method"] == "time"
+    near = near_duplicates({m["id"]: m["text"] for m in materials if m["kind"] == "passage"}, limit=manifest["near_limit"])
+    groups = _groups(materials, near, by_time)
+    placed = {item["id"]: item["split"] for item in manifest["items"]}
+    times = {m["id"]: _known_at(m) for m in materials} if by_time else {}
+    changed: set[str] = set()
+    for ids in groups.values():
+        actual = {placed[i] for i in ids}
+        if len(actual) > 1:
+            changed.update(ids)
+        elif by_time:
+            known = [times[i] for i in ids]
+            if any(t is None for t in known) or next(iter(actual)) != _by_time(split, [t for t in known if t is not None]):
+                changed.update(ids)
+    return changed
+
+
 # Other datasets
 
 
 def marks_of(items: Iterable[Mapping[str, Any]]) -> set[tuple[str, str]]:
-    """What two datasets must not share: a text, a source or an ancestor of it, a family, a claim."""
+    """Identities shared by copies, aliases and related passages."""
     out: set[tuple[str, str]] = set()
     for x in items:
         out.add(("id", x["id"]))
-        if x["kind"] == "passage":
-            out |= {("digest", x["digest"]), *(("source", s) for s in x["lineage"]), *((k, x[k]) for k in ("family", "claim") if x[k])}
+        out |= _partition_marks(x)
     return out
 
 
@@ -312,15 +368,17 @@ def build_dataset(
         # Rows of one series know each other's neighbours in time.
         refuse("split_needs_time", "observations are split by time")
     before, retired = _before(previous, name, version, purpose)
+    if previous is not None and _ms(previous["as_of"], "previous as_of") > cut:
+        refuse("dataset_from_the_future", "previous manifest")
 
     left: dict[str, str] = {}
     gone = descendants(materials, set(withdrawn))
-    tainted = descendants(materials, {m["id"] for m in materials if excluded(exclusion, m)})
+    tainted = excluded_materials(materials, exclusion)
     times: dict[str, int] = {}
     corrected: dict[str, str] = {}
     for old, since in (*corrections, *(x for m in materials for x in _corrects(m))):
         if _ms(since, "correction") <= cut:
-            corrected[old] = min(corrected.get(old, since), since)
+            corrected[old] = min(corrected.get(old, since), since, key=lambda value: (_ms(value, "correction"), value))
     for m in materials:
         i, known = m["id"], _known_at(m) if m["facts"] == "given" else None
         if known is not None and known > cut:
@@ -343,6 +401,10 @@ def build_dataset(
     for m in materials:
         if m["id"] not in left and (why := _problem(m, purpose=purpose, corrected=corrected, at=now)):
             left[m["id"]] = why
+    present = {m["id"] for m in materials}
+    unavailable = set(left) | {parent for m in materials for parent in m["depends_on"] if parent not in present}
+    for i in descendants(materials, unavailable):
+        left.setdefault(i, "dependency_unavailable")
     kept = [m for m in materials if m["id"] not in left]
     near = near_duplicates({m["id"]: m["text"] for m in kept if m["kind"] == "passage"}, limit=near_limit)
     groups = _groups(kept, near, split["method"] == "time")
@@ -410,18 +472,28 @@ def check_dataset(m: Any) -> Record:
     if split["method"] != "none":
         names = set(split["shares"]) if split["method"] == "group" else {c["split"] for c in split["cuts"]}
     wrong = m["purpose"] not in PURPOSES or m["status"] != "not_approved" or not is_int(m["version"], 1)
-    if wrong or not isinstance(items, list) or not all(has_exactly(x, _ITEM) and is_digest(x["digest"]) for x in items):
+    if wrong or not isinstance(items, list) or not all(has_exactly(x, _ITEM) and is_digest(x["digest"]) and is_digest(x["source_digest"]) for x in items):
         refuse("dataset_manifest_malformed")
     ids = [x["id"] for x in items]
     if ids != sorted(set(ids), key=u16):
         refuse("dataset_manifest_malformed", "order or a repeated ID")
     if any(_ms(x["known_at"], "known_at") > cut for x in items):
         refuse("dataset_from_the_future")
+    if cut > _ms(m["rights_checked_at"], "rights_checked_at"):
+        refuse("dataset_from_the_future")
+    fixed = PURPOSES[m["purpose"]][1]
+    if fixed is not None and m["grant_purpose"] != fixed:
+        refuse("dataset_manifest_malformed", "grant purpose")
+    _name(m["grant_purpose"], "grant_purpose")
     sides: dict[str, Any] = {}
     if any(sides.setdefault(x["group"], x["split"]) != x["split"] or (x["split"] is None if names else x["split"] is not None) for x in items):
         refuse("group_on_two_sides")
     if names and any(x["split"] not in names for x in items):
         refuse("dataset_manifest_malformed", "split name")
+    if names:
+        marked_sides: dict[tuple[str, str], str] = {}
+        if any(marked_sides.setdefault(mark, x["split"]) != x["split"] for x in items for mark in _partition_marks(x)):
+            refuse("group_on_two_sides")
     if m["counts"] != _counts(items, {}) | {"left_out": m["counts"].get("left_out")}:
         refuse("dataset_manifest_malformed", "counts")
     return m

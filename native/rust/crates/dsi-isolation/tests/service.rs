@@ -35,7 +35,7 @@ impl World {
         std::fs::write(w.path("tools.json"), json!({ "sandbox-runner": { "version": version, "digest": pin } }).to_string()).unwrap();
         let files = [("a.txt", Some("a\n")), (".env", Some("SYNTHETIC=1")), ("evaluation/HoldOut/x.txt", Some("canary-h")), ("own/x.txt", Some("canary-o"))];
         let files = [&files[..], &[("copy.txt", Some("canary-h"))]].concat();
-        let repo = Repo::new(&[&files]);
+        let repo = Repo::new(&[&files, &[("a.txt", Some("different revision\n"))]]);
         let l = w.ledger();
         let b = w.broker(&l);
         let s = b.open_session(Opening { actor: "model-writer", role: WRITER, purpose: "implement", task_id: "task-1", ttl_ms: 60 * MINUTE }).value.unwrap();
@@ -80,6 +80,20 @@ fn line(id: &str, command: &str, input: &Value) -> String {
         "schema": "dsi.process-request.v1", "id": id, "command": command, "revision": null, "input": input, "input_digest": digest(input).unwrap(), "deadline_ms": 100_000,
     });
     canonical(&m).unwrap() + "\n"
+}
+
+#[test]
+fn a_current_lease_only_runs_its_pinned_base() {
+    let w = World::new(10 * MINUTE);
+    let job = w.job("cat a.txt");
+    let other_base = with(job.clone(), json!({ "base_sha": w.repo.shas[1] }));
+    let no_writer = with(job.clone(), json!({ "lease": null }));
+    let replies = w.ask(&[other_base, no_writer, job]);
+    assert_eq!(replies[0], Err("revision_changed".to_owned()));
+    assert_eq!(replies[1], Err("lease_required".to_owned()));
+    assert_eq!(replies[2].as_ref().unwrap()["stdout"], "a\n");
+    assert_eq!(w.w.number("SELECT count(*) FROM grants"), 1);
+    assert_eq!(w.left(), Leftovers::default());
 }
 fn text(path: &str, content: &str) -> Value {
     json!({ "path": path, "mode": "100644", "content": content })
@@ -173,11 +187,23 @@ fn a_message_cannot_reach_beyond_its_session_its_tree_or_its_limits() {
 }
 
 #[test]
+fn a_signalled_command_does_not_export_its_changes() {
+    let w = World::new(10 * MINUTE);
+    let v = w.ask(&[w.job("echo draft > a.txt; kill -TERM $$")]).remove(0).unwrap();
+    assert_eq!((&v["exit_code"], &v["exit_signal"]), (&Value::Null, &json!(15)));
+    assert_eq!(v["changes"], json!([]));
+    assert_eq!(v["changes_digest"], digest(&json!([])).unwrap());
+    assert_eq!(w.left(), Leftovers::default());
+}
+
+#[test]
 fn a_job_ends_with_its_lease_and_with_the_program_that_asked() {
     let w = World::new(8000);
     let at = Instant::now();
-    let v = w.ask(&[w.job("sleep 60")]).remove(0).unwrap();
+    let v = w.ask(&[w.job("echo draft > a.txt; sleep 60")]).remove(0).unwrap();
     assert_eq!((&v["status"], &v["code"]), (&json!("cancelled"), &json!("lease_not_current")));
+    assert_eq!(v["changes"], json!([]));
+    assert_eq!(v["changes_digest"], digest(&json!([])).unwrap());
     assert!(at.elapsed() < Duration::from_secs(15));
     // Too late for another one.
     assert_eq!(w.ask(&[w.job("true")]), [Err("lease_not_current".to_owned())]);

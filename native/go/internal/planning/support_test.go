@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DeFiScoring/model/native/go/internal/index"
 	"github.com/DeFiScoring/model/native/go/internal/planning/synthetic"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -180,7 +181,8 @@ func indexFor(t testing.TB, f *Facts, symbols, edges []obj) *Index {
 	if symbols == nil {
 		symbols = []obj{}
 	}
-	b, err := wire.Canonical(obj{"index": obj{"schema": "dsi.code-index.v1", "repo": f.Data.Repo, "commit": f.Data.Commit, "files": files, "symbols": symbols, "edges": list, "unresolved": []any{}}})
+	b, err := wire.Canonical(obj{"index": obj{"schema": "dsi.code-index.v1", "repo": f.Data.Repo, "commit": f.Data.Commit, "extractor": index.Extractor,
+		"files": files, "symbols": symbols, "edges": list, "unresolved": []any{}}})
 	if err != nil {
 		t.Fatal(err)
 	}

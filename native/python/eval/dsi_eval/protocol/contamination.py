@@ -439,7 +439,7 @@ def _compare_cases(cases: Sequence[tuple[Mapping[str, Any], Features]], add: Rep
                     add("temporal_order", held["id"], seen["id"], f"{held['as_of']} <= {seen['as_of']}")
 
 
-def scan(*, cases: Any, answers: Any = (), corpora: Any = (), scanned_by: str | None = None) -> dict[str, Any]:
+def scan(*, cases: Any, answers: Any = (), corpora: Any = (), scanned_by: str | None = None, scanned_at: str | None = None) -> dict[str, Any]:
     """A sealed report. `clean` is true only when every input could be read and nothing was found."""
     findings: list[Finding] = []
 
@@ -455,6 +455,8 @@ def scan(*, cases: Any, answers: Any = (), corpora: Any = (), scanned_by: str | 
     def name(value: Any) -> str | None:
         return value["id"] if _filled(own(value, "id")) else None
 
+    if scanned_at is not None and utc_ms(scanned_at) is None:
+        add("input_invalid", detail="scan time")
     if not is_list(cases) or not cases:
         add("input_invalid", detail="no cases")
     good: list[tuple[Mapping[str, Any], Features]] = []
@@ -505,6 +507,7 @@ def scan(*, cases: Any, answers: Any = (), corpora: Any = (), scanned_by: str | 
             "clean": not findings,
             "findings": findings,
             "scanned_by": scanned_by,
+            **({"scanned_at": scanned_at} if scanned_at is not None else {}),
             "checked": _checked(records, usable, documents),
             "parameters": dict(PARAMETERS),
         }

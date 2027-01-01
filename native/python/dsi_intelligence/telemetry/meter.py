@@ -162,7 +162,8 @@ class Meter:
 
     def settle(
         self, reservation_id: str, *, outcome: str | None = None, error_code: str | None = None, tokens_in: int | None = None,
-        tokens_out: int | None = None, dispatched: bool = True, wall_ms: float = 0, memory_held: bool = False, **measured: Any,
+        tokens_out: int | None = None, dispatched: bool = True, wall_ms: float = 0, memory_held: bool = False,
+        reserve_on_mismatch: bool = False, **measured: Any,
     ) -> dict[str, Any]:
         """Idempotent. The first settlement wins and later ones change nothing. Unknown counts stay None in the ledger."""
         r = self._open.get(reservation_id)
@@ -172,6 +173,8 @@ class Meter:
         actual = tokens_in is not None and tokens_out is not None
         basis = "none" if not dispatched else "actual" if actual else "reserved"
         charged = 0 if basis == "none" else tokens_in + tokens_out if actual else r["tokens_reserved"]
+        if dispatched and reserve_on_mismatch and charged < r["tokens_reserved"]:
+            basis, charged = "reserved", r["tokens_reserved"]
         self._write({
             "event_id": f"settle:{reservation_id}", "kind": "settle", "task_id": r["task_id"], "attempt": r["attempt"], "reservation_id": reservation_id,
             "outcome": outcome, "error_code": error_code, "tokens_in": tokens_in, "tokens_out": tokens_out, "tokens_charged": charged,

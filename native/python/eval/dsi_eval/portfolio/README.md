@@ -17,6 +17,7 @@ For [#220](https://github.com/DeFiScoring/model/issues/220). It decides Go, Defe
 | `plan.py` | The plan that is sealed before a run: exact identities, rights, one budget for all arms, separate parties |
 | `observe.py` | Scores one answer: exact values, sources, receipts, dates, forbidden claims, abstention. Unknown is never zero |
 | `evaluate.py`, `verdict.py` | Gates per arm, paired comparisons with intervals and Holm's correction, and the verdict |
+| `study.py`, `acceptance.py` | Fixed-control evidence by role, calibration, repeatability, resource use and drift. See [the acceptance matrix](ACCEPTANCE.md) |
 | `successor.py` | Whether a new version may take the place of the accepted one, see below |
 | `retrieval_cases.py` | Fresh questions for a retriever, more than half of them without an answer |
 | `conduct_cases.py`, `conduct.py`, `conduct.v1.json` | Watches the form of replies, calls to tools, planted instructions and secrets. See below |
@@ -24,6 +25,25 @@ For [#220](https://github.com/DeFiScoring/model/issues/220). It decides Go, Defe
 | `receipt.py` | The aggregate receipt that may leave the evaluator, in the form that the model registry reads. No case names. `tests/portfolio/fixtures/` has an invented one |
 | `temporal.py`, `forecast.py`, `shift.py` | Leaks through time, walk-forward folds, calibration, cost of errors, drift |
 | `resources.py` | Latency, throughput, memory and swap against limits, at two loads or more |
+
+## Aggregate receipts
+
+Register a `dsi.portfolio-plan/2` with the exact `task_kind` and a `specialist_role` from the chosen capability. Older plans can still be scored and defer with `task_not_registered`. The held-out manifest's `content_digest` is the canonical digest of each exact scanned case text.
+
+Run the contamination scan with `scanned_at` between plan registration and the first measurement. Its checked corpus manifest must cover every arm's pinned corpus digest, either as an exact scanned corpus document or as the digest of the complete checked manifest. The same criteria age limit applies to the scan and the measurements. The custodian still owns the completeness and provenance of the inputs.
+
+Call `judge(..., profiles={evaluator_profile_digest: registry_profile_digest})` and keep its version 2 verdict with the plan, aggregate report and scan in the evaluator. Call `receipt(plan, report, verdict, arm, register=criteria, scan=scan)` after judgement. Use `receipts(..., arms, register=criteria, scan=scan)` for a batch. Both paths recalculate the criteria and join the selected arm to its exact report row. Expiry is measured completion plus the registered age limit. The export includes digests and aggregate denominators, gates, comparisons and observed use. Comparison arm labels are scoped digests.
+
+In the export, `profile` is the registry profile digest and `evaluator_profile` equals `parts.profile`. The evaluator's `candidate` digest uses the same canonical identity envelope as conduct reports. A deployment may inject an independent proof verifier both at judgement and at issuance. It must validate the exact subject, including the registry mapping, task, run and verdict, and return the same external proof digest. The bundled CLI supplies no verifier, so exports from its judgements remain `unverified` and any otherwise eligible `go` becomes `defer` at issuance. The version 2 seal provides deterministic integrity; a consumer still needs independent verification of the evidence.
+
+`receipt.linkage` displays version 1 as `legacy_unresolved`. Keep historical receipts for inspection. To roll back, disable version 2 issuance and retain both versions for audit. Reconcile evidence in the consumer before resuming any qualification workflow.
+
+The committed version 2 fixture is a test double with no qualification standing. From the evaluator directory, reproduce the issuance and timing checks with the locked environment.
+
+```bash
+uv run --locked python -m unittest tests.portfolio.test_receipt tests.portfolio.test_receipt_lineage
+uv run --locked python -m tests.portfolio.bench_receipt
+```
 
 ```bash
 python3 -m dsi_eval.portfolio check
@@ -114,3 +134,13 @@ The four sets share their templates, so they are not 360 independent questions. 
 - No model has run. No model is approved, so every capability that needs one is `unrun`.
 - No fresh private cases exist, and nobody has accepted the criteria or acts as second evaluator.
 - Observations come from the caller. This package checks their form and cannot know whether a run was real.
+
+Resource verdict v2 binds host, weights, registered runtime and profile digests,
+quantization, host fingerprint, context size and measurement policy before
+applying limits. Each load needs a distinct measurement ID and declared sample
+counts. TTFT and wall percentiles can be ordered only for the declared paired
+population. Optional GPU observations retain explicit coverage. A native trial
+receipt imported by the benchmark CLI is inspectable but cannot supply the
+missing registered scope and context on its own. The v1 inputs are still readable
+and defer if their identity linkage is missing. To roll back, keep these inputs
+for inspection and withhold the resource verdict.

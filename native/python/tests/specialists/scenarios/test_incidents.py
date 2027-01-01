@@ -156,6 +156,7 @@ def test_the_quiet_twin_gets_a_full_answer(name: str, world: Any) -> None:
     x = INCIDENTS[name]
     r = ask(world, x, x.quiet, x.normal)
     assert shown(r) == [x.normal[0]] and r["tool_receipts"][0]["status"] == "ok"
+    assert [c["mark"] for c in r["claims"]] == ["simulated" if x.kind == "scenario_result" else "calculated"]
     assert r["answer"]["gaps"] == [] and "incomplete_figures" not in r["uncertainty"]
 
 

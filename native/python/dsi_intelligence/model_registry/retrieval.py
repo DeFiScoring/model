@@ -15,7 +15,7 @@ from ..core.errors import fail
 from ..core.times import iso
 from ..inference.embedder import create_embedder
 from ..inference.reranker import create_reranker
-from .documents import Json
+from .documents import Json, scope_covers
 from .registry import Model, Registry
 
 
@@ -86,7 +86,12 @@ def connect(registry: Registry, m: Model, *, gateway: Any, task: Json, clock: Ca
 
     def refusals() -> list[str]:
         at = iso(clock())
-        return registry.run_refusals(m, at) if task_kind is None else registry.qualification(m, task_kind, at)[1]
+        if task_kind is None:
+            return registry.run_refusals(m, at)
+        if task.get("kind") != task_kind:
+            return ["qualification_task"]
+        statement, reasons = registry.qualification(m, task_kind, at)
+        return ["qualification_scope"] if statement and not scope_covers(statement["scope"], task) else reasons
 
     if why := refusals():
         fail("refused", "model_not_allowed", why[0])
@@ -95,6 +100,11 @@ def connect(registry: Registry, m: Model, *, gateway: Any, task: Json, clock: Ca
     p, asked = pin(m), _Asked(gateway, refusals)
     limits = {} if task_kind is None else {k: v for k, v in m.profile["retrieval"]["threshold"].items() if k in ("min_similarity", "min_rerank")}
     names = {"model_id": p["name"], "version": p["version"], "model_digest": p["model_digest"]}
+    how = settings(m)
     if m.kind == "rerank":
-        return create_reranker(gateway=asked, task=own, **names), limits
-    return create_embedder(gateway=asked, task=own, **names, dim=p["dim"], query_prefix=m.profile["retrieval"]["query_prefix"]), limits
+        port = create_reranker(gateway=asked, task=own, **names)
+    else:
+        port = create_embedder(gateway=asked, task=own, **names, dim=p["dim"], query_prefix=how["query_prefix"])
+    port.retrieval_profile = {"pin": p, "settings": how, "task_kind": task_kind, "index_digest": index_digest(m) if m.kind == "embed" else None}
+    port.check_standing = asked._ask
+    return port, limits

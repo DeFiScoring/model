@@ -10,7 +10,7 @@ from ...core.errors import EXIT, fail
 from ...core.options import parse
 
 NAME = "lab"
-SUMMARY = "Research experiments on made-up data: families | run FAMILY [--seed S] [--json] | survivorship [--seed S] | requirements"
+SUMMARY = "Research on made-up data: families | run FAMILY [--seed S] [--json] | survivorship [--seed S] | factors [--seed S] [--json] | requirements"
 
 
 def run(argv: Sequence[str], io: Any) -> int:
@@ -29,8 +29,11 @@ def run(argv: Sequence[str], io: Any) -> int:
         case ["survivorship"]:
             d = dataset("wind-down", v.get("seed", "lab-1"))
             io.out(_two(run_experiment(d), run_experiment(survivors_only(d)), NOTICE))
+        case ["factors"]:
+            r = _factors(v.get("seed", "lab-1"))
+            io.out(pretty(r) if v.get("json") else _factor_text(r))
         case _:
-            fail("usage", "unknown_action", "families | run FAMILY | survivorship | requirements")
+            fail("usage", "unknown_action", "families | run FAMILY | survivorship | factors | requirements")
     return EXIT["ok"]
 
 
@@ -38,8 +41,9 @@ def _text(r: dict[str, Any], notice: str) -> str:
     lines = [notice, f"{r['family']}, seed {r['seed']}, {r['examples']} examples, digest {r['digest'][:12]}", ""]
     for name, m in r["models"].items():
         lines.append(f"{name}: {r['measure']} {m[r['measure']]}, abstained {m['abstained']} of {m['n']}, {m['verdict']}")
-        if g := m["gain_over_best_baseline"]:
-            lines.append(f"  gain over {r['best_baseline']}: {g['mean']} (95% interval {g['low']} to {g['high']}, {g['groups']} groups)")
+        if g := m["gain_over_reference"]:
+            uncertainty = f"95% interval {g['low']} to {g['high']}" if g["low"] is not None else "insufficient independent evidence"
+            lines.append(f"  gain over {r['reference_baseline']}: {g['mean']} ({uncertainty}, {g['effective_clusters']} effective clusters)")
     s = r["survivorship"]
     if s["status"] == "checked":
         lines.append(f"Cohort: {s['entities']} entities, {s['ended']} of them ended, {s['with_example']} of {s['expected']} dates have an example")
@@ -54,7 +58,31 @@ def _two(whole: dict[str, Any], cleaned: dict[str, Any], notice: str) -> str:
     lines = [notice, f"wind-down, seed {whole['seed']}: the same history with and without the entities that ended", ""]
     for name, r in (("all entities", whole), ("survivors only, which is the mistake", cleaned)):
         m = r["models"]["logistic"]
-        g, sides = m["gain_over_best_baseline"], m["ended_and_living"]
-        lines.append(f"{name}: brier {m['brier']}, gain {g['mean']} ({g['low']} to {g['high']}), {m['verdict']}")
+        g, sides = m["gain_over_reference"], m["ended_and_living"]
+        lines.append(f"{name}: brier {m['brier']}, gain {g['mean']}, {m['verdict']}")
         lines += [f"  {k}: brier {x['error']} on {x['n']} rows" for k, x in sides.items() if x["n"]]
+    return "\n".join(lines) + "\n"
+
+
+def _factors(seed: str) -> dict[str, Any]:
+    from .factors import freeze, run_study
+    from .synthetic import factor_history
+
+    h = factor_history(seed)
+    d = h["data"]
+    study = freeze(h["plan"], manifest=d["manifest"], cohort=d["cohort"], times=d["times"], until=d["until"])
+    return run_study(d, study, frozen_digest=study["digest"])
+
+
+def _factor_text(r: dict[str, Any]) -> str:
+    lines = [r["notice"], f"{r['id']}, {r['tests']} factors tried, {len(r['dropped'])} of them dropped, digest {r['digest'][:12]}", ""]
+    for name, f in r["factors"].items():
+        if "mean" not in f:
+            lines.append(f"{name}: {f['verdict']}, {f['dates']} dates")
+            continue
+        i = f["interval"]
+        lines.append(f"{name}: {f['verdict']}, mean rank relation {f['mean']} ({i['low']} to {i['high']}), corrected chance {f['corrected_chance']}")
+        lines.append(f"  the others explain {f['explained_by_the_others']} of it; beyond the last outcome {f['beyond_the_last_outcome']}")
+        if "fewer_entities" in f:
+            lines.append(f"  lost at {f['fewer_entities']['lost_at']} entities" if f["fewer_entities"]["lost_at"] else "  still shown on the smallest part")
     return "\n".join(lines) + "\n"

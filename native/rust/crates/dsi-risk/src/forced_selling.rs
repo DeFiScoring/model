@@ -13,16 +13,16 @@
 //!    no price is made up for it.
 //!
 //! This is a scenario. It carries no probability.
+pub use crate::cascade::MAX_ROUNDS;
 use crate::cascade::Oracle;
 use crate::liquidity::{Level, book};
 use crate::{Result, need, one_or_less};
 use dsi_replay::rational::Rat;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 
 /// Name of the calculation.
 pub const METHOD: &str = "forced-selling/1";
-/// Limit of the calculation.
-pub const MAX_ROUNDS: u32 = 1_000;
 
 /// One borrower with units of the one asset.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -80,20 +80,18 @@ pub struct Outcome {
 }
 
 /// Takes the best bids first and uses them up. Gives the proceeds and the units without a bid.
-fn sell(bids: &mut Vec<Level>, mut units: Rat) -> (Rat, Rat) {
+fn sell(bids: &mut VecDeque<Level>, mut units: Rat) -> (Rat, Rat) {
     let mut proceeds = Rat::zero();
-    let mut used = 0;
-    for b in bids.iter_mut() {
-        let part = units.clone().min(b.size.clone());
-        proceeds = &proceeds + &(&part * &b.price);
+    while units.is_positive() {
+        let Some(bid) = bids.front_mut() else { break };
+        let part = units.clone().min(bid.size.clone());
+        proceeds = &proceeds + &(&part * &bid.price);
         units = &units - &part;
-        b.size = &b.size - &part;
-        if !b.size.is_zero() {
-            break;
+        bid.size = &bid.size - &part;
+        if bid.size.is_zero() {
+            bids.pop_front();
         }
-        used += 1;
     }
-    bids.drain(..used);
     (proceeds, units)
 }
 
@@ -112,7 +110,7 @@ pub fn forced_selling(s: &Scenario) -> Result<Outcome> {
             && p.close_factor.is_positive()
     };
     need(one_or_less(&s.shock) && s.positions.iter().all(sound), "position_malformed")?;
-    let mut bids = book(&s.bids);
+    let mut bids = VecDeque::from(book(&s.bids));
     let mut all = s.positions.clone();
     let mut price = if s.oracle == Oracle::Live { &s.price * &(&Rat::one() - &s.shock) } else { s.price.clone() };
     let zero = Rat::zero;
@@ -151,7 +149,7 @@ pub fn forced_selling(s: &Scenario) -> Result<Outcome> {
         out.proceeds = &out.proceeds + &proceeds;
         out.units_sold = &out.units_sold + &(&taken - &unsold);
         out.units_unsold = &out.units_unsold + &unsold;
-        let best = bids.first().map(|b| b.price.clone());
+        let best = bids.front().map(|b| b.price.clone());
         match (s.oracle, best) {
             _ if unsold.is_positive() => out.status = "book_exhausted",
             (Oracle::Live, None) => out.status = "book_exhausted",

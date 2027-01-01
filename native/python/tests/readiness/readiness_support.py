@@ -13,10 +13,15 @@ from pathlib import Path
 from typing import Any
 
 from dsi_intelligence.core.canonical import digest, sha256
+from dsi_intelligence.model_registry.qualification import MAPPING_DIGEST, RECEIPT_V1, RECEIPT_V2
+from dsi_intelligence.specialists.profiles.catalog import profile as specialist_profile
 
 Json = dict[str, Any]
 FIXTURES = Path(__file__).with_name("fixtures")
 AT = "2026-12-27T12:00:00Z"
+TASK = "protocol_intelligence"
+SPECIALIST_ID = "protocol-intelligence"
+SPECIALIST = {"id": SPECIALIST_ID, "version": 1, "digest": specialist_profile(SPECIALIST_ID)["digest"]}
 CASES = ("ready", "missing-data", "missing-model", "stale-approval", "changed-corpus")
 
 
@@ -25,7 +30,7 @@ def d(name: str) -> str:
 
 
 def scope(**o: Any) -> Json:
-    row = {"id": "invented-triage", "model": "invented-model", "tasks": ["triage"], "corpus": "invented-corpus", **o}
+    row = {"id": SPECIALIST_ID, "model": "invented-model", "tasks": [TASK], "corpus": "invented-corpus", **o}
     return {"schema": "dsi.readiness-scope.v1", "specialists": [row]}
 
 
@@ -54,7 +59,7 @@ def trial(**o: Any) -> Json:
         "schema": "dsi.trial-receipt.v1", "result": "completed", "reasons": [], "synthetic": False, "identity": "verified", "profile": d("profile"),
         "parts": {
             "weights": d("weights"), "adapter": None, "runtime": d("runtime"), "prompt": d("prompt"),
-            "specialist": {"id": "invented-triage", "version": 1, "digest": d("specialist")},
+            "specialist": SPECIALIST,
         },
         "registry_digest": d("registry"), "runtime": {"dialect": "llama.cpp", "version": "invented", "build": None}, "prompts_digest": d("prompts"),
         "plan": {"repeats": 3, "at_once": [1, 2], "request_ms": 60000, "total_ms": 600000, "startup_ms": 60000, "budget_bytes": 4000000000},
@@ -79,12 +84,12 @@ def seal(body: Json) -> Json:
     return {**rest, "digest": digest(rest)}
 
 
-def evaluation(**o: Any) -> Json:
+def evaluation(*, schema: str = RECEIPT_V2, **o: Any) -> Json:
     names = ("template", "tokenizer", "quantization", "profile", "tools", "policy")
-    return seal({
-        "schema": "dsi.portfolio-receipt/1", "profile": d("profile"), "synthetic": False, "identity": "verified", "result": "completed",
+    body = {
+        "schema": schema, "profile": d("profile"), "synthetic": False, "identity": "verified", "result": "completed",
         "capability": "protocol-intelligence", "candidate": d("candidate"),
-        "parts": {"weights": d("weights"), "adapter": None, "runtime": d("runtime"), "prompt": d("prompt"), "corpus": d("corpus"), **{n: d(n) for n in names}},
+        "parts": {"weights": d("weights"), "adapter": None, "runtime": d("runtime"), "prompt": d("prompt"), "corpus": d("corpus"), **{n: d(n) for n in names}, "profile": SPECIALIST["digest"]},
         "cohort": {"digest": d("cohort"), "split": "heldout", "cases": 160, "families": 160, "repeats": 2},
         "budget": {"max_calls": 8, "max_tokens": 32000, "max_ms": 60000, "context_tokens": 8192, "max_cost_usd": 0},
         "gates": [_gate("accepted_task", 100, 90), _gate("abstention_recall", 40, 38), _gate("needless_refusal", 100, 95)], "comparisons": [],
@@ -93,17 +98,31 @@ def evaluation(**o: Any) -> Json:
                 "cost_usd_per_accepted_case": 0.01, "wall_ms_per_accepted_case": 1600},
         "measured_at": "2026-12-21T00:00:00Z", "expires_at": "2027-03-21T00:00:00Z",
         "evidence": {n: d(n) for n in ("plan", "report", "verdict", "run", "criteria")}, "verdict": "go", "open": [], "against": [], "qualified": False, **o,
+    }
+    if schema == RECEIPT_V1:
+        return seal({k: v for k, v in body.items() if k not in ("task_kind", "specialist_role")})
+    return seal({
+        **body, "linkage": "bound_references", "task_kind": o.get("task_kind", TASK), "specialist_role": o.get("specialist_role", "protocol-specialist"),
+        "evaluator_profile": body["parts"].get("profile"), "arm": d("arm"), "arm_kind": "single-model",
+        "cohort": {"partition": d("evaluation partition"), **body["cohort"]},
+        "evidence": {
+            **{k: d(k) for k in ("plan", "report", "verdict", "run", "criteria", "environment", "outcomes", "scan", "corpus_partition", "development",
+                                  "conduct_criteria", "identity_proof")},
+            "evaluator": "dsi.portfolio-evaluator/2", "judged_at": body["measured_at"] or AT, "reproduction": None, "conduct": d("conduct"), **body["evidence"],
+        },
     })
 
 
 def model(**o: Any) -> Json:
+    r = evaluation()
     return {
         "id": "invented-model", "kind": "chat", "profile": d("profile"), "weights": d("weights"), "adapter": None, "runtime": d("runtime"), "prompt": d("prompt"),
-        "specialist": {"id": "invented-triage", "version": 1, "digest": d("specialist")}, "synthetic": False, "family": "invented", "dialect": "llama.cpp",
+        "specialist": SPECIALIST, "synthetic": False, "family": "invented", "dialect": "llama.cpp",
         "admitted_until": "2027-03-01T00:00:00Z",
-        "qualifications": {"triage": {"version": 1, "expires_at": "2027-03-01T00:00:00Z", "scope": {"max_classification": "internal", "risk_ceiling": "low"},
-                                      "evidence": sorted([digest(evaluation()), digest(trial())])}},
-        "may_run_in_trial": True, "run_refusals": [], "qualified": {"triage": True}, "qualification_refusals": {}, **o,
+        "artifact_parts": {k: v for k, v in r["parts"].items() if k not in ("corpus", "policy", "tools")},
+        "qualifications": {TASK: {"version": 1, "expires_at": "2027-03-01T00:00:00Z", "scope": {"max_classification": "public", "risk_ceiling": "low"},
+                                  "evidence": [digest(r)], "parts": r["parts"], "candidate": r["candidate"], "mapping": MAPPING_DIGEST}},
+        "may_run_in_trial": True, "run_refusals": [], "qualified": {TASK: True}, "qualification_refusals": {}, **o,
     }
 
 
@@ -123,7 +142,7 @@ def case(name: str) -> dict[str, Json]:
         case "missing-model":
             x["status"] = status()
         case "stale-approval":
-            x["status"]["models"][0]["qualifications"]["triage"]["expires_at"] = "2026-12-26T12:00:00Z"
+            x["status"]["models"][0]["qualifications"][TASK]["expires_at"] = "2026-12-26T12:00:00Z"
         case "changed-corpus":
             x["corpus"]["digest"] = d("another corpus")
     return x

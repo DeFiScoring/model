@@ -355,7 +355,8 @@ pub fn trust_policy(keys: &Keys) -> Value {
         |who: &str, key: &str| json!({ "principals": [who], "audiences": ["scheduler", "review"], "keys": [key_entry(&format!("key-{key}"), &keys[key])] });
     let operation = |o: &dsi_policy::trust::Rule| {
         let roles = if o.person { vec!["human-owner"] } else { vec![REVIEWER, "test-simulation-engineer", "security-reviewer"] };
-        (o.name.to_owned(), json!({ "reviewer_roles": roles, "purposes": ["delivery", "recovery", "submit"], "max_age_ms": HOUR, "max_run_ms": MINUTE }))
+        let purposes = dsi_policy::trust::scoped_purpose(o.name).map_or_else(|| vec!["delivery", "recovery", "submit"], |p| vec![p]);
+        (o.name.to_owned(), json!({ "reviewer_roles": roles, "purposes": purposes, "max_age_ms": HOUR, "max_run_ms": MINUTE }))
     };
     json!({
         "schema": "dsi.trust-policy.v1", "epoch": 1, "environment": "test",

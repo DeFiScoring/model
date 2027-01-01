@@ -22,7 +22,7 @@ def help_of(name: str) -> str:
 
 def test_every_command_and_option_of_the_guide_exists() -> None:
     lines = re.findall(r"dsi-intelligence ([a-z]+) ([a-z]+)([^\n`]*)", GUIDE)
-    assert len(lines) == 11
+    assert len(lines) == 13
     for name, verb, rest in lines:
         text = help_of(name)
         assert re.search(rf"\b{verb}\b", text), f"{name} {verb}"

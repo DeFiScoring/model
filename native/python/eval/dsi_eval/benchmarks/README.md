@@ -12,21 +12,33 @@ Run them in `native/python/eval`.
 |---|---|
 | `python3 -m dsi_eval.benchmarks feasibility` | Which candidate fits which machine, by estimate |
 | `python3 -m dsi_eval.benchmarks plan` | Every planned trial with its refusals. No row is a result |
-| `python3 -m dsi_eval.benchmarks trial FILE.json` | Checks a trial. No runtime is connected yet ([#120](https://github.com/DeFiScoring/model/issues/120)), so it writes an `unrun` row and exits with 6 |
+| `python3 -m dsi_eval.benchmarks trial FILE.json` | Checks a proposed trial and returns its refusal or an `unrun` row |
+| `python3 -m dsi_eval.benchmarks trial RECEIPT.json --process PROCESS.json` | Checks the native trial receipt named by `trial_receipt_digest` in the process configuration |
 | `python3 -m dsi_eval.benchmarks report` | The scaling report. All inputs are assumed |
 | `python3 -m dsi_eval.benchmarks stress` | Seeded Monte Carlo against the closed form |
 | `python3 -m dsi_eval.benchmarks inventory [DIR ...]` | Processor, memory, accelerators, installed runtimes and model files. A file that it finds is not approved by that |
-| `python3 -m dsi_eval.benchmarks runtime SPEC.json` | The path of a local runtime with random weights. Unavailable until [#120](https://github.com/DeFiScoring/model/issues/120) connects one |
-| `python3 -m dsi_eval.benchmarks reliability SPEC.json` | 15 checks of that runtime. Unavailable too |
+| `python3 -m dsi_eval.benchmarks runtime SPEC.json --process PROCESS.json` | Stand-in generation through the installed gateway |
+| `python3 -m dsi_eval.benchmarks reliability SPEC.json --process PROCESS.json` | Installed gateway with overflow and cancellation probes |
 | `python3 -m dsi_eval.benchmarks search [FILES ...] -- COMMAND` | A repository question as a whole process. The command gets each job as JSON in its last argument |
-| `python3 -m dsi_eval.benchmarks rates` | Reservations and checked answers per second and minute. Unavailable until [#119](https://github.com/DeFiScoring/model/issues/119) connects the meter and the assistant |
-| `python3 -m dsi_eval.benchmarks specialists` | One model against routed specialists. Unavailable until #119 connects the assistant |
+| `python3 -m dsi_eval.benchmarks rates SPEC.json --process PROCESS.json` | Installed assistant and meter with scripted responses |
+| `python3 -m dsi_eval.benchmarks specialists SPEC.json --process PROCESS.json` | Scripted fixture checks through the native assistant |
+| `python3 -m dsi_eval.benchmarks mixed SPEC.json --process PROCESS.json` | [Seeded mixed specialist workload](MIXED.md) |
 | `python3 -m dsi_eval.benchmarks.measure run --runs 20 --input FILE -- COMMAND` | Measures a command at one and at two times the load |
 | `python3 -m dsi_eval.benchmarks.anomaly_run LOG --revision SHA --toolchain TEXT --seconds N` | Whether the whole anomaly benchmark ran, from the log of a release test run. See [the anomaly guide](../../../../../migration/domain/monitoring/README.md) |
 | `python3 -m dsi_eval.benchmarks.anomaly_release SUMMARY` | Whether that version meets the proposed release limits, and what got worse. See [below](#release-limits-of-the-anomaly-classifier) |
 | `python3 -m dsi_eval.benchmarks.measure compare A.json B.json` | Ratios, for equal work on an equal host only |
 
 "Unavailable" ends with exit code 6 and gives no numbers. The runtime, meter, assistant and search are parameters of the functions. A result made with a stub says `stub: true`.
+
+Use the locked installation from `native/python` for the worker and the independent environment from `native/python/eval` for the evaluator. From `native/python/eval`, identify the executable, worker and installed package before reviewing the resulting process pins:
+
+```sh
+../.venv/bin/python -I adapters/benchmark_runtime.py --identify > process.json
+printf '%s\n' '{"synthetic":true,"parallel":2,"requests":4,"context_tokens":2048}' > control.json
+python3 -m dsi_eval.benchmarks runtime control.json --process process.json
+```
+
+The other connected controls use the same process pins. The process reply carries worker wall time, process CPU time, the affinity count and process RSS high-water mark. The evaluator measures subprocess round-trip time independently. Native trial imports retain the measured trial's artefact and runtime references and observed load statistics. The importer's resource measurements describe the receipt checker. Resource admission still needs registered measurement policy, context and hardware coverage for the trial itself. A GPU peak stays unknown when there is no device sampler.
 
 `adapters/repository_search.py` answers the jobs of `search` with the native assistant and the Go index, without a model. Run it from `native/python/eval`, with the Python of the runtime (see `../../README.md`) and a built `dsi-engineering`:
 
@@ -48,9 +60,16 @@ python3 -m dsi_eval.benchmarks search 500 -- ../.venv/bin/python adapters/reposi
 - A run is one whole process, with its start. Time and memory come from the system, not from the command.
 - p50 and p95 are nearest rank, over completed runs only. With fewer than 20 runs, p95 is the slowest run.
 - Failed, timed out and cancelled runs have their own counts. A command that is not there gives an `unrun` row with empty numbers.
+- Host reports distinguish visible CPUs from the readable cgroup quota. Integer parallelism is capped by the quota rounded up. The quota still bounds sustained CPU time when it is fractional.
 - Throughput includes the small starter process of each run.
 - Peak memory cannot be seen below the size of that starter, about 11 MB. Then the row says so and gives no number.
 - The caller marks a stub with `--stub`. A stub is never compared with a real run. Different inputs, results, loads or hosts are refused too.
+
+## Accounting benchmark
+
+`python3 -m tests.benchmarks.cost_load 1000 2000` measures cost aggregation against an exact fixture with one failed attempt, one completed attempt and one independent review per task. The accounting indexes completed attempts once and reuses the index for review and cost validation. The result digest is comparable across implementations.
+
+The accounting optionally accepts an explicit `tokens_micros_per_million` tariff. It includes all charged tokens, including failed attempts. Missing token charges keep the total unknown when that tariff applies. A measured cost per accepted task requires both complete cost inputs and independent acceptance evidence. The scripted native worker's fixture checks provide neither.
 
 ## Old JavaScript and new Python
 
@@ -145,3 +164,37 @@ The four sets after `dev` hold 123 families. A family counts as a whole, because
 - The weakest places stay visible in `families_not_clean`. `every_feed_dark` and `reorg_one_report` are never found, and of the reports in sources with random gaps 4 of 22 are right.
 - Six reports are still not covered by the run: four other methods, the comparison of estimators and the finality study.
 - All data is invented. No real incident was tested.
+
+## Installed native process controls
+
+From `native/python/eval`, use an explicitly installed runtime Python to identify
+its package and the worker. Use that same executable for the invocation.
+
+```sh
+/path/to/installed/python -I adapters/benchmark_runtime.py --identify > process.json
+python -m dsi_eval.benchmarks runtime synthetic.json --process process.json
+python -m dsi_eval.benchmarks reliability synthetic.json --process process.json
+python -m dsi_eval.benchmarks rates synthetic.json --process process.json
+python -m dsi_eval.benchmarks specialists synthetic.json --process process.json
+```
+
+A sample `synthetic.json` is
+`{"synthetic":true,"requests":6,"parallel":2,"context_tokens":2048}`.
+The runtime exercises the real gateway with a scripted provider. The rates and
+specialist controls also run the installed assistant's evidence and receipt
+checks. Reliability exercises cancellation and an oversized prompt. The external
+clock covers process startup and reply validation. Worker elapsed time and Linux
+process high-water RSS have their own fields. GPU coverage is unknown. Every
+control has null independent acceptance and unit cost.
+
+For an existing versioned trial receipt, set `trial_receipt_digest` in the
+process file to its canonical document digest. Run
+`python -m dsi_eval.benchmarks trial RECEIPT.json --process process.json`.
+Native schema checks, cleanup rules, load counts and distributions are validated
+in the worker. Import preserves the receipt source and offers inspection only.
+The current trial format does not bind the registered benchmark context,
+quantization, host identity and measurement policy for a resource admission.
+The CLI with no process retains its unavailable or unrun behavior.
+
+Rollback removes the optional process flags. Qualified or random-weight
+experiments still use their separately authorized native trial entry point.

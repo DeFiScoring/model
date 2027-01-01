@@ -42,7 +42,8 @@ func Excluded(path string) bool {
 }
 
 var codeFile = jsre.Compile(`\.(?:mjs|cjs|js|ts|jsx|tsx)$`, "")
-var testFile = jsre.Compile(`(?:^|/)(?:tests?|__tests__)/|\.(?:test|spec)\.[a-z]+$`, "")
+var nativeSource = jsre.Compile(`\.(?:go|py|rs)$`, "")
+var testFile = jsre.Compile(`(?:^|/)(?:tests?|__tests__)/|\.(?:test|spec)\.[a-z]+$|_test\.go$|(?:^|/)(?:test_[^/]*|[^/]*_test|conftest)\.py$`, "")
 var migrationFile = jsre.Compile(`(?:^|/)migrations/.*\.sql$`, "")
 var decisionFile = jsre.Compile(`(?:^|/)(?:adrs?|decisions)/[^/]+\.md$|(?:^|/)adr-?\d+[^/]*\.md$`, "i")
 var manifestFile = jsre.Compile(`(?:^|/)(?:package\.json|wrangler\.jsonc?)$`, "")
@@ -65,7 +66,7 @@ func roleOf(path string) string {
 		return "workflow"
 	case manifestFile.Test(p):
 		return "manifest"
-	case codeFile.Test(p) || strings.HasSuffix(p, ".sql"):
+	case codeFile.Test(p) || nativeSource.Test(p) || strings.HasSuffix(p, ".sql"):
 		return "source"
 	}
 	return "other"
@@ -688,8 +689,13 @@ func ReadRepository(ctx context.Context, o ReadOptions) (*Facts, error) {
 		}
 		x := file{e.Path, FileFact{e.OID, e.Bytes, roleOf(e.Path)}}
 		if o.Index != nil {
-			if r := o.Index.Files[e.Path].Role; r != nil {
-				x.Role = *r
+			if indexed, ok := o.Index.Files[e.Path]; ok {
+				if indexed.Blob != e.OID || indexed.Bytes != e.Bytes {
+					return nil, wire.Fail(wire.Drift, "index_blob_mismatch")
+				}
+				if indexed.Role != nil {
+					x.Role = *indexed.Role
+				}
 			}
 		}
 		d.Files[e.Path] = x.FileFact
@@ -764,10 +770,18 @@ func ReadRepository(ctx context.Context, o ReadOptions) (*Facts, error) {
 
 // addIndex takes what planning may show. An index can hold files that planning must not show.
 func (d *FactsData) addIndex(x *Index) {
-	known := func(path string) bool { _, ok := d.Files[path]; return path == "" || ok }
+	excluded := map[string]bool{}
+	for _, e := range x.Excluded {
+		excluded[e.Path] = true
+	}
+	known := func(path string) bool {
+		_, onDisk := d.Files[path]
+		_, indexed := x.Files[path]
+		return path == "" || onDisk && indexed && !excluded[path]
+	}
 	d.Symbols, d.Routes, d.Tables, d.Edges = []Symbol{}, []RouteFact{}, []TableFact{}, []FileEdge{}
 	for _, s := range x.Symbols {
-		if known(s.Path) {
+		if s.Path != "" && known(s.Path) {
 			d.Symbols = append(d.Symbols, s)
 		}
 	}

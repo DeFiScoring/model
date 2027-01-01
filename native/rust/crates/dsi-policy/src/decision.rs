@@ -5,7 +5,7 @@
 use crate::envelope::{AUTHORIZATION, keyid_of, open};
 use crate::principals::Kind;
 use crate::shapes::{as_count, has_exact_keys, is_digest, is_id, is_repo, is_revision, strings, valid};
-use crate::trust::{Rule, Trust, assurance, rule};
+use crate::trust::{Rule, Trust, assurance, rule, scoped_purpose};
 use dsi_contracts::digest;
 use dsi_contracts::time::utc_millis;
 use serde_json::{Value, json};
@@ -88,6 +88,8 @@ impl Request {
     /// The same check for a request that Rust code has put together.
     pub fn is_valid(&self) -> bool {
         rule(&self.operation).is_some_and(|o| o.audience == self.audience && o.subjects.contains(&self.subject_kind.as_str()))
+            && scoped_purpose(&self.operation)
+                .is_none_or(|purpose| self.purpose == purpose && self.patch_digest.is_none() && self.input_digest == self.subject_digest)
             && is_purpose(&self.purpose)
             && is_id(&self.actor)
             && is_id(&self.task_id)
@@ -141,6 +143,9 @@ pub fn statement_for(r: &Request, issuer: &str, issues: &[i64], trust: &Trust, a
     d["subject"] = json!({ "kind": r.subject_kind, "digest": r.subject_digest });
     d["policy_digest"] = json!(trust.digest);
     let mut v = json!({ "schema": "dsi.authorization.v1", "issuer": issuer, "issues": issues, "trust_epoch": trust.epoch, "authority_epoch": authority_epoch, "decision": d });
+    if scoped_purpose(&r.operation).is_some() {
+        v["authors"] = json!(r.authors);
+    }
     for (k, _) in BOUND {
         v[k] = r.field(k);
     }
@@ -150,6 +155,9 @@ pub fn statement_for(r: &Request, issuer: &str, issues: &[i64], trust: &Trust, a
 fn well_formed(s: &Value) -> bool {
     let mut keys = vec!["schema", "issuer", "issues", "trust_epoch", "authority_epoch", "decision"];
     keys.extend(BOUND.map(|b| b.0));
+    if s["operation"].as_str().and_then(scoped_purpose).is_some() {
+        keys.push("authors");
+    }
     has_exact_keys(s, &keys)
         && s["schema"] == "dsi.authorization.v1"
         && as_count(&s["trust_epoch"]).is_some()
@@ -294,6 +302,12 @@ pub fn check_decision<E>(envelope: &Value, request: &Request, c: &Context<'_, E>
         return no("reviewer_not_allowed");
     }
     // An unregistered author could be the reviewer under another name.
+    // The host may add authors found in the duties ledger. It cannot remove a name covered by the signature.
+    if scoped_purpose(&request.operation).is_some()
+        && !strings(&s["authors"]).is_some_and(|authors| !authors.is_empty() && authors.iter().all(|author| request.authors.iter().any(|a| a == author)))
+    {
+        return no("author_unknown");
+    }
     let others = || request.authors.iter().chain([&request.actor]);
     if others().any(|x| c.trust.identity_of(x).is_none()) {
         return no("author_unknown");

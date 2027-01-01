@@ -13,7 +13,7 @@ from typing import Any
 
 from ..core.canonical import CanonicalError, loads, pretty
 from ..core.errors import DsiError, fail
-from . import rates, runtime, search, specialists
+from . import mixed, native, rates, runtime, search, specialists
 from .inventory import inventory
 from .reliability import reliability
 from .scaling import load_scenario, report, throughput
@@ -25,10 +25,13 @@ USAGE = """usage: python3 -m dsi_eval.benchmarks ACTION
   inventory [DIR ...]                            what this machine has
   feasibility | plan | trial FILE.json           candidates and machines, by estimate
   report | stress | throughput                   scaling, from assumed inputs
-  runtime SPEC.json | reliability SPEC.json      a local runtime with random weights
+  runtime SPEC.json | reliability SPEC.json      report missing runtime adapter
   search [FILES ...] -- COMMAND                  a repository question as a whole process
   search --clone DIR --repo OWNER/NAME --revision SHA --home DIR -- COMMAND
   rates [RUNS] | specialists                     the meter and the assistant
+  runtime | reliability | rates | specialists SPEC.json --process PROCESS.json
+  mixed SPEC.json --process PROCESS.json         replay frozen synthetic arrivals
+  trial RECEIPT.json --process PROCESS.json      check a pinned native trial receipt
 """
 
 
@@ -96,8 +99,12 @@ def _search(argv: Sequence[str]) -> dict[str, Any]:
 
 
 def _connected(argv: Sequence[str]) -> dict[str, Any] | None:
-    """Actions that need a runtime, a meter or an assistant. #119, #120 and #121 pass them in; here none is connected."""
+    """Run an explicitly supplied process adapter or return an unavailable result."""
     match argv:
+        case ["mixed", file, "--process", process]:
+            return mixed.run(dict(_spec(file)), process)
+        case [action, file, "--process", process] if action in native.ACTIONS:
+            return native.run(action, process, dict(_spec(file)))
         case ["inventory", *folders]:
             return inventory(folders)
         case ["runtime", file]:

@@ -16,6 +16,8 @@
     "workflow": "^\\.github/workflows/[^/]+\\.ya?ml$",
     "python": "\\.py$",
     "rust": "\\.rs$",
+    "go": "\\.go$",
+    "go-mod": "(?:^|/)go\\.mod$",
     "cargo": "(?:^|/)Cargo\\.toml$",
     "manifest": "(?:^|/)(?:package\\.json|wrangler\\.jsonc?)$"
   }
