@@ -55,6 +55,7 @@ DENY_BROKER = SimpleNamespace(authorize=lambda _permission: None)
 _TASK_ID = re.compile(r"[a-z][a-z0-9]*(?:[._:-][A-Za-z0-9]+)*")
 _REQUEST_FIELDS = ("messages", "max_output_tokens", "schema", "seed", "stop", "temperature", "timeout_ms", "allow_truncated")
 _STOPS = ("cancelled", "timeout", "halted")
+_CALLER_CLEANUP_SECONDS = 0.05
 _FENCED = js(r"^```(?:json)?\n([\s\S]*)\n```$")
 #: No tokenizer in use puts this many bytes into one token.
 _MAX_TOKEN_BYTES = 256
@@ -771,7 +772,7 @@ class Gateway:
     ) -> dict[str, Any]:
         """Run local embeddings with an optional remaining allowance and live qualification check."""
         what = _Reading("embed", "embedding", "embeddings")
-        return await self._own(lambda own: self._read(what, task, model_id, None, texts, timeout_ms, own, token_budget, check_qualification), signal)
+        return await self._numeric(what, task, model_id, None, texts, timeout_ms, signal, token_budget, check_qualification)
 
     async def rerank(
         self, task: dict[str, Any], *, model_id: str, query: str, texts: Sequence[str], timeout_ms: int = 60_000, signal: CancelToken | None = None,
@@ -779,11 +780,27 @@ class Gateway:
     ) -> dict[str, Any]:
         """One score for each text, in the order of the texts, under the same checks. Scores of two models cannot be compared."""
         what = _Reading("rerank", "reranking", "reranking")
-        return await self._own(lambda own: self._read(what, task, model_id, query, texts, timeout_ms, own, token_budget, check_qualification), signal)
+        return await self._numeric(what, task, model_id, query, texts, timeout_ms, signal, token_budget, check_qualification)
+
+    async def _numeric(
+        self, what: _Reading, task: Any, model_id: str, query: Any, texts: Any, timeout_ms: Any, signal: CancelToken | None,
+        token_budget: int | None, check_qualification: Callable[[], Any] | None,
+    ) -> dict[str, Any]:
+        work = _NumericWork()
+        try:
+            return await self._own(
+                lambda own: self._read(what, task, model_id, query, texts, timeout_ms, own, token_budget, check_qualification, work), signal,
+            )
+        except asyncio.CancelledError:
+            # Give cooperative transports a bounded chance to close on direct Task.cancel().
+            # A backend that keeps running still owns its slot until its completion callback.
+            if work.task is not None and work.active():
+                await asyncio.wait({work.task}, timeout=_CALLER_CLEANUP_SECONDS)
+            raise
 
     async def _read(
         self, what: _Reading, task: Any, model_id: str, query: Any, texts: Any, timeout_ms: Any, signal: CancelToken,
-        token_budget: int | None, check_qualification: Callable[[], Any] | None,
+        token_budget: int | None, check_qualification: Callable[[], Any] | None, work: _NumericWork,
     ) -> dict[str, Any]:
         t0 = self._now()
         if not isinstance(model_id, str):
@@ -822,7 +839,6 @@ class Gateway:
         if remaining <= 0:
             return _refused(failure("timeout"))
         limit = _Limit(self._stop_all, remaining, signal)
-        work = _NumericWork()
         self._embedding += 1
         try:
             return await self._read_now(

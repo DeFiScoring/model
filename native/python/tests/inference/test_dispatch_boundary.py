@@ -326,8 +326,9 @@ async def test_numeric_withholds_a_reply_after_model_revocation(port: str) -> No
     clean(f.meter)
 
 
+@pytest.mark.parametrize("cancel_task", [False, True])
 @in_loop
-async def test_cancelled_numeric_call_holds_its_slot_and_charges_once_until_provider_exits() -> None:
+async def test_cancelled_numeric_call_holds_its_slot_and_charges_once_until_provider_exits(cancel_task: bool) -> None:
     signal = CancelToken()
     entered, finish = asyncio.Event(), asyncio.Event()
     b, p = Granting(), scripted()
@@ -342,15 +343,20 @@ async def test_cancelled_numeric_call_holds_its_slot_and_charges_once_until_prov
     pending = asyncio.create_task(f.gateway.embed(task(), model_id="tiny", texts=["a"], signal=signal))
     try:
         await asyncio.wait_for(entered.wait(), 1)
-        signal.cancel()
-        r = await asyncio.wait_for(asyncio.shield(pending), 1)
-        assert r["error"]["code"] == "cancelled" and "vectors" not in r
+        if cancel_task:
+            pending.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(asyncio.shield(pending), 1)
+        else:
+            signal.cancel()
+            r = await asyncio.wait_for(asyncio.shield(pending), 1)
+            assert r["error"]["code"] == "cancelled" and "vectors" not in r
         refused = await f.gateway.embed(task(attempt=1), model_id="tiny", texts=["a"])
         assert refused["error"]["code"] == "overloaded"
         assert f.meter.snapshot()["pools"]["inference"]["used_bytes"] > 0
     finally:
         finish.set()
-        await pending
+        await asyncio.gather(pending, return_exceptions=True)
         await f.gateway.idle()
     settled = [e for e in f.ledger.events() if e["kind"] == "settle"]
     assert len(settled) == sum(e["kind"] == "reserve" for e in f.ledger.events()) == 1
