@@ -10,8 +10,9 @@ from typing import Any
 
 from ..core.canonical import digest
 from ..core.errors import refuse
+from ..core.times import utc_ms
 from ..knowledge.release.exclusion import excluded
-from .facts import SCOPE, check_facts, check_observation
+from .facts import HISTORICAL_OBSERVATION_SCHEMA, SCOPE, check_facts, check_observation
 
 Material = dict[str, Any]
 _NOWHERE = dict.fromkeys(SCOPE)
@@ -65,7 +66,14 @@ def from_observations(rows: Iterable[Any], *, grants: Iterable[Mapping[str, Any]
             refuse("several_grants")
         of[g.get("source_id")] = g  # type: ignore[index]
     out = []
-    for r in _by_id(rows, check_observation, "id").values():
+    parsed = _by_id(rows, check_observation, "id")
+    for r in parsed.values():
+        historical = r["schema"] == HISTORICAL_OBSERVATION_SCHEMA
+        parent = parsed.get(r["correction_of"])
+        if historical and parent is not None and (
+            any(parent[k] != r[k] for k in ("entity", "scope")) or utc_ms(parent["known_at"]) >= utc_ms(r["known_at"])
+        ):
+            refuse("observation_malformed", "correction lineage")
         out.append({
             "id": r["id"], "kind": "observation", "digest": digest(r["values"]), "text": None,
             "values": {"values": r["values"], "missing": r["missing"]}, "facts": "given",
@@ -73,5 +81,6 @@ def from_observations(rows: Iterable[Any], *, grants: Iterable[Mapping[str, Any]
             "original_ids": [], "family": None, "access_class": None, "grant": of.get(r["source_id"]), "state": "unclassified", "decision_checked": False,
             "supersedes": [], "claim": None, "stance": None, "valid_from": None, "review_expires_at": None, "published_at": None, "role": role,
             **{k: r[k] for k in ("event_at", "known_at", "fetched_at", "entity", "scope", "correction_of", "group")},
+            **({k: r[k] for k in ("published_at", "revision", "block")} if historical else {}),
         })
     return out

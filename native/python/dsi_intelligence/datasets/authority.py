@@ -12,7 +12,7 @@ from ..core.canonical import digest
 from ..core.errors import refuse
 from ..core.kit import has_exactly, is_digest, is_int
 from ..core.times import utc_ms
-from .build import check_dataset
+from .build import HISTORICAL_SCHEMA, check_dataset
 from .use import require_recheck, use_subject
 
 OPERATION = "dataset_use"
@@ -40,6 +40,8 @@ class DatasetDecisions:
             refuse("dataset_use_release_required")
         if release["channel"] != "synthetic":
             refuse("test_authority_only")
+        if m["schema"] == HISTORICAL_SCHEMA:
+            refuse("historical_release_unverified")
         if not has_exactly(notice, ("sequence", "sha256")) or not is_int(notice["sequence"], 1) or not is_digest(notice["sha256"]):
             refuse("dataset_use_notice_required")
         return {**use_subject(m), "schema": "dsi.dataset-use-subject.v2", "synthetic": True, "builder": built_by, "release": dict(release),

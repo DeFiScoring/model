@@ -15,7 +15,8 @@ from ..core.errors import refuse
 from ..core.jsre import js
 from ..core.kit import Authenticate, decision_from, has_exactly, is_digest, same_identity
 from ..core.times import utc_ms
-from .build import Record, check_dataset, descendants, excluded_materials, marks_of, partition_changes, right_problem
+from .build import HISTORICAL_SCHEMA, Record, check_dataset, descendants, excluded_materials, known_corrections, marks_of, partition_changes, right_problem
+from .facts import observation_matches
 
 DERIVED_SCHEMA = "dsi.derived-artifact.v1"
 #: What happens to a thing that was made from a dataset when one of its items is withdrawn. A model or an index cannot forget one
@@ -52,6 +53,7 @@ def recheck_dataset(manifest: Any, materials: Iterable[Record], *, at: str, excl
         refuse("duplicate_id")
     gone = descendants(materials, set(withdrawn))
     tainted = excluded_materials(materials, exclusion)
+    corrected = known_corrections(materials, cutoff) if m["purpose"] != "research" else {}
     included = {item["id"] for item in m["items"]}
     problems = []
     for item in m["items"]:
@@ -69,6 +71,14 @@ def recheck_dataset(manifest: Any, materials: Iterable[Record], *, at: str, excl
             why = "changed"
         elif any(digest(x[k]) != digest(item[k]) for k in _RELIED_ON):
             why = "changed"
+        elif x["kind"] == "observation" and (
+            x.get("block") != item.get("block")
+            or ("block" in item and x["group"] != item["observation_group"])
+            or not observation_matches(x, x["values"], group=x["group"])
+        ):
+            why = "changed"
+        elif item["id"] in corrected:
+            why = "corrected"
         elif x["valid_from"] is not None and ((valid := utc_ms(x["valid_from"])) is None or valid > cutoff):
             why = "not_yet_known"
         elif any(parent not in included for parent in x["depends_on"]):
@@ -108,6 +118,8 @@ def approve_use(
     require_recheck(recheck, subject["manifest_digest"], at)
     if simulated is not True:
         refuse("authentication_required")
+    if manifest["schema"] == HISTORICAL_SCHEMA and manifest["release"] is not None:
+        refuse("historical_release_unverified")
     decision = decision_from(authenticate, decision, {"purpose": "dataset_use", "subject": subject, "at": at})
     allowed, reason = decision_allows(decision, kind="human-approval", subject_kind="evidence", subject=subject, at=at)
     if not allowed:
