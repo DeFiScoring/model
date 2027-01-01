@@ -67,6 +67,9 @@ class Summaries:
     refused: dict[str, int] = field(default_factory=dict)
     repeated: int = 0
     historical: bool = False
+    registry_verified: bool = False
+    current_corpora: set[str] = field(default_factory=set)
+    corpus_refusals: dict[str, tuple[str, str]] = field(default_factory=dict)
 
     def refuse(self, why: str) -> None:
         self.refused[why] = self.refused.get(why, 0) + 1

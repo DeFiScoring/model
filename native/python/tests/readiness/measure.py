@@ -28,7 +28,7 @@ def measure(runs: int, rounds: int = 7) -> dict[str, float | str]:
     assert row["runs"]["evaluations"] == runs and r["inputs"]["repeated"] == 1
     assert row["evaluation"]["verdict"] == "stop" and not row["approved"]
     missing = raws([example["scope"], example["status"], example["trial"]])
-    assert report(read(missing), at=AT)["specialists"][0]["state"] == "trial_complete"
+    assert report(read(missing), at=AT)["specialists"][0]["state"] == "blocked"
     tracemalloc.start()
     report(read(data), at=AT)
     peak = tracemalloc.get_traced_memory()[1]

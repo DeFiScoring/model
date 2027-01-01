@@ -103,10 +103,7 @@ def observe(program: Path, work: Path, request: str, *, profile: str, task: str)
         },
     )
     places = write(work / "model-places.json", {"schema": "dsi.model-places.v1", "roots": {}})
-    status = reply(
-        command(program, work, "models", "status", "--catalogue", catalogue, "--places", places, "--verify", "--at", summary["rights_checked_at"]),
-        "registry_status",
-    )
+    sources = write(work / "readiness-sources.json", {"registry": {"catalogue": catalogue, "places": places}, "corpora": [request]})
     scope = write(
         work / "readiness-scope.json",
         {
@@ -117,22 +114,15 @@ def observe(program: Path, work: Path, request: str, *, profile: str, task: str)
         },
     )
     ready = reply(
-        command(
-            program,
-            work,
-            "readiness",
-            "report",
-            scope,
-            write(work / "model-status.json", status),
-            write(work / "corpus-summary.json", summary),
-            "--at",
-            summary["rights_checked_at"],
-        ),
+        command(program, work, "readiness", "report", scope, "--sources", sources, "--rehearsal"),
         "readiness",
     )
     (row,) = ready["specialists"]
     corpus = next(g for g in row["gates"] if g["gate"] == "corpus")
-    if row["next"]["reason"] != "model_not_registered" or corpus["state"] != "synthetic_only" or row["corpus"]["digest"] != summary["digest"]:
+    if (
+        row["next"]["reason"] != "model_not_registered" or corpus["state"] != "synthetic_only"
+        or row["corpus"]["digest"] != summary["digest"] or row["corpus"]["evidence"]["current"] is not True
+    ):
         raise ValueError("unexpected_readiness_result")
     return summary, ready
 
@@ -143,12 +133,16 @@ def withdrawn(program: Path, work: Path, request: str, *, restored: bool = False
     if result.returncode != 3 or result.stdout or not result.stderr.startswith(f"refused: {reason}"):
         raise ValueError("withdrawn_corpus_not_refused")
     ready = reply(
-        command(program, work, "readiness", "report", str(work / "readiness-scope.json"), str(work / "model-status.json")),
+        command(
+            program, work, "readiness", "report", str(work / "readiness-scope.json"),
+            "--sources", str(work / "readiness-sources.json"), "--rehearsal",
+        ),
         "readiness_after_withdrawal",
     )
     (row,) = ready["specialists"]
     corpus = next(g for g in row["gates"] if g["gate"] == "corpus")
-    if corpus["reason"] != "no_corpus_summary" or row["corpus"] is not None:
+    expected = ("blocked", "stale_revocation_state") if restored else ("revoked", "corpus_withdrawn")
+    if (corpus["state"], corpus["reason"]) != expected or row["corpus"] is not None:
         raise ValueError("readiness_reused_withdrawn_corpus")
     return {"state": "refused", "reason": reason, "exit": result.returncode, "corpus_gate": corpus, "report": ready["digest"]}
 

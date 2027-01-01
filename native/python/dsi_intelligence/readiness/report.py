@@ -29,7 +29,7 @@ from .inputs import Json, Summaries
 SCHEMA, COMPARISON = "dsi.readiness-report.v1", "dsi.readiness-comparison.v1"
 _DAY = 86_400_000
 NOTES = (
-    "This report reads finished summaries. It ran no model, and it cannot approve, promote or deploy anything.",
+    "Only live sources establish current registry and corpus state. It ran no model and grants no authority.",
     "Recorded trial and evaluation observations still need independent verification.",
     "A reason names the first thing that is missing. More can be missing behind it.",
     "null means unknown. An unknown number is never zero.",
@@ -102,17 +102,21 @@ def _row(want: Json, s: Summaries, now: int, days: int) -> Json:
     m = next((x for x in models if x["id"] == want["model"]), None)
     specialist = want["id"] if s.scope is not None else None
     corpus = s.corpora.get(want["corpus"]) if want["corpus"] else None
+    corpus_current = want["corpus"] in s.current_corpora
+    registry_digest = s.status["registry_digest"] if s.registry_verified and s.status else None
+    verified = s.historical or s.registry_verified
     trials = {k: r for k, r in s.trials.items() if m and r["profile"] == m["profile"]}
     evaluations = {k: r for k, r in s.evaluations.items() if m and r["profile"] == m["profile"]}
-    t = {k: trial_state(r, m, now, days) for k, r in trials.items() if m}
-    e = {k: evaluation_state(r, m, corpus, now, historical=s.historical) for k, r in evaluations.items() if m}
+    t = {k: trial_state(r, m, now, days, historical=s.historical, registry_digest=registry_digest) for k, r in trials.items() if m}
+    e = {k: evaluation_state(r, m, corpus, now, historical=s.historical, current=corpus_current) for k, r in evaluations.items() if m}
     candidates = list(evaluations.values())
     for k, (state, _) in e.items():
         if state == PASS and superseded(evaluations[k], candidates, now):
             e[k] = (BLOCKED, "evaluation_superseded")
     passed = {k: evaluations[k] for k, v in e.items() if v[0] == PASS}
     gates = [
-        model_gate(m, s, want["model"]), files_gate(m), admission_gate(m, now), corpus_gate(want["corpus"], s, now), runs_gate("trial", m, t),
+        model_gate(m, s, want["model"]), files_gate(m, verified=verified), admission_gate(m, now, verified=verified),
+        corpus_gate(want["corpus"], s, now), runs_gate("trial", m, t),
         evaluation_gate(m, want["tasks"], evaluations, e, specialist=specialist), review_gate(m, want["tasks"], passed, now, specialist=specialist),
     ]
     first = next((g for g in gates if g["state"] != PASS), None)
@@ -129,9 +133,11 @@ def _row(want: Json, s: Summaries, now: int, days: int) -> Json:
         "synthetic_model": m and m["synthetic"], "identity": m and {k: m[k] for k in ("profile", "weights", "adapter", "runtime", "prompt", "specialist")},
         "admitted_until": m and m["admitted_until"],
         "approved": m and {k: {"scope": q["scope"], "until": q["expires_at"]} for k, q in m["qualifications"].items()
-                           if k in want["tasks"] and review_gate(m, [k], passed, now, specialist=specialist)["state"] == PASS},
+                           if (s.historical or first is None) and k in want["tasks"]
+                           and review_gate(m, [k], passed, now, specialist=specialist)["state"] == PASS},
         "corpus": corpus and {**{k: corpus[k] for k in ("id", "digest", "synthetic", "items", "purpose", "rights_expire_at", "withdrawn")},
-                              "rights_checked_days_ago": _days(corpus["rights_checked_at"], now), "evidence": source_evidence(corpus)},
+                              "rights_checked_days_ago": _days(corpus["rights_checked_at"], now),
+                              "evidence": source_evidence(corpus, current=corpus_current)},
         "runs": {"trials": len(trials), "real_trials": sum(not r["synthetic"] for r in trials.values()),
                  "evaluations": len(evaluations), "real_evaluations": sum(not r["synthetic"] for r in evaluations.values())},
         "trial": shown_trial and _trial_numbers(shown_trial, now), "evaluation": shown and _evaluation_numbers(shown, now, corpus),

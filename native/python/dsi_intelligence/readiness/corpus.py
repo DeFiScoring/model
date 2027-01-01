@@ -85,13 +85,13 @@ def problem(value: dict[str, Any]) -> str | None:
     return None if value["evidence_digest"] == expected else "seal_broken"
 
 
-def source_evidence(corpus: dict[str, Any]) -> dict[str, Any]:
+def source_evidence(corpus: dict[str, Any], *, current: bool) -> dict[str, Any]:
     """Keep provenance evidence and counts without exposing source records or permit scope labels."""
     if corpus["schema"] != SCHEMA:
         return {"source": "historical", "current": False}
     return {
         "source": "dataset_summary",
-        "current": False,
+        "current": current,
         **{key: corpus[key] for key in ("evidence_digest", "release", "notice", "exclusion", "provenance", "rights_checked_at")},
         "excluded_items": sum(corpus["excluded"].values()),
         "separate_datasets": len(corpus["separate_from"]),
