@@ -27,19 +27,19 @@ TOLD: dict[str, Any] = {
     "commit": C,
     "reviewer": "reader",
     "person": True,
-    "standing": "MEMBER",
+    "standing": "write",
     "writers": ["writer"],
     "body": f"dsi-review approve {NAME} {DIGEST}",
 }
 
 
 def evidence(told: Any, at: datetime.datetime = NOW) -> dict[str, Any]:
-    return {"schema": reviews.SCHEMA, "at": at.isoformat(), "reviews": {"7/8": told}}
+    return {"schema": reviews.SCHEMA, "repo": reviews.REPO, "at": at.isoformat(), "reviews": {"7/8": told}}
 
 
 def answer(claim: dict[str, Any] | None = None, index: dict[str, str] | None = None, told: Any = TOLD, then: Any = INDEX, **more: Any) -> tuple[str, str | None]:
     value = {**CLAIM, "review": REVIEW, **(claim or {})}
-    return state(109, value, INDEX if index is None else index, more.get("evidence", evidence(told)), more.get("now", NOW), lambda _: then)
+    return state(109, value, INDEX if index is None else index, more.get("evidence", evidence(told)), more.get("now", NOW), lambda _: then, dirty=more.get("dirty", frozenset()))
 
 
 class ReviewTest(unittest.TestCase):
@@ -51,6 +51,7 @@ class ReviewTest(unittest.TestCase):
         changed: dict[str, tuple[dict[str, Any], dict[str, str]]] = {
             "a native file": ({}, {**INDEX, "native/x/lib.rs": B}),
             "a test": ({}, {**INDEX, "native/x/test.rs": A}),
+            "an executable mode": ({}, {**INDEX, "native/x/lib.rs": f"100755 {A}"}),
             "a new file in a named directory": ({}, {**INDEX, "native/x/new.rs": A}),
             "a file that is gone": ({}, {k: v for k, v in INDEX.items() if k != "native/x/lib.rs"}),
             "the legacy file": ({"legacy": {**CLAIM["legacy"], "src/a.mjs": C}}, INDEX),
@@ -93,9 +94,26 @@ class ReviewTest(unittest.TestCase):
         ):
             self.assertEqual(answer(told=told)[0], "refused", told)
 
+    def test_dirty_scope_and_conflicting_endorsements_never_count(self) -> None:
+        self.assertEqual(answer(index={**INDEX, "src/a.mjs": B}), ("stale", "legacy_blob_changed"))
+        self.assertEqual(answer(dirty=frozenset({"native/x/new.rs"})), ("stale", "covered_worktree_has_changes"))
+        self.assertEqual(answer(dirty=frozenset({"native/y/lib.rs"})), ("verified", None))
+        extra = f"dsi-review approve {NAME} sha256:{'0' * 64}"
+        for body in (f"{extra}\n{TOLD['body']}", f"{TOLD['body']}\n{extra}"):
+            self.assertEqual(answer(told={**TOLD, "body": body}), ("refused", "another_scope"))
+        self.assertEqual(answer(evidence={**evidence(TOLD), "repo": "other/repo"}), ("unverified", "no_fresh_evidence"))
+
     def test_the_reviewed_commit_had_to_have_the_same_files(self) -> None:
         self.assertEqual(answer(then={**INDEX, "native/x/lib.rs": B}), ("refused", "revision_has_other_files"))
         self.assertEqual(answer(then=None), ("unverified", "revision_not_here"))
+
+    def test_existing_legacy_bytes_at_the_reviewed_revision_must_match(self) -> None:
+        current = {**INDEX, "src/a.mjs": f"100644 {A}"}
+        self.assertEqual(answer(index=current, then=current), ("verified", None))
+        self.assertEqual(
+            answer(index=current, then={**INDEX, "src/a.mjs": f"100644 {B}"}),
+            ("refused", "revision_has_other_legacy_bytes"),
+        )
 
     def test_without_a_fresh_answer_nothing_is_verified(self) -> None:
         old, future = NOW - datetime.timedelta(hours=reviews.HOURS, seconds=1), NOW + datetime.timedelta(seconds=1)
@@ -128,11 +146,19 @@ class FetchTest(unittest.TestCase):
     def table(self, **change: Any) -> dict[str, Any]:
         person = {"login": "reader", "type": "User"}
         mine = {"id": 8, "state": "APPROVED", "commit_id": C, "user": person, "author_association": "MEMBER", "body": TOLD["body"] + "\nprivate words"}
-        rows = {"pull": {"user": {"login": "opener"}}, "reviews": [mine], "commits": [{"author": {"login": "writer"}}], **change}
+        rows = {
+            "pull": {"user": {"login": "opener"}, "head": {"sha": C}}, "reviews": [mine],
+            "commits": [{"author": {"login": "writer"}}], "permission": {"user": person, "permission": "write"},
+            "pull_commits": [{"sha": C}], **change,
+        }
         return rows
 
     def asked(self, rows: dict[str, Any]) -> Any:
         def ask(path: str) -> Any:
+            if "/collaborators/" in path:
+                return rows["permission"]
+            if "/pulls/7/commits?" in path:
+                return rows["pull_commits"]
             if "/commits?" in path:
                 return rows["commits"] if path.endswith("page=1") else []
             return rows["reviews"] if "/reviews?" in path else rows["pull"]
@@ -149,7 +175,7 @@ class FetchTest(unittest.TestCase):
         def after(who: str, what: str) -> Any:
             return self.told(reviews=[*self.table()["reviews"], {"id": 9, "state": what, "user": {"login": who}}])["later"]
 
-        self.assertEqual([after("reader", "CHANGES_REQUESTED"), after("reader", "COMMENTED"), after("other", "CHANGES_REQUESTED")], [True, False, False])
+        self.assertEqual([after("Reader", "CHANGES_REQUESTED"), after("reader", "COMMENTED"), after("other", "CHANGES_REQUESTED")], [True, False, False])
 
     def test_missing_answers_never_help(self) -> None:
         self.assertIsNone(self.told(reviews=None))
@@ -158,6 +184,14 @@ class FetchTest(unittest.TestCase):
         for commits in (None, [], [{"author": None}]):
             self.assertEqual(self.told(commits=commits)["writers"], [None], commits)
 
+    def test_current_standing_and_reviewed_pr_commit_are_required(self) -> None:
+        self.assertIsNone(self.told(permission=None))
+        self.assertEqual(self.told(permission={"permission": "read", "user": {"login": "reader"}})["standing"], "read")
+        moved = {**self.table()["pull"], "head": {"sha": A}}
+        self.assertIsNone(self.told(pull=moved, pull_commits=[{"sha": A}]))
+        self.assertEqual(self.told(pull=moved)["commit"], C)
+        self.assertEqual(answer(told={**TOLD, "standing": "read"}), ("refused", "no_right_to_review"))
+
     def test_a_list_is_read_to_its_end(self) -> None:
         sizes = {"1": 100, "2": 1}
         self.assertEqual(len(reviews.pages("x", lambda p: [{}] * sizes[p.rsplit("=", 1)[1]]) or []), 101)
@@ -165,9 +199,18 @@ class FetchTest(unittest.TestCase):
 
     def test_a_fetched_answer_supports_the_claim(self) -> None:
         document = {"109.json": {"issue": 109, "claims": [{**CLAIM, "review": REVIEW}, {**CLAIM, "legacy": {"z": A}, "review": None}], "stores": [STORE]}}
-        got = fetch("o/n", document, NOW, self.asked(self.table()))
+        got = fetch(reviews.REPO, document, NOW, self.asked(self.table()))
         self.assertEqual(list(got["reviews"]), ["7/8"])
         self.assertEqual(answer(evidence=json.loads(json.dumps(got))), ("verified", None))
+
+    def test_ambiguous_revision_for_one_review_is_order_independent(self) -> None:
+        claim = {**CLAIM, "review": REVIEW}
+        other = {**CLAIM, "legacy": {"src/other.mjs": B}, "review": {**REVIEW, "revision": B}}
+        for rows in ([claim, other], [other, claim]):
+            document = {"109.json": {"issue": 109, "claims": rows}}
+            never = mock.Mock(side_effect=AssertionError("conflicting revisions must not be fetched"))
+            self.assertEqual(fetch(reviews.REPO, document, NOW, never)["reviews"], {"7/8": None})
+            never.assert_not_called()
 
 
 class ReportTest(unittest.TestCase):

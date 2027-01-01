@@ -19,12 +19,14 @@ import sys
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 Json = dict[str, Any]
-SCHEMA = "dsi.migration.review-evidence.v1"
+SCHEMA = "dsi.migration.review-evidence.v2"
+REPO = "DeFiScoring/model"
 OID = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 URL = re.compile(r"https://github\.com/DeFiScoring/model/pull/([1-9][0-9]*)#pullrequestreview-([1-9][0-9]*)")
@@ -32,7 +34,7 @@ URL = re.compile(r"https://github\.com/DeFiScoring/model/pull/([1-9][0-9]*)#pull
 LINE = re.compile(r"^dsi-review (approve|repeat) (\S+) (sha256:[0-9a-f]{64})\s*$", re.M)
 #: How long an answer of GitHub can be used. A review can be dismissed, and a reviewer can lose the right to review.
 HOURS = 24
-STANDING = ("OWNER", "MEMBER", "COLLABORATOR")
+STANDING = ("admin", "maintain", "write")
 NEXT = {
     "missing": "another person reviews it, see `reviews.py lines`",
     "malformed": "correct the record, or set it to null",
@@ -76,7 +78,7 @@ def parts(review: Any) -> tuple[int, int] | None:
 
 
 def fresh(evidence: Any, now: datetime.datetime) -> bool:
-    if not isinstance(evidence, dict) or evidence.get("schema") != SCHEMA or not isinstance(evidence.get("reviews"), dict):
+    if not isinstance(evidence, dict) or evidence.get("schema") != SCHEMA or evidence.get("repo") != REPO or not isinstance(evidence.get("reviews"), dict):
         return False
     try:
         age = now - datetime.datetime.fromisoformat(str(evidence.get("at")))
@@ -104,10 +106,16 @@ def refusal(review: Json, told: Any, name: str) -> str | None:
         return "writer_unknown"
     if who.lower() in {w.lower() for w in writers}:
         return "own_work"
-    said = {(what, about): digest for what, about, digest in LINE.findall(str(told.get("body", "")).replace("\r\n", "\n"))}
-    if ("approve", name) not in said:
-        return "only_repeated" if ("repeat", name) in said else "another_scope"
-    return None if said["approve", name] == review["scope"] else "another_scope"
+    said = [(what, value) for what, about, value in LINE.findall(str(told.get("body", "")).replace("\r\n", "\n")) if about == name]
+    approvals = {value for what, value in said if what == "approve"}
+    if not approvals:
+        return "only_repeated" if said else "another_scope"
+    return None if approvals == {review["scope"]} else "another_scope"
+
+
+def legacy_changed(claim: Json, index: Mapping[str, str]) -> bool:
+    """Compare retained legacy files with the claim. A cutover tree can omit them."""
+    return any(p in index and index[p].rsplit(" ", 1)[-1] != blob for p, blob in claim.get("legacy", {}).items())
 
 
 def state(
@@ -118,6 +126,7 @@ def state(
     now: datetime.datetime | None = None,
     at_revision: Callable[[str], Mapping[str, str] | None] = lambda _: None,
     store: bool = False,
+    dirty: frozenset[str] = frozenset(),
 ) -> tuple[str, str | None]:
     """`verified`, or the kind of gap and its reason. `at_revision` returns the files of a commit."""
     review = claim.get("review")
@@ -129,6 +138,10 @@ def state(
     now_covered = scope(issue, claim, index, store)
     if review["scope"] != now_covered:
         return "stale", None
+    if legacy_changed(claim, index):
+        return "stale", "legacy_blob_changed"
+    if dirty_scope(claim, dirty):
+        return "stale", "covered_worktree_has_changes"
     if now is None or not fresh(evidence, now):
         return "unverified", "no_fresh_evidence"
     reason = refusal(review, evidence["reviews"].get(f"{numbers[0]}/{numbers[1]}"), claim_id(issue, claim, store))
@@ -137,7 +150,20 @@ def state(
     then = at_revision(review["revision"])
     if then is None:
         return "unverified", "revision_not_here"
+    if legacy_changed(claim, then):
+        return "refused", "revision_has_other_legacy_bytes"
     return ("verified", None) if scope(issue, claim, then, store) == now_covered else ("refused", "revision_has_other_files")
+
+
+def dirty_paths(root: Path) -> frozenset[str]:
+    """Tracked paths different from the index and new paths visible to Git."""
+    out = subprocess.check_output(["git", "ls-files", "-m", "-d", "-o", "--exclude-standard", "-z"], cwd=root)
+    return frozenset(p for p in out.decode().split("\0") if p)
+
+
+def dirty_scope(claim: Json, dirty: frozenset[str]) -> bool:
+    paths = (*claim.get("native", []), *claim.get("tests", []), *claim.get("legacy", []))
+    return any(p in dirty or (p.endswith("/") and any(d.startswith(p) for d in dirty)) for p in paths)
 
 
 def tree(root: Path) -> Callable[[str], Mapping[str, str] | None]:
@@ -148,7 +174,7 @@ def tree(root: Path) -> Callable[[str], Mapping[str, str] | None]:
         if revision not in known:
             done = subprocess.run(["git", "ls-tree", "-r", "-z", "--end-of-options", revision], cwd=root, capture_output=True)
             rows = (r.split("\t", 1) for r in done.stdout.decode().split("\0") if r)
-            known[revision] = {path: meta.split()[2] for meta, path in rows} if done.returncode == 0 else None
+            known[revision] = {path: f"{meta.split()[0]} {meta.split()[2]}" for meta, path in rows} if done.returncode == 0 else None
         return known[revision]
 
     return read
@@ -183,9 +209,22 @@ def look(repo: str, number: int, review: int, revision: str, targets: Iterable[s
     mine = next((r for r in all_of or [] if r.get("id") == review), None)
     if all_of is None or mine is None or not isinstance(pull, dict):
         return None
+    head = pull.get("head")
+    if not isinstance(head, dict):
+        return None
+    if head.get("sha") != revision:
+        commits = pages(f"repos/{repo}/pulls/{number}/commits", asked)
+        if not commits or not any(isinstance(c, dict) and c.get("sha") == revision for c in commits):
+            return None
     who = login(mine.get("user"))
+    permission = asked(f"repos/{repo}/collaborators/{quote(who, safe='')}/permission") if who else None
+    if not isinstance(permission, dict) or login(permission.get("user")) != who:
+        return None
     # A comment takes nothing back. A new approval says what it covers itself.
-    later = any(login(r.get("user")) == who and r.get("state") in ("CHANGES_REQUESTED", "DISMISSED") for r in all_of[all_of.index(mine) + 1 :])
+    later = any(
+        (login(r.get("user")) or "").casefold() == (who or "").casefold() and r.get("state") in ("CHANGES_REQUESTED", "DISMISSED")
+        for r in all_of[all_of.index(mine) + 1 :]
+    )
     writers: set[str | None] = {login(pull.get("user"))}
     for target in sorted(set(targets)):
         commits = pages(f"repos/{repo}/commits?sha={revision}&path={target.rstrip('/')}", asked)
@@ -196,7 +235,7 @@ def look(repo: str, number: int, review: int, revision: str, targets: Iterable[s
         "commit": mine.get("commit_id"),
         "reviewer": who,
         "person": (mine.get("user") or {}).get("type") == "User",
-        "standing": mine.get("author_association"),
+        "standing": permission.get("permission"),
         "writers": sorted(writers, key=str) if None not in writers else [None],
         "body": "\n".join(m[0] for m in LINE.finditer((mine.get("body") or "").replace("\r\n", "\n"))),
     }
@@ -208,14 +247,22 @@ def entries(claims: Mapping[str, Json]) -> list[tuple[int, Json, bool]]:
 
 
 def fetch(repo: str, claims: Mapping[str, Json], at: datetime.datetime, asked: Callable[[str], Any] = ask) -> Json:
+    if repo.casefold() != REPO.casefold():
+        raise ValueError(f"review evidence must come from {REPO}")
     wanted: dict[str, tuple[int, int, str, set[str]]] = {}
+    conflicting: set[str] = set()
     for _, claim, _ in entries(claims):
         numbers = parts(claim.get("review"))
         if numbers:
-            row = wanted.setdefault(f"{numbers[0]}/{numbers[1]}", (*numbers, claim["review"]["revision"], set()))
+            key = f"{numbers[0]}/{numbers[1]}"
+            revision = claim["review"]["revision"]
+            row = wanted.setdefault(key, (*numbers, revision, set()))
+            if row[2] != revision:
+                conflicting.add(key)
             row[3].update([*claim.get("native", []), *claim.get("tests", [])])
     # One review can cover several claims. Whoever wrote a file of one of them cannot be the reviewer of the others in it.
-    return {"schema": SCHEMA, "at": at.isoformat(), "reviews": {key: look(repo, *row, asked=asked) for key, row in sorted(wanted.items())}}
+    answers = {key: None if key in conflicting else look(repo, *row, asked=asked) for key, row in sorted(wanted.items())}
+    return {"schema": SCHEMA, "repo": REPO, "at": at.isoformat(), "reviews": answers}
 
 
 def report(rows: Iterable[tuple[str, str, str | None]]) -> str:
@@ -242,19 +289,24 @@ def main() -> int:
     asks.add_argument("--out", type=Path, required=True)
     actions.add_parser("report").add_argument("--evidence", type=Path)
     o = parser.parse_args()
-    claims, index, now = documents(ROOT), tracked(ROOT), datetime.datetime.now(datetime.UTC)
+    claims, index, now = documents(ROOT), tracked(ROOT, include_mode=True), datetime.datetime.now(datetime.UTC)
+    dirty = dirty_paths(ROOT)
     if o.action == "lines":
-        found = [f"dsi-review approve {claim_id(i, c, s)} {scope(i, c, index, s)}" for i, c, s in entries(claims) if i == o.issue]
+        selected = [(i, c, s) for i, c, s in entries(claims) if i == o.issue]
+        if any(dirty_scope(c, dirty) for _, c, _ in selected):
+            print("Covered worktree files differ from the index", file=sys.stderr)
+            return 1
+        found = [f"dsi-review approve {claim_id(i, c, s)} {scope(i, c, index, s)}" for i, c, s in selected]
         print("\n".join(sorted(found)))
         return int(not found)
     if o.action == "fetch":
-        if not re.fullmatch(r"[\w.-]+/[\w.-]+", o.repo, re.ASCII):
-            parser.error("--repo OWNER/NAME")
+        if o.repo.casefold() != REPO.casefold():
+            parser.error(f"--repo {REPO}")
         o.out.write_text(json.dumps(fetch(o.repo, claims, now), indent=2) + "\n", encoding="utf-8")
         return 0
     evidence = json.loads(o.evidence.read_text(encoding="utf-8")) if o.evidence else None
     at = tree(ROOT)
-    rows = [(claim_id(i, c, s), *state(i, c, index, evidence, now, at, s)) for i, c, s in entries(claims)]
+    rows = [(claim_id(i, c, s), *state(i, c, index, evidence, now, at, s, dirty)) for i, c, s in entries(claims)]
     print(report(rows))
     bad = sum(r[1] != "verified" for r in rows)
     print(f"{len(rows) - bad} of {len(rows)} reviews are verified. This approves no removal")

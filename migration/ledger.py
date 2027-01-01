@@ -79,11 +79,11 @@ class Report:
         return self.problems + out
 
 
-def tracked(root: Path) -> dict[str, str]:
-    """Path and blob of every file in the index."""
+def tracked(root: Path, *, include_mode: bool = False) -> dict[str, str]:
+    """Path and blob of every file in the index, with modes when binding review scope."""
     out = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=root, check=True, stdout=subprocess.PIPE).stdout.decode()
     rows = (entry.split("\t", 1) for entry in out.split("\0") if entry)
-    return {path: meta.split()[1] for meta, path in rows}
+    return {path: " ".join(meta.split()[:2]) if include_mode else meta.split()[1] for meta, path in rows}
 
 
 def is_script(path: str) -> bool:
@@ -206,12 +206,14 @@ def load(root: Path, evidence: Any = None, now: datetime.datetime | None = None,
         return json.loads((root / path).read_text(encoding="utf-8"))
 
     index, at = tracked(root), reviews.tree(root)
+    current = {} if recorded else tracked(root, include_mode=True)
+    dirty = frozenset() if recorded else reviews.dirty_paths(root)
     commands = read("native/rust/crates/dsi-cli/commands.v1.json")
 
     def counts(issue: int, claim: dict[str, Any], store: bool) -> bool:
         if recorded:
             return reviews.parts(claim.get("review")) is not None
-        return reviews.state(issue, claim, index, evidence, now, at, store)[0] == "verified"
+        return reviews.state(issue, claim, current, evidence, now, at, store, dirty)[0] == "verified"
 
     return build(index, read("migration/legacy-inventory.v1.json"), commands, read("migration/stores.v1.json"), documents(root), counts)
 
