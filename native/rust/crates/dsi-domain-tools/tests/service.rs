@@ -4,9 +4,11 @@ mod common;
 #[path = "../../dsi-authority/tests/common/mod.rs"]
 mod people;
 use common::{call, put};
-use dsi_authority::broker::Opening;
+use dsi_authority::broker::{Opening, tools_from};
 use dsi_contracts::process::{Program, Request, call as send, read_message};
 use dsi_contracts::{canonical, digest};
+use dsi_domain_tools::calculate::Build;
+use dsi_domain_tools::service::Service;
 use people::{MINUTE, W, with};
 use serde_json::{Value, json};
 use std::ffi::OsString;
@@ -220,6 +222,19 @@ fn a_stop_or_a_withdrawal_ends_every_calculation() {
     w.w.broker(&l).halt("owner-1", "drill").unwrap();
     drop(l);
     assert_eq!(w.ask(w.input(&[swap()])).unwrap_err(), "halted");
+}
+
+#[test]
+fn a_caller_already_gone_does_not_consume_a_grant() {
+    let pins = pin();
+    let w = World::registered(&pins);
+    let ledger = w.w.ledger();
+    let now = || dsi_authority::store::system_clock()().unwrap();
+    let build: Build = serde_json::from_value(pins["domain-tools"].clone()).unwrap();
+    let service = Service::new(&ledger, tools_from(&pins).unwrap(), build, &now, &|| true);
+    let request = Request { id: "one".into(), command: "calculate".into(), revision: None, input: w.input(&[swap()]), deadline_ms: 60_000 };
+    assert_eq!(service.answer(&request).unwrap_err().code, "caller_gone");
+    assert_eq!(w.w.number("SELECT count(*) FROM grants"), 0);
 }
 
 #[test]

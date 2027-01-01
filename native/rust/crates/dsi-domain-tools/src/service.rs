@@ -97,6 +97,7 @@ impl<'a> Service<'a> {
             return fail(Kind::Usage, "revision_differs");
         }
         let wall = m.deadline_ms.min(MAX_WALL_MS);
+        let until = started + Duration::from_millis(wall);
         let mut inputs = vec![];
         let mut bytes = 0;
         for c in calls {
@@ -104,8 +105,9 @@ impl<'a> Service<'a> {
             bytes += n;
             inputs.push(json!({ "digest": digest(c)?, "classification": v["classification"], "bytes": n }));
         }
+        self.waiting(until)?;
         let (grant, record) = self.permitted(v, &inputs, bytes + MAX_ANSWER_BYTES, wall)?;
-        let out = self.run(calls, &grant, started + Duration::from_millis(wall));
+        let out = self.run(calls, &grant, until);
         let made = out.as_ref().map_or(MAX_ANSWER_BYTES, |(_, bytes)| *bytes);
         let spent = u64::try_from(started.elapsed().as_millis()).unwrap_or(wall).min(wall);
         // If this is refused, the reservation stays, which is the stricter side.
@@ -136,6 +138,7 @@ impl<'a> Service<'a> {
 
     /// The calculation has its own thread, so that a deadline, a stop or a withdrawal ends the wait for it.
     fn run(&self, calls: &[Value], grant: &Grant, until: Instant) -> Result<(Value, usize)> {
+        self.waiting(until)?;
         let (send, receive) = sync_channel(0);
         let (list, build) = (calls.to_vec(), self.build.clone());
         let work = move || {

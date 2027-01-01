@@ -54,6 +54,8 @@ _RECEIPT = (
 _SAME = ("as_of", "chain_id", "revision", "numeraire", "max_age_seconds", "evidence", "input_digest")
 _METHOD = ("id", "version", "units", "rounding", "assumptions", "sources", "independent_reference")
 _REASON = re.compile(r"[a-z][a-z0-9_]{0,79}")
+_NO_WITHDRAWALS = "the tool is not told which sources were withdrawn"
+_WITHDRAWALS_SUPPLIED = "only withdrawals supplied with the request are considered"
 
 
 @dataclass(frozen=True)
@@ -99,9 +101,20 @@ def _for_question(question: Json, receipt: Json) -> bool:
     return receipt["call_digest"] == digest(question) and all(canonical(receipt[k]) == canonical(question[k]) for k in keys)
 
 
-def _expected_method(entry: Json, chain: str | None) -> Json:
+def _expected_method(entry: Json, question: Json, result: Any) -> Json:
     found = {key: entry[key] for key in _METHOD}
+    chain = question["chain_id"]
     found["sources"] = [source for source in entry["sources"] if "network" not in source or source["network"] == chain]
+    if (entry["id"], entry["version"]) == ("assurance.claim", "2") and result is not None:
+        withdrawn = question["input"].get("withdrawn", [])
+        completeness = result.get("completeness") if isinstance(result, dict) else None
+        reported = isinstance(completeness, dict) and "withdrawn_evidence" in completeness
+        if not isinstance(withdrawn, list) or bool(withdrawn) != reported:
+            raise _odd("method_metadata")
+        if reported:
+            if not isinstance(completeness["withdrawn_evidence"], list) or found["assumptions"].count(_NO_WITHDRAWALS) != 1:
+                raise _odd("method_metadata")
+            found["assumptions"] = [_WITHDRAWALS_SUPPLIED if note == _NO_WITHDRAWALS else note for note in found["assumptions"]]
     return found
 
 
@@ -120,7 +133,7 @@ def _calculation(question: Json, a: Any, pin: Json, catalog: dict[tuple[str, str
     if not _method_for(question, r):
         raise _odd("another_method")
     entry = catalog.get((question["method"], question["method_version"]))
-    if entry is None or canonical(r["method"]) != canonical(_expected_method(entry, question["chain_id"])):
+    if entry is None or canonical(r["method"]) != canonical(_expected_method(entry, question, a["result"])):
         raise _odd("method_metadata")
     if r["tool"] != {"name": TOOL, **pin}:
         raise _odd("another_program")

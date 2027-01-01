@@ -54,10 +54,10 @@ def said(q: Json, result: Any = None, state: str = "calculated", reason: str | N
     return {"state": state, "reason": reason, "result": result, "receipt": receipt, "receipt_digest": digest(receipt)}
 
 
-def tools(*answers: Json, seen: list[Any] | None = None) -> DomainTools:
+def tools(*answers: Json, seen: list[Any] | None = None, method: Json = METHOD) -> DomainTools:
     def ask(command: str, value: Any, revision: str | None, _deadline: Any) -> Any:
         if command == "methods":
-            return {"schema": "dsi.domain-methods/1", "methods": [copy.deepcopy(METHOD)], "unsupported": {}, "networks": []}
+            return {"schema": "dsi.domain-methods/1", "methods": [copy.deepcopy(method)], "unsupported": {}, "networks": []}
         if seen is not None:
             seen.append((command, value, revision))
         return {"answers": list(answers), "authority": {"operation": "domain_calculate", "decision": {"outcome": "allow"}, "policy_digest": "f" * 64}}
@@ -126,6 +126,41 @@ def test_an_answer_that_does_not_belong_to_the_question_is_refused() -> None:
     for odd in ([], [said(Q), said(Q)]):
         with pytest.raises(DsiError, match="calculation_answer_malformed"):
             tools(*odd).calculate(Q, classification="public")
+
+
+def test_assurance_withdrawal_metadata_matches_the_exact_request_and_result() -> None:
+    original = "the tool is not told which sources were withdrawn"
+    supplied = "only withdrawals supplied with the request are considered"
+    method = {**METHOD, "id": "assurance.claim", "version": "2", "assumptions": ["only the given records are known", original]}
+
+    def exchange(withdrawn: list[Json], result: Json, notes: list[str] | None = None) -> tuple[Json, Json]:
+        q = question("assurance.claim", {"claim_id": "synthetic.review", "withdrawn": withdrawn}, chain_id=SEEN.chain_id, method_version="2")
+        a = said(q, result=result)
+        a["receipt"]["method"] = {**method, "assumptions": notes if notes is not None else method["assumptions"]}
+        a["receipt_digest"] = digest(a["receipt"])
+        return q, a
+
+    withdrawal = [{"source_digest": "a" * 64, "known_at": AS_OF}]
+    result = {"completeness": {"withdrawn_evidence": []}}
+    expected_notes = ["only the given records are known", supplied]
+    q, a = exchange(withdrawal, result, expected_notes)
+    assert tools(a, method=method).calculate(q, classification="public").receipt["method"]["assumptions"] == expected_notes
+    absent = said(q, state="abstained", reason="claim_unknown")
+    absent["receipt"]["method"] = method
+    absent["receipt_digest"] = digest(absent["receipt"])
+    assert tools(absent, method=method).calculate(q, classification="public").reason == "claim_unknown"
+    q, a = exchange([], {"completeness": {}})
+    assert tools(a, method=method).calculate(q, classification="public").receipt["method"] == method
+    for q, a in (
+        exchange([], result, expected_notes),
+        exchange(withdrawal, result),
+        exchange(withdrawal, {"completeness": {}}, expected_notes),
+        exchange(withdrawal, {"completeness": {"withdrawn_evidence": None}}, expected_notes),
+        exchange(withdrawal, result, [supplied, "only the given records are known"]),
+        exchange(withdrawal, result, ["invented caveat", supplied]),
+    ):
+        with pytest.raises(DsiError, match="calculation_answer_malformed"):
+            tools(a, method=method).calculate(q, classification="public")
 
 
 def test_how_many_questions_fit_in_one_message() -> None:

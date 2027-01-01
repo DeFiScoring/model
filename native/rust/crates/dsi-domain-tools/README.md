@@ -55,6 +55,7 @@ The receipt (`dsi.domain-receipt/1`) repeats what the result rests on: program v
 - The roles are `defi-researcher`, `protocol-specialist`, `contract-assurance-analyst`, `quant-researcher` and `financial-mathematician`. The highest class of the input has to be inside the clearance of the role.
 - At most 64 questions in a message, 6 MiB of answers, and 2 minutes. An input is at most 1 MiB, and 4 MiB for the chain methods.
 - The service checks the serialized answer budget as each result arrives. A batch that exceeds the budget returns a typed error.
+- The service checks the deadline and caller before reserving an authority grant and before starting the calculation worker.
 - In a look-through and in a dependency graph every name can come back once for each thing behind it. When that could be more than 6 MiB, the question is refused before it is calculated (`too_many_combinations`).
 - A running calculation asks the authority every 50 ms. A halt, a withdrawn session, the deadline, or a caller that is gone ends it. The program then refuses further calculations until it is started again, because a thread cannot be stopped from outside.
 

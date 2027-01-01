@@ -69,10 +69,10 @@ fn sources(m: &Method, chain: Option<&str>) -> Result<Vec<Value>> {
 /// # Errors
 /// When an engine refuses the input. Evidence that is too weak, or a missing number, is an abstention and no error.
 pub fn calculate(raw: &Value, x: &Checked, build: &Build) -> Result<Calculated> {
-    let Checked { call, method, now, abstain } = x;
-    if call.binding.as_ref().is_some_and(|binding| &binding.engine != build) {
+    if x.call.binding.as_ref().is_some_and(|binding| &binding.engine != build) {
         return Err(Error::refused("tool_mismatch"));
     }
+    let Checked { call, method, now, abstain } = x;
     let c = Context { as_of: call.as_of.clone(), now: *now, chain_id: call.chain_id.clone() };
     let outcome = match abstain {
         Some(why) => Outcome::Abstained(why),
@@ -91,9 +91,8 @@ pub fn calculate(raw: &Value, x: &Checked, build: &Build) -> Result<Calculated> 
         return Err(Error::drift("result_not_exact"));
     }
     let evidence = serde_json::to_value(&call.evidence).map_err(|_| Error::usage("evidence_malformed"))?;
-    let mut receipt = json!({
-        "schema": if call.binding.is_some() { BOUND_RECEIPT } else { RECEIPT },
-        "tool": { "name": crate::service::TOOL, "version": build.version, "digest": build.digest },
+    let receipt = json!({
+        "schema": RECEIPT, "tool": { "name": crate::service::TOOL, "version": build.version, "digest": build.digest },
         "method": {
             "id": method.id, "version": method.version, "units": method.units, "rounding": method.rounding, "assumptions": method.assumptions,
             "sources": sources(method, call.chain_id.as_deref())?, "independent_reference": method.independent_reference,
@@ -103,9 +102,14 @@ pub fn calculate(raw: &Value, x: &Checked, build: &Build) -> Result<Calculated> 
         "call_digest": digest(raw)?, "input_digest": call.input_digest, "state": state, "reason": reason, "result_digest": digest(&result)?,
         "limitation": "A calculation from the given evidence. It is no score, grade, probability, approval or advice.",
     });
-    if let Some(binding) = &call.binding {
-        receipt["binding"] = json!(binding);
-    }
+    let receipt = if let Some(binding) = &call.binding {
+        let mut bound = receipt;
+        bound["schema"] = json!(BOUND_RECEIPT);
+        bound["binding"] = json!(binding);
+        bound
+    } else {
+        receipt
+    };
     Ok(Calculated { state, reason, result, receipt })
 }
 
