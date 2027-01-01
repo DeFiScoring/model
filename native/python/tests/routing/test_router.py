@@ -8,16 +8,19 @@ from typing import Any
 
 import pytest
 from inference.inference_support import ask, entry, in_loop, rig, task
-from routing.routing_support import AT, DEV, POLICY, Q27, Q35, D, choose, job, model
+from routing.routing_support import AT, DEV, LATER, POLICY, Q27, Q35, D, choose, job, model
 
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.core.times import utc_ms
 from dsi_intelligence.routing.command import run
 from dsi_intelligence.routing.router import create_route_cache, create_router, dispatch
 
 
-def command(*argv: str) -> tuple[int, Any]:
+def command(*argv: str, at: str = AT) -> tuple[int, Any]:
     out: list[str] = []
-    code = run(argv, SimpleNamespace(out=out.append, err=out.append))
+    stamp = utc_ms(at)
+    assert stamp is not None
+    code = run(argv, SimpleNamespace(out=out.append, err=out.append), clock=lambda: stamp)
     return code, json.loads("".join(out))
 
 
@@ -45,6 +48,9 @@ def test_the_command_passes_no_gate_on_a_size_that_is_not_a_number(tmp_path: Pat
         assert gate("--budget-bytes", bad) == "memory_unknown", bad
     assert gate() == "memory_unknown"
     assert gate("--budget-bytes", "1000", "--context", "abc") == "context"
+    code, expired = command(*base, "--budget-bytes", "1000", at=LATER)
+    assert code == 5
+    assert next(c["gate"] for c in expired["considered"] if c["route"] == "local.code") == "qualification_expired"
     with pytest.raises(DsiError) as e:
         command()
     assert e.value.code == "kind_required"

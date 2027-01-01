@@ -70,7 +70,7 @@ def registry_from(values: Json) -> Registry:
     return open_registry(catalogue, places=places, **({} if service is None else {"standing": ModelDecisions(service).standing}))
 
 
-def _input(kind: str, file: str, values: Json) -> Json:
+def _input(kind: str, file: str, values: Json, *, at: str) -> Json:
     given = _json(file)
     if kind not in _INPUT or not has_exactly(given, _INPUT[kind]) or not has_exactly(given["context"], _CONTEXT):
         _usage("admission: statement, context, authors; qualification: also receipts")
@@ -78,7 +78,7 @@ def _input(kind: str, file: str, values: Json) -> Json:
     if not isinstance(authors, list) or not all(isinstance(a, str) and a for a in authors) or not isinstance(receipts, list):
         _usage("authors: registered names; receipts: a list")
     request = ModelDecisions.request_for(kind, given["statement"], given["context"], authors, receipts=receipts)
-    if kind == "qualification" and (why := registry_from(values).qualification_subject(given["statement"])) is not None:
+    if kind == "qualification" and (why := registry_from(values).qualification_subject(given["statement"], receipts, at=at)) is not None:
         refuse(why)
     return {**given, "request": request}
 
@@ -162,14 +162,15 @@ def run(argv: Sequence[str], io: Any, *, clock: Callable[[], float] = lambda: ti
         case ["digest", kind, file]:
             return _digest(kind, file, io)
         case ["request", kind, file] if kind in OPERATIONS:
-            io.out(pretty(_input(kind, file, values)["request"]))
+            io.out(pretty(_input(kind, file, values, at=values.get("at") or iso(clock()))["request"]))
             return EXIT["ok"]
         case ["apply", kind, file] if kind in OPERATIONS and values.get("envelope"):
-            given = _input(kind, file, values)
+            given = _input(kind, file, values, at=iso(clock()))
             service = service_from(values) or AuthorityService(unconnected)
             out = ModelDecisions(service).record(
                 kind, given["statement"], _json(values["envelope"]), given["context"], given["authors"], receipts=given.get("receipts", ()),
             )
-            io.out(pretty({"schema": "dsi.approval-result.v1", "kind": kind, **{k: out.get(k) for k in ("status", "code", "op_key", "assurance")}}))
+            fields = ("status", "code", "op_key", "assurance", "synthetic")
+            io.out(pretty({"schema": "dsi.approval-result.v1", "kind": kind, **{k: out.get(k) for k in fields}}))
             return EXIT[_EXIT.get(out["status"], "failed")]
     _usage()

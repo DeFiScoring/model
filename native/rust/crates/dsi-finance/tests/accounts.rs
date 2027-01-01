@@ -433,6 +433,32 @@ fn the_uniform_price_drop_is_exact_and_absent_beyond_the_threshold() {
     let free = |debt| at(debt).fixed.unwrap().available;
     assert_eq!([free(400), free(500), free(600)], [n(100), n(0), n(0)]);
 }
+
+#[test]
+fn mixed_decimal_collateral_preserves_a_correlated_shock_and_the_borrow_limit() {
+    let assess = |a_price: u64, b_price: u64, owed: u64| {
+        let a = with(with(plain("collateral", 2_000_000), "decimals", 6), "price", price(a_price));
+        let mut b = plain("collateral", 4_000_000_000_000_000_000);
+        set(&mut b, "asset", "synthetic:b");
+        set(&mut b, "leg_id", "collateral-b");
+        set(&mut b, "decimals", 18);
+        set(&mut b, "liquidation_threshold_bps", 6000);
+        set(&mut b, "ltv_bps", 3000);
+        set(&mut b, "price", price(b_price));
+        let debt = with(plain("debt", owed * 1_000_000), "decimals", 6);
+        account(vec![a, b, debt], "aave-v3.7")
+    };
+    // Weighted LTV is floor((250 * 5000 + 200 * 3000) / 450) = 4111 bps.
+    assert_eq!(assess(125, 50, 180).fixed.unwrap().available, n(4));
+    assert_eq!(assess(120, 50, 300).liquidation_eligible, Some(false));
+    assert_eq!(assess(125, 44, 300).liquidation_eligible, Some(false));
+    // At 120 and 45, 80% of 240 and 60% of 180 cover 300 exactly.
+    assert_eq!(assess(120, 45, 300).fixed.unwrap().health, Some(WAD));
+    // Both drops together leave an exact adjusted value of 297.6 against 300 debt.
+    let breached = assess(120, 44, 300);
+    assert_eq!(breached.health, Some(Rat::parse("124/125").unwrap()));
+    assert_eq!(breached.liquidation_eligible, Some(true));
+}
 #[test]
 fn half_up_at_the_finer_scale_can_carry_into_the_last_unit() {
     let leg = |side, v| Leg { side, scaled: n(v), index: RAY, unit: n(1), price: n(1) };
@@ -443,6 +469,34 @@ fn half_up_at_the_finer_scale_can_carry_into_the_last_unit() {
     // 10^18 / 100003000090002 is 9999.7, which rounds up to 10000 before the division by 10000.
     assert_eq!(health(100_003_000_090_002), Some(n(1)));
     assert_eq!(health(100_006_000_360_021), Some(n(0)));
+}
+#[test]
+fn disabled_collateral_never_repairs_the_fixed_health_boundary() {
+    let active = Leg { side: Side::Collateral { enabled: true, threshold: n(8_000), ltv: n(5_000) }, scaled: n(100), index: RAY, unit: n(1), price: n(1) };
+    let inactive = Leg { side: Side::Collateral { enabled: false, threshold: n(8_000), ltv: n(5_000) }, scaled: U256::MAX, ..active };
+    let debt = Leg { side: Side::Debt, scaled: n(80), ..active };
+    for profile in &AAVE {
+        let boundary = fixed_account(&[active, debt, inactive], profile).unwrap();
+        assert_eq!((boundary.collateral, boundary.debt, boundary.health), (n(100), n(80), Some(WAD)));
+        let lower = fixed_account(&[Leg { scaled: n(99), ..active }, debt, inactive], profile).unwrap();
+        assert!(lower.health.unwrap() < WAD);
+        assert_eq!(fixed_account(&[active, inactive], profile).unwrap().health, None);
+        assert_eq!(code(fixed_account(&[active, Leg { price: U256::ZERO, ..debt }], profile)), "missing_price");
+    }
+}
+
+#[test]
+fn fixed_calculations_refuse_unverified_scales_indices_and_borrow_limits() {
+    let valid = Leg { side: Side::Collateral { enabled: true, threshold: n(8_000), ltv: n(5_000) }, scaled: n(100), index: RAY, unit: n(1), price: n(1) };
+    for (leg, why) in [
+        (Leg { unit: n(3), ..valid }, "bad_decimals"),
+        (Leg { unit: U256::ten_to(37).unwrap(), ..valid }, "bad_decimals"),
+        (Leg { index: RAY.minus(n(1)).unwrap(), ..valid }, "index_below_one"),
+        (Leg { side: Side::Collateral { enabled: true, threshold: n(10_001), ltv: n(5_000) }, ..valid }, "expected_bps"),
+        (Leg { side: Side::Collateral { enabled: true, threshold: n(5_000), ltv: n(5_001) }, ..valid }, "ltv_above_threshold"),
+    ] {
+        assert_eq!(code(fixed_account(&[leg], aave("aave-v3.7").unwrap())), why);
+    }
 }
 #[test]
 fn only_a_release_whose_source_was_read_has_a_method() {

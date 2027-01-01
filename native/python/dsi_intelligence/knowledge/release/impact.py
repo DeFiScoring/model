@@ -35,12 +35,14 @@ class ImpactMap:
         self._children: dict[str, set[str]] = {}
         for a in self._artifacts.values():
             self._attach(a)
+        if self._withdrawn:
+            self._mark(self.affected(self._withdrawn))
 
     def _attach(self, artifact: dict[str, Any]) -> None:
         for p in artifact["parents"]:
             self._children.setdefault(p, set()).add(artifact["id"])
 
-    def _reach(self, ids: Iterable[str]) -> list[str]:
+    def _reach(self, ids: Iterable[str]) -> set[str]:
         seen: set[str] = set()
         queue = list(ids)
         while queue:
@@ -48,7 +50,7 @@ class ImpactMap:
                 if c not in seen:
                     seen.add(c)
                     queue.append(c)
-        return _sorted(seen)
+        return seen
 
     def _mark(self, ids: Iterable[str]) -> dict[str, list[str]]:
         out: dict[str, list[str]] = {"purge": [], "invalidate": [], "stale": []}
@@ -74,18 +76,19 @@ class ImpactMap:
         a = {"id": id, "kind": kind, "parents": parents, "status": "live"}
         self._artifacts[id] = a
         self._attach(a)
-        if any(p in self._withdrawn or (p in self._artifacts and self._artifacts[p]["status"] != "live") for p in parents):
+        if id in self._withdrawn or any(p in self._withdrawn or (p in self._artifacts and self._artifacts[p]["status"] != "live") for p in parents):
             self._mark([id, *self._reach([id])])
         return a["status"]
 
     def affected(self, ids: Iterable[str]) -> list[str]:
         """Everything that would change. Nothing is marked."""
-        return self._reach(ids)
+        roots = set(ids)
+        return _sorted((roots & self._artifacts.keys()).union(self._reach(roots)))
 
     def withdraw(self, ids: Iterable[str]) -> dict[str, list[str]]:
         ids = list(ids)
         self._withdrawn.update(ids)
-        return self._mark(self._reach(ids))
+        return self._mark(self.affected(ids))
 
     def reinstate(self, ids: Iterable[str]) -> None:
         """Lets new artifacts use these IDs again.

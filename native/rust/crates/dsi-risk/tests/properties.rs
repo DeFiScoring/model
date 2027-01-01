@@ -121,6 +121,52 @@ fn a_cascade_conserves_collateral_and_debt_and_ignores_the_order_of_accounts() {
     assert!(settled > 300 && repaid > 100, "{settled} settled, {repaid} with repayments");
 }
 
+#[test]
+fn a_depleted_shared_book_propagates_a_second_liquidation_without_spending_proceeds_twice() {
+    let mut scenario = json!({
+        "assets": {
+            "X": {"price": "100", "oracle": "shared", "bids": [{"price": "120", "size": "1"}, {"price": "80", "size": "3/2"}]},
+            "Y": {"price": "20", "oracle": "shared", "bids": []}
+        },
+        "oracles": {"shared": "live"},
+        "accounts": [
+            {"id": "early", "debt": "80", "collateral": {"X": {"quantity": "5/4", "threshold": "7/10"}, "Y": {"quantity": "1/2", "threshold": "1/2"}}},
+            {"id": "late", "debt": "110", "collateral": {"X": {"quantity": "2", "threshold": "4/5"}, "Y": {"quantity": "1", "threshold": "1/5"}}}
+        ],
+        "shock": {"prices": {"X": "1/5"}, "depth_lost": "0"},
+        "close_factor": "1", "bonus": "0", "liquidations_paused": false, "max_rounds": 3, "min_repay": "1"
+    });
+    let result = cascade(&scenario).unwrap();
+    assert_eq!(result["state"], "settled");
+    assert_eq!(
+        result["rounds"],
+        json!([
+            {"round": 1, "eligible_accounts": 1, "repaid": "80"},
+            {"round": 2, "eligible_accounts": 1, "repaid": "96"},
+            {"round": 3, "eligible_accounts": 0, "repaid": "0"}
+        ])
+    );
+    assert_eq!(result["assets"]["X"]["sold"], "5/2");
+    assert_eq!(result["assets"]["X"]["depth_left"], "0");
+    assert_eq!(result["assets"]["X"]["oracle_price"], "64");
+    assert_eq!(result["assets"]["Y"]["sold"], "0");
+    assert_eq!(result["debt"]["at_start"], "190");
+    assert_eq!(result["debt"]["repaid"], "176");
+    assert_eq!(result["debt"]["remaining"], "14");
+
+    scenario["max_rounds"] = 2.into();
+    let capped = cascade(&scenario).unwrap();
+    assert_eq!(capped["state"], "not_converged");
+    assert_eq!(capped["shortfall"]["value"], Value::Null);
+    assert_eq!(capped["shortfall"]["bounds"]["upper"], "14");
+    scenario["max_rounds"] = 1_000.into();
+    assert_eq!(cascade(&scenario).unwrap()["rounds"], result["rounds"]);
+    for too_many in [1_001, u64::MAX] {
+        scenario["max_rounds"] = too_many.into();
+        assert_eq!(cascade(&scenario).unwrap_err().code, "max_rounds_required");
+    }
+}
+
 /// Asset, quantity, threshold.
 type Held = Vec<(String, f64, f64)>;
 type Books = BTreeMap<String, Vec<(f64, f64)>>;
