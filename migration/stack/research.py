@@ -67,7 +67,7 @@ class Channel:
         return str(release_id(self.store.view(**USE)["release"]))
 
 
-def admitted(folder: Path, access_class: str, notes: list[str]) -> list[Any]:
+def admitted(folder: Path, access_class: str, notes: list[str], *, purposes: tuple[str, ...] = ("engineering",)) -> list[Any]:
     """Imports the notes, and admits every passage with a synthetic licence and decision."""
     files = {f"note{n}.md": text.encode() for n, text in enumerate(notes)}
     common = {"revision": "rev_1", "modified_at": at(-72), "parent_key": None, "access_class": access_class, "disposition": "import", "source_state": "proposed"}
@@ -83,7 +83,7 @@ def admitted(folder: Path, access_class: str, notes: list[str]) -> list[Any]:
     for number, candidate in enumerate(list_candidates(store), 1):
         rights = {"storage": True, "indexing": True, "rag": True, "embedding": True, "training": False, "redistribution": False}
         grant = {"schema": "dsi.grant.v1", "grant_id": f"grant-{number}", "source_id": candidate["citation"]["source_id"], "licence": "Synthetic-1.0"}
-        grant |= {"rights": rights, "purposes": [USE["purpose"]], "audience": [USE["audience"]], "granted_by": "owner", "reviewer": "reviewer"}
+        grant |= {"rights": rights, "purposes": list(purposes), "audience": [USE["audience"]], "granted_by": "owner", "reviewer": "reviewer"}
         grant |= {"issued_at": at(-100), "expires_at": at(1000)}
         framing = {"kind": "note", "title": "Synthetic", "depends_on": [], "confidence": "medium", "valid_from": at(-100), "supersedes": []}
         framing["review_expires_at"] = at(1000)

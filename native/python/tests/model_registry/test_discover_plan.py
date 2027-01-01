@@ -13,6 +13,7 @@ from model_registry.registry_support import Shelf, file_of, gguf
 from model_registry.test_models_command import run
 
 from dsi_intelligence.inference.trials import machine
+from dsi_intelligence.model_registry import files
 from dsi_intelligence.model_registry import plan as planning
 from dsi_intelligence.model_registry.files import cache_bytes_per_token
 from dsi_intelligence.model_registry.plan import plan
@@ -78,6 +79,13 @@ def test_an_odd_config_gives_unknown_facts(tmp_path: Path, config: bytes) -> Non
     assert (r["architecture"], r["max_context_tokens"], r["problem"]) == (None, None, None)
 
 
+def test_gguf_header_parsing_obeys_a_total_read_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    data = gguf(more=SHAPE)
+    monkeypatch.setattr(files, "_MAX_HEADER_BYTES", 32, raising=False)
+    with pytest.raises(files.FileProblem, match="model_header_malformed"):
+        files.gguf_facts(io.BytesIO(data))
+
+
 def test_the_cache_of_a_token_comes_from_the_header_or_is_unknown() -> None:
     def cache(**o: int | bool | None) -> int | None:
         more = {**SHAPE, **{f"synthetic.{k}": v for k, v in o.items()}}
@@ -113,6 +121,29 @@ def test_an_unknown_fact_gives_no_plan(tmp_path: Path, monkeypatch: pytest.Monke
     assert (p["result"], p["missing"], p["options"], p["serving"]) == ("unknown", ["cache_size"], [], None)
     monkeypatch.setattr(planning.machine, "free_memory", lambda: None)
     assert plan(str(tmp_path), ["m.gguf"])["missing"] == ["cache_size", "free_memory"]
+
+
+def test_sizing_a_sharded_model_requires_every_weight_file(tmp_path: Path) -> None:
+    first = file_of(tmp_path, "split-00001-of-00002.gguf", gguf(more={**SHAPE, "split.count": 2, "split.no": 0}))
+    second = file_of(tmp_path, "split-00002-of-00002.gguf", gguf(tail=b"invented body", more={"split.count": 2, "split.no": 1}))
+    budget = first["size_bytes"] + second["size_bytes"] + 256 * 256
+    names = [first["path"], second["path"]]
+    wanted = {"parallel": 1, "context_tokens": 256, "memory_bytes": budget, "memory_basis": "estimated"}
+    p = plan(str(tmp_path), names, budget_bytes=budget, max_context=256, allowance_bytes=0, free_bytes=budget)
+    assert (p["architecture"], p["weights_bytes"], p["serving"]) == ("synthetic", budget - 256 * 256, wanted)
+    assert plan(str(tmp_path), names, budget_bytes=budget - 1, max_context=256, allowance_bytes=0)["result"] == "does_not_fit"
+    assert plan(str(tmp_path), names[:1], budget_bytes=budget)["missing"] == ["weight_shards"]
+    assert plan(str(tmp_path), names[:1] * 2, budget_bytes=budget)["missing"] == ["weight_shards"]
+    for header in (b"not GGUF", gguf(more={"split.count": 2, "split.no": 0}), gguf(more={"split.count": 3, "split.no": 1})):
+        (tmp_path / second["path"]).write_bytes(header)
+        p = plan(str(tmp_path), names, budget_bytes=budget)
+        assert (p["result"], p["missing"], p["options"]) == ("unknown", ["weight_shards"], [])
+
+
+def test_a_context_cap_does_not_replace_missing_architecture_metadata(tmp_path: Path) -> None:
+    file_of(tmp_path, "m.gguf", gguf(context=0, more=SHAPE))
+    p = plan(str(tmp_path), ["m.gguf"], budget_bytes=10**9, max_context=1024)
+    assert (p["result"], p["missing"], p["serving"]) == ("unknown", ["context"], None)
 
 
 def test_the_command_ends_with_what_it_found(tmp_path: Path) -> None:
