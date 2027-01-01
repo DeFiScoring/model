@@ -8,7 +8,9 @@ import os
 import socket
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -18,7 +20,9 @@ from readiness.readiness_support import AT, CASES, FIXTURES, TASK, case, corpus,
 
 from dsi_intelligence.core.canonical import digest
 from dsi_intelligence.core.errors import DsiError
+from dsi_intelligence.core.times import utc_ms
 from dsi_intelligence.entrypoints import cli
+from dsi_intelligence.readiness.command import run as readiness_run
 from dsi_intelligence.readiness.gates import GATES
 from dsi_intelligence.readiness.inputs import read
 from dsi_intelligence.readiness.report import compare, report
@@ -30,7 +34,7 @@ EVAL_EXAMPLE = ROOT / "eval/tests/portfolio/fixtures/receipt.synthetic.v1.json"
 
 
 def of(*xs: Any, at: str = AT, **o: Any) -> Json:
-    return report(read(raws(xs)), at=at, **o)
+    return report(read(raws(xs), historical=True), at=at, **o)
 
 
 def row(x: dict[str, Json], **o: Any) -> Json:
@@ -60,13 +64,14 @@ def run(*argv: Any) -> tuple[int, str, str]:
 def test_the_public_examples_name_the_next_blocked_step(name: str, state: str, gate: str | None, reason: str | None, issue: int | None) -> None:
     files = sorted((FIXTURES / name).glob("*.json"))
     assert {f.stem: json.loads(f.read_bytes()) for f in files} == case(name), "run readiness_support.py to renew the examples"
-    code, out, _ = run("report", *files, "--at", AT)
+    code, out, _ = run("report", *files, "--at", AT, "--historical")
     r = json.loads(out)
     [s] = r["specialists"]
     n = s["next"] or {"gate": None, "reason": None, "issue": None}
     assert (code, s["state"], n["gate"], n["reason"], n["issue"]) == (0, state, gate, reason, issue)
     assert r["inputs"]["refused"] == {} and r["states"] == {state: 1}
-    assert run("report", *reversed(files), "--at", AT)[1] == out, "the order of the files does not matter"
+    assert r["historical"] is True
+    assert run("report", *reversed(files), "--at", AT, "--historical")[1] == out, "the order of the files does not matter"
 
 
 def test_every_gate_that_does_not_pass_has_a_reason_an_issue_and_a_step() -> None:
@@ -76,6 +81,60 @@ def test_every_gate_that_does_not_pass_has_a_reason_an_issue_and_a_step() -> Non
         assert [g["gate"] for g in r["gates"]] == list(GATES)
         for g in r["gates"]:
             assert (g["state"] == "pass") == (g["reason"] is None) == (g["issue"] is None) == (g["next"] is None)
+
+
+def test_manual_corpus_can_only_replay_historical_readiness() -> None:
+    files = sorted((FIXTURES / "ready").glob("*.json"))
+    code, out, _ = run("report", *files, "--at", AT)
+    snapshot = json.loads(out)
+    [item] = snapshot["specialists"]
+    assert code == 0 and snapshot["historical"] is False
+    assert item["state"] != "independently_reviewed" and not item["approved"]
+    assert gate(item, "corpus") == ("blocked", "corpus_summary_historical")
+    assert item["corpus"]["evidence"] == {"source": "historical", "current": False}
+
+
+def test_a_saved_status_and_trial_cannot_establish_current_readiness() -> None:
+    [item] = report(read(raws(ready().values())), at=AT)["specialists"]
+    assert item["state"] == "blocked" and not item["approved"]
+    assert gate(item, "files") == ("unavailable", "registry_source_unverified")
+    assert gate(item, "trial") == ("blocked", "trial_resource_evidence_unverified")
+    documents = {**ready(), "trial": trial(memory=None, cold_load_ms=None)}
+    [item] = report(read(raws(documents.values())), at=AT)["specialists"]
+    assert gate(item, "trial") == ("blocked", "trial_resources_unmeasured")
+    assert item["trial"]["peak_bytes"] is None
+
+
+def test_a_live_report_reads_the_registry_and_rejects_a_substituted_status(tmp_path: Path) -> None:
+    s = Shelf(tmp_path / "shelf")
+    catalogue = tmp_path / "catalogue.json"
+    catalogue.write_text(json.dumps(s.catalogue()))
+    places = tmp_path / "places.json"
+    places.write_text(json.dumps({"schema": "dsi.model-places.v1", "roots": s.places()}))
+    sources = tmp_path / "sources.json"
+    sources.write_text(json.dumps({"registry": {"catalogue": str(catalogue), "places": str(places)}, "corpora": []}))
+    # The live path uses the process clock. The supplied time can only drive offline reports.
+    argv = ["report", "--sources", str(sources)]
+    out: list[str] = []
+    now = utc_ms(SHELF_AT)
+    assert now is not None
+    args = partial(readiness_run, io=SimpleNamespace(out=out.append), clock=lambda: now)
+    assert args(argv) == 0
+    [item] = json.loads(out[0])["specialists"]
+    assert item["model"] == s.profile["id"]
+    assert gate(item, "files") == ("pass", None)
+    assert gate(item, "admission") == ("blocked", "not_admitted")
+    model_path = s.models / s.weights["files"][0]["path"]
+    model_path.write_bytes(b"substituted")
+    assert args(argv) == 0
+    [altered] = json.loads(out[-1])["specialists"]
+    assert gate(altered, "files")[0] == "blocked" and not altered["approved"]
+    injected = tmp_path / "status.json"
+    injected.write_text(json.dumps(status(model())))
+    with pytest.raises(DsiError, match="live_evidence_conflict"):
+        args([*argv, str(injected)])
+    with pytest.raises(DsiError, match="invalid_arguments"):
+        args([*argv, "--at", AT])
 
 
 def test_without_any_summary_the_report_is_empty_and_without_a_status_the_model_is_unknown() -> None:
@@ -236,7 +295,10 @@ def test_an_unknown_number_stays_unknown() -> None:
     text = render(of(*{**ready(), "evaluation": evaluation(use=use, gates=gates)}.values()))
     assert "accepted unknown, refused when it should unknown" in text and "cost for each accepted case unknown" in text
     e = row(ready())["evaluation"]
+    assert e["evidence"] == "reported"
     assert (e["accepted_answers"], e["cost"]["usd_per_accepted_case"], e["cost"]["status"]) == ({"passed": 90, "of": 100}, 0.01, "known")
+    e = row({**ready(), "evaluation": evaluation(synthetic=True)})["evaluation"]
+    assert e["evidence"] == "synthetic" and e["cost"]["status"] == "unknown"
 
 
 def test_open_reasons_lose_everything_behind_the_first_word() -> None:
@@ -246,7 +308,7 @@ def test_open_reasons_lose_everything_behind_the_first_word() -> None:
 
 def test_the_text_says_what_the_report_says() -> None:
     text = render(of(*ready().values()))
-    for part in ("protocol-intelligence: independently_reviewed", "trial  completed, real, 7 days old, peak memory 2500000000 bytes", "accepted 90 of 100",
+    for part in ("protocol-intelligence: independently_reviewed", "trial  completed, reported, 7 days old, peak memory 2500000000 bytes", "accepted 90 of 100",
                  "1 at once: p50 700 ms, p95 900 ms, answered 6 of 6, right 5 of 6", "It ran no model"):
         assert part in text, part
     assert "next   model: model_not_registered (#210)" in render(of(*case("missing-model").values()))
@@ -295,13 +357,17 @@ def test_the_command_refuses_what_it_does_not_know(tmp_path: Path) -> None:
 
 def test_the_status_of_the_real_registry_is_an_accepted_summary(tmp_path: Path) -> None:
     s, world = Shelf(tmp_path / "shelf"), model_authority(tmp_path / "authority")
-    [r] = report(read(raws([s.open().status(SHELF_AT)])), at=SHELF_AT)["specialists"]
+    [r] = report(read(raws([s.open().status(SHELF_AT)]), historical=True), at=SHELF_AT)["specialists"]
     assert (gate(r, "files")[0], gate(r, "admission")) == ("pass", ("blocked", "not_admitted"))
     s.sign(world, "admission", s.admission())
     s.sign(world, "qualification", s.qualification())
     st = s.open(world).status(SHELF_AT)
     r = of(scope(model=s.profile["id"]), st, at=SHELF_AT)["specialists"][0]
     assert (gate(r, "admission")[0], r["admitted_until"], gate(r, "review")) == ("pass", "2027-03-01T00:00:00Z", ("blocked", "review_without_evaluation"))
+    end = "2027-03-01T00:00:00Z"
+    [expired] = report(read(raws([scope(model=s.profile["id"]), s.open(world).status(end)])), at=end)["specialists"]
+    assert gate(expired, "admission")[0] == gate(expired, "review")[0] == "expired"
+    assert expired["state"] == "expired" and not expired["approved"]
     s.withdrawn.append(s.id)
     [r] = of(s.open(world).status(SHELF_AT), at=SHELF_AT)["specialists"]
     assert r["state"] == "revoked"

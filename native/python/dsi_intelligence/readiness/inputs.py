@@ -66,6 +66,10 @@ class Summaries:
     evaluations: dict[str, Json] = field(default_factory=dict)
     refused: dict[str, int] = field(default_factory=dict)
     repeated: int = 0
+    historical: bool = False
+    registry_verified: bool = False
+    current_corpora: set[str] = field(default_factory=set)
+    corpus_refusals: dict[str, tuple[str, str]] = field(default_factory=dict)
 
     def refuse(self, why: str) -> None:
         self.refused[why] = self.refused.get(why, 0) + 1
@@ -81,11 +85,15 @@ class Summaries:
             raise DsiError("usage", f"two_{name}_summaries")
 
     def add(self, v: Any) -> None:
+        from . import corpus
+
         name = v.get("schema") if isinstance(v, dict) else None
-        kind = KINDS.get(name) if isinstance(name, str) else None
+        dataset_summary = name == corpus.SCHEMA
+        kind = "corpus" if dataset_summary else KINDS.get(name) if isinstance(name, str) else None
         if kind is None:
             return self.refuse("unknown_kind")
-        if (why := _problem(kind, v)) is not None:
+        why = corpus.problem(v) if dataset_summary else _problem(kind, v)
+        if why is not None:
             return self.refuse(f"{kind}:{why}")
         if kind in ("scope", "status"):
             return self._one(kind, v)
@@ -102,8 +110,8 @@ class Summaries:
         return None
 
 
-def read(raws: Iterable[bytes]) -> Summaries:
-    out = Summaries()
+def read(raws: Iterable[bytes], *, historical: bool = False) -> Summaries:
+    out = Summaries(historical=historical)
     for raw in raws:
         try:
             v = parse(raw)

@@ -9,6 +9,7 @@ from ..core.errors import fail
 from ..core.kit import is_digest
 from ..core.times import utc_ms
 from ..model_registry.qualification import expected_capabilities, superseded
+from .corpus import rights_identity, source_evidence
 from .gates import (
     BLOCKED,
     PASS,
@@ -28,7 +29,8 @@ from .inputs import Json, Summaries
 SCHEMA, COMPARISON = "dsi.readiness-report.v1", "dsi.readiness-comparison.v1"
 _DAY = 86_400_000
 NOTES = (
-    "This report reads finished summaries. It ran no model, and it cannot approve, promote or deploy anything.",
+    "Only live sources establish current registry and corpus state. It ran no model and grants no authority.",
+    "Recorded trial and evaluation observations still need independent verification.",
     "A reason names the first thing that is missing. More can be missing behind it.",
     "null means unknown. An unknown number is never zero.",
 )
@@ -53,6 +55,7 @@ def _trial_numbers(r: Json, now: int) -> Json:
     }
     return {
         "group": {k: digest(v) for k, v in same.items()}, "result": r["result"], "synthetic": r["synthetic"], "age_days": _days(r["finished_at"], now),
+        "evidence": "synthetic" if r["synthetic"] else "reported",
         "cold_load_ms": r["cold_load_ms"], "peak_bytes": r["memory"] and r["memory"]["peak_bytes"], "loads": loads,
         "cancelled_after_ms": arm and arm["cancellation"]["answered_ms"],
     }
@@ -66,14 +69,16 @@ def _rate(r: Json, metric: str) -> Json | None:
     return {"passed": right, "of": of} if of and right is not None and not m.get("unobserved") else None
 
 
-def _evaluation_numbers(r: Json, now: int) -> Json:
+def _evaluation_numbers(r: Json, now: int, corpus: Json | None) -> Json:
     use = r["use"] or dict.fromkeys(("accepted_cases", "cost_usd_per_accepted_case", "attempts", "wall_ms_p50", "wall_ms_p95"))
     accepted = use["accepted_cases"]
-    cost = use["cost_usd_per_accepted_case"] if accepted else None
+    cost = use["cost_usd_per_accepted_case"] if accepted and not r["synthetic"] else None
     same = {"profile": r["profile"], "build": r["parts"].get("runtime"), "corpus": r["parts"].get("corpus"), "cohort": r["cohort"],
-            "budget": r["budget"], "capability": r["capability"], "candidate": r["candidate"], "parts": r["parts"]}
+            "budget": r["budget"], "capability": r["capability"], "candidate": r["candidate"], "parts": r["parts"],
+            "corpus_rights": rights_identity(corpus) if corpus and corpus["digest"] == r["parts"].get("corpus") else None}
     return {
         "group": {k: digest(v) for k, v in same.items()}, "capability": r["capability"], "result": r["result"], "synthetic": r["synthetic"],
+        "evidence": "synthetic" if r["synthetic"] else "reported",
         "age_days": _days(r["measured_at"], now), "expires_at": r["expires_at"], "verdict": r["verdict"], "contamination": r["contamination"],
         # Only the first word: what follows can name an arm of the evaluator.
         "open": sorted({x.partition(":")[0] for x in r["open"]}), "against": sorted({x.partition(":")[0] for x in r["against"]}),
@@ -97,17 +102,21 @@ def _row(want: Json, s: Summaries, now: int, days: int) -> Json:
     m = next((x for x in models if x["id"] == want["model"]), None)
     specialist = want["id"] if s.scope is not None else None
     corpus = s.corpora.get(want["corpus"]) if want["corpus"] else None
+    corpus_current = want["corpus"] in s.current_corpora
+    registry_digest = s.status["registry_digest"] if s.registry_verified and s.status else None
+    verified = s.historical or s.registry_verified
     trials = {k: r for k, r in s.trials.items() if m and r["profile"] == m["profile"]}
     evaluations = {k: r for k, r in s.evaluations.items() if m and r["profile"] == m["profile"]}
-    t = {k: trial_state(r, m, now, days) for k, r in trials.items() if m}
-    e = {k: evaluation_state(r, m, corpus, now) for k, r in evaluations.items() if m}
+    t = {k: trial_state(r, m, now, days, historical=s.historical, registry_digest=registry_digest) for k, r in trials.items() if m}
+    e = {k: evaluation_state(r, m, corpus, now, historical=s.historical, current=corpus_current) for k, r in evaluations.items() if m}
     candidates = list(evaluations.values())
     for k, (state, _) in e.items():
         if state == PASS and superseded(evaluations[k], candidates, now):
             e[k] = (BLOCKED, "evaluation_superseded")
     passed = {k: evaluations[k] for k, v in e.items() if v[0] == PASS}
     gates = [
-        model_gate(m, s, want["model"]), files_gate(m), admission_gate(m, now), corpus_gate(want["corpus"], s, now), runs_gate("trial", m, t),
+        model_gate(m, s, want["model"]), files_gate(m, verified=verified), admission_gate(m, now, verified=verified),
+        corpus_gate(want["corpus"], s, now), runs_gate("trial", m, t),
         evaluation_gate(m, want["tasks"], evaluations, e, specialist=specialist), review_gate(m, want["tasks"], passed, now, specialist=specialist),
     ]
     first = next((g for g in gates if g["state"] != PASS), None)
@@ -124,12 +133,14 @@ def _row(want: Json, s: Summaries, now: int, days: int) -> Json:
         "synthetic_model": m and m["synthetic"], "identity": m and {k: m[k] for k in ("profile", "weights", "adapter", "runtime", "prompt", "specialist")},
         "admitted_until": m and m["admitted_until"],
         "approved": m and {k: {"scope": q["scope"], "until": q["expires_at"]} for k, q in m["qualifications"].items()
-                           if k in want["tasks"] and review_gate(m, [k], passed, now, specialist=specialist)["state"] == PASS},
+                           if (s.historical or first is None) and k in want["tasks"]
+                           and review_gate(m, [k], passed, now, specialist=specialist)["state"] == PASS},
         "corpus": corpus and {**{k: corpus[k] for k in ("id", "digest", "synthetic", "items", "purpose", "rights_expire_at", "withdrawn")},
-                              "rights_checked_days_ago": _days(corpus["rights_checked_at"], now)},
+                              "rights_checked_days_ago": _days(corpus["rights_checked_at"], now),
+                              "evidence": source_evidence(corpus, current=corpus_current)},
         "runs": {"trials": len(trials), "real_trials": sum(not r["synthetic"] for r in trials.values()),
                  "evaluations": len(evaluations), "real_evaluations": sum(not r["synthetic"] for r in evaluations.values())},
-        "trial": shown_trial and _trial_numbers(shown_trial, now), "evaluation": shown and _evaluation_numbers(shown, now),
+        "trial": shown_trial and _trial_numbers(shown_trial, now), "evaluation": shown and _evaluation_numbers(shown, now, corpus),
     }
 
 
@@ -147,7 +158,7 @@ def report(s: Summaries, *, at: str, max_age_days: int = 90) -> Json:
     known = {m["profile"] for m in models}
     runs = [*s.trials.values(), *s.evaluations.values()]
     body = {
-        "schema": SCHEMA, "at": at, "max_age_days": max_age_days, "scope_given": s.scope is not None,
+        "schema": SCHEMA, "at": at, "max_age_days": max_age_days, "scope_given": s.scope is not None, "historical": s.historical,
         "registry": status and {"digest": status["registry_digest"], "version": status["version"], "age_days": _days(status["at"], now)},
         "specialists": rows, "states": {k: sum(r["state"] == k for r in rows) for k in sorted({r["state"] for r in rows})},
         "inputs": {
@@ -177,7 +188,8 @@ _NUMBERS = {
 def _numbers(name: str, a: Json | None, b: Json | None) -> Json:
     if a is None or b is None:
         return {"comparable": False, "differs": ["not_measured_twice"], "numbers": {}}
-    differs = [k for k in a["group"] if a["group"][k] != b["group"][k]] + [k for k in ("result", "synthetic") if a[k] != b[k]]
+    differs = [k for k in dict.fromkeys((*a["group"], *b["group"])) if a["group"].get(k) != b["group"].get(k)]
+    differs += [k for k in ("result", "synthetic") if a[k] != b[k]]
     if differs:
         return {"comparable": False, "differs": differs, "numbers": {}}
     old, new = _NUMBERS[name](a), _NUMBERS[name](b)
