@@ -40,14 +40,21 @@ def _of_kind(events: Sequence[Event], kind: str) -> list[Event]:
     return [e for e in events if e.get("kind") == kind]
 
 
-def _completed(settled: Sequence[Event], task: Any, attempt: Any) -> bool:
-    """Whether the reviewed attempt ran to its end. A review of the whole task looks at the latest attempt."""
-    rows = [e for e in settled if e["task_id"] == task]
-    if not rows:
-        return False
-    wanted = max(e["attempt"] for e in rows) if attempt is None else attempt
-    outcomes = [e.get("outcome") for e in rows if e["attempt"] == wanted]
-    return bool(outcomes) and all(o == "completed" for o in outcomes)
+class _Settled:
+    """Index terminal attempts once for the review and accounting passes."""
+
+    def __init__(self, rows: Sequence[Event]) -> None:
+        self.latest: dict[str, int] = {}
+        self.complete: dict[tuple[str, int], bool] = {}
+        for event in rows:
+            task, attempt = event["task_id"], event["attempt"]
+            key = task, attempt
+            self.latest[task] = max(self.latest.get(task, attempt), attempt)
+            self.complete[key] = self.complete.get(key, True) and event.get("outcome") == "completed"
+
+    def ran(self, task: str, attempt: int | None) -> bool:
+        wanted = self.latest.get(task) if attempt is None else attempt
+        return wanted is not None and self.complete.get((task, wanted), False)
 
 
 def _has_writers(writers: Mapping[str, Any], task: Any) -> bool:
@@ -68,16 +75,19 @@ def _current(reviews: Sequence[Event]) -> list[Event]:
 
 def accepted_tasks(events: Sequence[Event], writers: Mapping[str, Any]) -> list[str]:
     """Tasks that somebody else than their writers accepted, that nobody rejected, and that really ran."""
-    settled = _of_kind(events, "settle")
+    return _accepted_tasks(_of_kind(events, "review"), _Settled(_of_kind(events, "settle")), writers)
+
+
+def _accepted_tasks(all_reviews: Sequence[Event], settled: _Settled, writers: Mapping[str, Any]) -> list[str]:
     by_task: dict[str, list[Event]] = {}
-    for review in _of_kind(events, "review"):
+    for review in all_reviews:
         by_task.setdefault(review["task_id"], []).append(review)
 
     def accepted(task: str) -> bool:
         reviews = _current(by_task[task])
         if any(e.get("decision") == "rejected" for e in reviews):
             return False
-        return any(e.get("decision") == "accepted" and _independent(e, writers) and _completed(settled, task, e.get("attempt")) for e in reviews)
+        return any(e.get("decision") == "accepted" and _independent(e, writers) and settled.ran(task, e.get("attempt")) for e in reviews)
 
     return sorted((t for t in by_task if accepted(t)), key=order)
 
@@ -99,7 +109,7 @@ def _check_events(events: Sequence[Event]) -> None:
 
 
 def _latency(attempts: Sequence[Event], key: str) -> dict[str, Any]:
-    known = [e[key] for e in attempts if e.get(key) is not None]
+    known = [e[key] for e in attempts if number(e.get(key)) and e[key] >= 0]
     return {"n": len(known), "missing": len(attempts) - len(known), "p50": percentile(known, 50), "p95": percentile(known, 95)}
 
 
@@ -130,11 +140,13 @@ def _micros(size: Fraction | None, rate: Fraction | None) -> int | None:
 def cost_report(events: Sequence[Event], rates: Mapping[str, Any], writers: Mapping[str, Any]) -> dict[str, Any]:
     """Cost of all attempts, rejected and failed ones too, divided by the accepted tasks.
 
-    rates: currency, amortization_micros_per_hour, energy_micros_per_kwh, services_micros, review_micros_per_hour.
+    rates: currency, amortization_micros_per_hour, energy_micros_per_kwh, services_micros, review_micros_per_hour,
+    and an optional tokens_micros_per_million tariff for settled, charged tokens.
     """
     _check_events(events)
     attempts, reviews = _of_kind(events, "settle"), _of_kind(events, "review")
-    accepted = accepted_tasks(events, writers)
+    settled = _Settled(attempts)
+    accepted = _accepted_tasks(reviews, settled, writers)
     # Work that was reserved and never settled may still run. Nobody knows what it cost.
     closed = {e["reservation_id"] for e in attempts if e.get("reservation_id") is not None}
     unsettled = sum(e.get("reservation_id") not in closed for e in _of_kind(events, "reserve"))
@@ -144,7 +156,7 @@ def cost_report(events: Sequence[Event], rates: Mapping[str, Any], writers: Mapp
         missing.names.add("unsettled_attempts")
     if any(not _has_writers(writers, e["task_id"]) for e in acceptances):
         missing.names.add("writers")
-    if any(not _completed(attempts, e["task_id"], e.get("attempt")) for e in acceptances):
+    if any(not settled.ran(e["task_id"], e.get("attempt")) for e in acceptances):
         missing.names.add("accepted_work")
     unclear = bool(missing.names & {"writers", "accepted_work"})
     services = missing.rate(rates, "services_micros")
@@ -154,6 +166,13 @@ def cost_report(events: Sequence[Event], rates: Mapping[str, Any], writers: Mapp
         "services": None if services is None else round_to(services),
         "review": _micros(missing.total(reviews, "review_minutes", 60), missing.rate(rates, "review_micros_per_hour")),
     }
+    if "tokens_micros_per_million" in rates:
+        rate = missing.rate(rates, "tokens_micros_per_million")
+        if any(not whole(e.get("tokens_charged")) or e["tokens_charged"] < 0 for e in attempts):
+            missing.names.add("tokens_charged")
+            parts["tokens"] = None
+        else:
+            parts["tokens"] = _micros(missing.total(attempts, "tokens_charged", 1_000_000), rate)
     known = [p for p in parts.values() if p is not None]
     total = sum(known) if len(known) == len(parts) and not unsettled else None
     each = None if total is None or unclear or not accepted else round_to(Fraction(total, len(accepted)))

@@ -379,6 +379,20 @@ def test_min_rerank_lets_the_reranker_decide_support_and_the_score_is_shown() ->
     assert go(0.9)["passages"][0]["rerank"] == 0.9 and go(0.4)["code"] == "insufficient_evidence"
 
 
+def test_evidence_demands_keep_high_rerank_scores_from_authorizing_a_different_version() -> None:
+    q = "How many checkpoints does the Marlow V3 bridge have?"
+    for version, supported in (("V2", False), ("V3", True)):
+        _, r = make(
+            [doc("a", f"The Marlow {version} bridge has 4 checkpoints.")], config={"demands": True, "min_rerank": 0.5},
+            reranker=Reranker(lambda _q, texts: [0.99 for _ in texts]),
+        )
+        result = ask(r, q)
+        if supported:
+            assert [p["id"] for p in result["passages"] if p["supported"]] == ["doc.a"]
+        else:
+            assert result["code"] == "insufficient_evidence" and result["passages"] == []
+
+
 @pytest.fixture
 def server() -> Iterator[SimpleNamespace]:
     """A local model server on a loopback port. answer(path, body) gives (status, JSON or bytes)."""

@@ -14,7 +14,8 @@ from model_registry.registry_support import AT, AUTHORS, TASK_KIND, Shelf, conte
 from dsi_intelligence.core.canonical import digest, sha256
 from dsi_intelligence.core.errors import DsiError
 from dsi_intelligence.model_registry.decisions import ModelDecisions, evidence_problem
-from dsi_intelligence.model_registry.registry import prompt_matches
+from dsi_intelligence.model_registry.documents import Catalogue
+from dsi_intelligence.model_registry.registry import open_registry, prompt_matches
 from dsi_intelligence.model_registry.view import choose
 from dsi_intelligence.routing.router import load_policy
 
@@ -151,6 +152,32 @@ def test_an_alias_is_never_resolved(shelf: Shelf) -> None:
         assert e.value.code == "model_not_registered"
 
 
+def test_catalogue_and_model_handles_preserve_the_digested_identity(shelf: Shelf) -> None:
+    raw = shelf.catalogue()
+    r = open_registry(Catalogue(raw), places=shelf.places())
+    raw["profiles"][0]["serving"]["parallel"] += 1
+    raw["runtimes"][0]["build"] = "substitute"
+    r0 = r.find(ID)
+    assert (r0.profile["serving"]["parallel"], r0.runtime["build"]) == (2, "b1-synthetic")
+    r0.profile["serving"]["parallel"] += 1
+    assert r.verify(r0) == ["model_identity_changed"]
+    assert r.find(ID).profile["serving"]["parallel"] == 2
+
+
+def test_legacy_evidence_cannot_authorize_one_exact_specialist_task(shelf: Shelf) -> None:
+    old = shelf.receipt(schema="dsi.portfolio-receipt/1")
+    assert evidence_problem(shelf.qualification(evidence=[digest(old)]), [old]) == "evaluation_legacy_unresolved"
+
+
+def test_status_uses_the_expiry_of_an_admission_that_actually_stands(shelf: Shelf, world: World) -> None:
+    shelf.sign(world, "admission", shelf.admission(expires_at="2027-01-01T00:00:00Z"))
+    revoked = shelf.sign(world, "admission", shelf.admission())
+    r = shelf.open(world, withdrawn=[digest(revoked["statement"])])
+    [m] = r.status(AT)["models"]
+    assert m["may_run_in_trial"]
+    assert m["admitted_until"] == "2027-01-01T00:00:00Z"
+
+
 def test_a_qualification_rests_on_real_runs_of_the_same_profile(shelf: Shelf) -> None:
     def why(**o: Any) -> str | None:
         r = shelf.receipt(**o)
@@ -255,7 +282,11 @@ def test_the_folder_of_an_adapter_may_hold_nothing_else(shelf: Shelf, world: Wor
     shelf.places = lambda: {**old(), digest(adapter): str(away)}  # type: ignore[method-assign]
     shelf.sign(world, "admission", shelf.admission())
     assert run_refusals(shelf, world) == []
+    registry = shelf.open(world)
+    model = registry.find(shelf.id)
+    assert registry.verify(model) == []
     file_of(away, "more.py", b"x")
+    assert registry.file_problems(model) == ["adapter:changed_since_verified"]
     assert run_refusals(shelf, world) == ["adapter:unlisted_file"]
 
 
@@ -287,6 +318,7 @@ def test_local_governance_through_the_real_authority(shelf: Shelf, tmp_path: Pat
     admission = {"statement": statement, "request": request}
     shelf.admissions.append(admission)
     assert rust.service.standing(admission["request"]) is None
+    assert decisions.standing(admission["request"]) == "test_authority_only"
     assert run_refusals(shelf, rust) == []
     for change, code in (({"verdict": "defer"}, "verdict_defer"), ({"capability": "retrieval"}, "evidence_of_other_capability")):
         receipt = shelf.receipt(**change)
@@ -296,6 +328,7 @@ def test_local_governance_through_the_real_authority(shelf: Shelf, tmp_path: Pat
         assert run_refusals(shelf, rust) == [] and route(shelf, rust)["decision"] == "abstain"
     record = shelf.sign(rust, "qualification", shelf.qualification())
     assert rust.service.standing(record["request"]) is None
+    assert decisions.standing(record["request"]) == "test_authority_only"
     assert route(shelf, rust)["decision"] == "route"
     assert route(shelf, rust, kind="research")["decision"] == "abstain"
     rust.revoke("record-digest", digest(record["statement"]))

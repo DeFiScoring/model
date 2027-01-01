@@ -148,8 +148,8 @@ async def _model_arms(models: Mapping[str, Any], pools: Mapping[str, Any]) -> di
         embedder, documents = local_embedder(e["url"], e, query_prefix=e.get("query_prefix")), pools["documents"]
         view = documents["store"].view(use="embedding", purpose=documents["purpose"], audience=documents["audience"])
         learned = {"embedder": embedder, "vectors": {
-            "documents": await build_vectors(embedder=embedder, view=view),
-            "code": await build_vectors(embedder=embedder, chunks=pools["code"].chunks(), scope={"revision": REVISION}),
+            "documents": await build_vectors(embedder=embedder, view=view, exclusion=pools["exclusion"]),
+            "code": await build_vectors(embedder=embedder, chunks=pools["code"].chunks(), scope={"revision": REVISION}, exclusion=pools["exclusion"]),
         }}
         arms["learned"] = {**learned, "config": {"arms": [*by_words, "learned"], "min_similarity": e["min_similarity"]}}
     if r := models.get("reranker"):

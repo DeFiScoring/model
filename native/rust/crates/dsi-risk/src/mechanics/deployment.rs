@@ -2,7 +2,8 @@
 //! view of #19 and never guesses: no claim, a disputed claim or a mere
 //! hypothesis gives a refusal.
 use crate::{Error, Result};
-use dsi_replay::canonical::compare;
+use dsi_replay::canonical::{compare, whole};
+use dsi_replay::evidence::instant;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -19,7 +20,7 @@ struct View {
     market: Value,
     block: Value,
     known_at: Value,
-    synthetic: Value,
+    synthetic: bool,
     entities: Vec<Entity>,
     claims: Vec<Claim>,
     scheduled: Value,
@@ -39,27 +40,45 @@ struct Claim {
     object: Object,
     #[serde(default)]
     disputed: bool,
+    #[serde(default)]
+    withdraws: bool,
     weakest_class: String,
-    effective: Effective,
+    effective: Valid,
+    known_at: Option<String>,
+    review_expires_at: Option<String>,
 }
 #[derive(Clone, Debug, Default, Deserialize)]
 struct Object {
     entity: Option<String>,
     value: Option<Value>,
 }
-#[derive(Clone, Debug, Deserialize)]
-struct Effective {
-    from_block: i64,
-    to_block: Option<i64>,
+impl Claim {
+    fn within_view(&self, block: i64, cutoff: Option<i64>, synthetic: bool) -> bool {
+        let time_ok = |field: Option<&str>, accepts: fn(i64, i64) -> bool| match field {
+            None => synthetic,
+            Some(time) => instant(time).ok().zip(cutoff).is_some_and(|(date, cutoff)| accepts(date, cutoff)),
+        };
+        !self.withdraws
+            && self.effective.from_block >= 0
+            && self.effective.from_block <= block
+            && self.effective.to_block.is_none_or(|end| block < end)
+            && time_ok(self.known_at.as_deref(), |date, cutoff| date <= cutoff)
+            && time_ok(self.review_expires_at.as_deref(), |date, cutoff| date > cutoff)
+    }
 }
 
 /// Blocks for which an answer holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Valid {
     /// The first block.
     pub from_block: i64,
-    /// The end, or `None` when no end is known.
+    /// The first excluded block, or `None` when no end is known.
     pub to_block: Option<i64>,
+}
+impl Valid {
+    fn intersect(self, other: Self) -> Self {
+        Self { from_block: self.from_block.max(other.from_block), to_block: self.to_block.into_iter().chain(other.to_block).min() }
+    }
 }
 /// What was found.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -122,7 +141,7 @@ pub fn identify(view: &Value, contract: &str, calculations: &BTreeMap<String, St
     let (found, mut claim_ids) = search(&v, contract, calculations).unwrap_or_else(|(reason, ids)| (Found::Refused { reason }, ids));
     claim_ids.sort_by(|a, b| compare(a, b));
     let View { protocol_id, network, market, block, known_at, synthetic, .. } = v;
-    Ok(Identity { protocol_id, network, market, contract: contract.into(), block, known_at, synthetic, claim_ids, found })
+    Ok(Identity { protocol_id, network, market, contract: contract.into(), block, known_at, synthetic: synthetic.into(), claim_ids, found })
 }
 
 type Refusal = (String, Vec<String>);
@@ -132,31 +151,51 @@ fn search(v: &View, contract: &str, calculations: &BTreeMap<String, String>) -> 
     if entity.network != v.network {
         return Err(no("other_network"));
     }
-    let pick = |subject: &str, predicate: &str| {
+    if v.entities.iter().filter(|e| e.id == contract).count() != 1 {
+        return Err(no("contract_ambiguous"));
+    }
+    let block = whole(&v.block).filter(|b| *b >= 0).ok_or_else(|| no("dossier_block_invalid"))?;
+    let cutoff = v.known_at.as_str().and_then(|s| instant(s).ok());
+    let pick = |subject: &str, predicate: &str, value: fn(&Object) -> Option<&str>| {
         let all: Vec<&Claim> = v.claims.iter().filter(|c| c.subject == subject && c.predicate == predicate).collect();
-        let ids: Vec<String> = all.iter().map(|c| c.id.clone()).collect();
+        let ids = || all.iter().map(|c| c.id.clone()).collect();
         let first = *all.first().ok_or_else(|| (format!("{predicate}_unknown"), vec![]))?;
         if all.iter().any(|c| c.disputed) {
-            return Err((format!("{predicate}_disputed"), ids));
+            return Err((format!("{predicate}_disputed"), ids()));
         }
         if !all.iter().all(|c| SOLID.contains(&c.weakest_class.as_str())) {
-            return Err((format!("{predicate}_not_observed"), ids));
+            return Err((format!("{predicate}_not_observed"), ids()));
         }
-        Ok((first, ids))
+        let mut valid = first.effective;
+        let subject_value = value(&first.object).filter(|s| !s.is_empty()).ok_or_else(|| (format!("{predicate}_malformed"), ids()))?;
+        for claim in &all {
+            if !claim.within_view(block, cutoff, v.synthetic) {
+                return Err((format!("{predicate}_outside_view"), ids()));
+            }
+            let claim_value = value(&claim.object).filter(|s| !s.is_empty()).ok_or_else(|| (format!("{predicate}_malformed"), ids()))?;
+            if claim_value != subject_value {
+                return Err((format!("{predicate}_disputed"), ids()));
+            }
+            valid = valid.intersect(claim.effective);
+        }
+        Ok((subject_value, valid, ids()))
     };
-    let (implemented, ids) = pick(contract, "implemented_by")?;
-    let implementation = implemented.object.entity.clone().ok_or_else(|| ("implemented_by_malformed".to_string(), ids.clone()))?;
-    let (released, release_ids) = pick(&implementation, "release")?;
-    let release = released.object.value.as_ref().and_then(Value::as_str).ok_or_else(|| ("release_malformed".to_string(), release_ids.clone()))?;
+    let (implementation, contract_valid, ids) = pick(contract, "implemented_by", |o| o.entity.as_deref().filter(|_| o.value.is_none()))?;
+    let mut implementations = v.entities.iter().filter(|e| e.id == implementation);
+    match (implementations.next(), implementations.next()) {
+        (_, Some(_)) => return Err(("implementation_ambiguous".into(), ids)),
+        (Some(e), _) if e.network != v.network => return Err(("implementation_other_network".into(), ids)),
+        (None, _) if !v.synthetic => return Err(("implementation_unknown".into(), ids)),
+        _ => {}
+    }
+    let (release, release_valid, release_ids) = pick(implementation, "release", |o| o.value.as_ref().and_then(Value::as_str).filter(|_| o.entity.is_none()))?;
     let Some(calculation) = calculations.get(&format!("{}@{release}", v.protocol_id)) else { return Err(("no_calculation_for_release".into(), release_ids)) };
-    let (a, b) = (&implemented.effective, &released.effective);
-    let valid = Valid { from_block: a.from_block.max(b.from_block), to_block: a.to_block.into_iter().chain(b.to_block).min() };
     let found = Found::Identified {
         calculation: calculation.clone(),
-        implementation,
+        implementation: implementation.into(),
         release: release.into(),
         address: Box::new(entity.address.clone()),
-        valid,
+        valid: contract_valid.intersect(release_valid),
         scheduled: Box::new(v.scheduled.clone()),
         code_hash: "not_recorded",
     };

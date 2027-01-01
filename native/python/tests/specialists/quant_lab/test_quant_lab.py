@@ -41,7 +41,7 @@ from dsi_intelligence.specialists.quant_lab.synthetic import DAY, FAMILIES, data
 from dsi_intelligence.specialists.quant_lab.tool import lab_tool
 
 Json = dict[str, Any]
-LOCK = Path(__file__).parent / "result-lock.json"
+LOCK = Path(__file__).parent / "prediction-result-lock.v2.json"
 
 
 @cache
@@ -179,7 +179,7 @@ def tiny(n: int, when: int, **over: Any) -> Example:
 @pytest.mark.parametrize(("over", "side", "code"), [
     ({"newest": 1000}, "train", "feature_known_after_its_time"), ({"newest": 1000}, "test", "feature_known_after_its_time"),
     ({"label_known": 101}, "train", "training_label_known_after_the_test_starts"), ({"at": 100, "label_known": 100}, "train", "training_example_from_the_test_time"),
-    ({"group": "g50"}, "train", "group_on_both_sides"), ({"key": "k50", "y": "stress"}, "train", "copy_on_both_sides"),
+    ({"group": "g50"}, "train", "group_on_both_sides"), ({"lineage": ("g50", "alias")}, "train", "group_on_both_sides"),
     ({"at": 3}, "train", "example_twice"),
 ])
 def test_each_kind_of_leak_is_found_when_it_is_put_in(over: Json, side: str, code: str) -> None:
@@ -274,7 +274,7 @@ def test_labels_without_any_pattern_give_no_better_verdict() -> None:
         for row in d["rows"]:
             if "state" in row["values"]:
                 row["values"]["state"], row["group"] = r.choices(["normal", "feed-delay", "price-gap"], [94, 3, 3])[0], None
-        better += run_experiment(d)["models"]["logistic"]["verdict"] == "better_than_the_best_baseline"
+        better += run_experiment(d)["models"]["logistic"]["verdict"] == "better_than_reference"
     assert better == 0
 
 
@@ -289,7 +289,7 @@ def test_an_experiment_repeats_and_says_what_it_is(family: str) -> None:
     assert r["model_card"]["independent_evaluation"] is None and "scores" in r["model_card"]["not_for"]
     kinds = [m["kind"] for m in r["models"].values()]
     assert kinds.count("candidate") == 1 and kinds.count("baseline") >= 2 and len({m["n"] for m in r["models"].values()}) == 1
-    assert r["models"][r["best_baseline"]]["verdict"] == "is_the_reference"
+    assert r["models"][r["reference_baseline"]]["verdict"] == "is_the_reference"
 
 
 def test_another_seed_gives_another_result_and_another_process_the_same() -> None:

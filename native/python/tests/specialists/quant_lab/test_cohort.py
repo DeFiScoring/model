@@ -94,6 +94,25 @@ def test_an_entity_that_returns_and_two_changes_on_one_boundary() -> None:
     assert c.ended(START + 100 * DAY) == {"b"} and c.ended(START + 19 * DAY) == set()
 
 
+def test_future_return_does_not_change_the_ended_count_as_of_an_earlier_date() -> None:
+    c = read_cohort(cohort(member("a", 0, 20, known=22), member("a", 40, listed=45)))
+    assert c.ended(START + 21 * DAY) == set()
+    assert c.ended(START + 44 * DAY) == {"a"}
+    assert c.ended(START + 45 * DAY) == set()
+
+
+def test_future_disclosure_cannot_excuse_an_earlier_missing_observation() -> None:
+    days = [10, 11, 12, 13]
+    available = {"a": days, "b": days[:-1]}
+    late_end = cohort(member("a"), member("b", 0, 15, known=17))
+    assert code_of(lambda: check(late_end, available, days, until=16)) == ("refused", "cohort_entity_without_rows")
+    assert check(late_end, available, days, until=17)[1]["gaps"] == [{"entity": "b", "reason": "ended", "dates": 1}]
+    gap = {"entity": "b", "from": day(13), "to": day(14), "known_at": day(17), "reason": "late_notice"}
+    late_gap = cohort(member("a"), member("b"), gaps=(gap,))
+    assert code_of(lambda: check(late_gap, available, days, until=16)) == ("refused", "cohort_entity_without_rows")
+    assert check(late_gap, available, days, until=17)[1]["gaps"] == [{"entity": "b", "reason": "late_notice", "dates": 1}]
+
+
 @pytest.mark.parametrize(("c", "want"), [
     (cohort(member("a"), member("a")), ("refused", "cohort_member_twice")),
     (cohort(member("a", 0, 20), member("a", 19)), ("refused", "cohort_member_twice")),
@@ -166,7 +185,9 @@ def test_rows_from_before_the_listing_are_not_used_and_unfinished_dates_are_not_
 def test_leaving_out_the_ended_entities_makes_the_candidate_look_better() -> None:
     clean = run_experiment(survivors_only(whole()))
     a, b = result()["models"]["logistic"], clean["models"]["logistic"]
-    assert b["brier"] < a["brier"] - 0.05 and b["gain_over_best_baseline"]["mean"] > a["gain_over_best_baseline"]["mean"]
+    assert b["brier"] < a["brier"] - 0.05
+    # Survivors also improve the registered prior-rate baseline. The candidate's apparent edge is smaller.
+    assert b["gain_over_reference"]["mean"] < a["gain_over_reference"]["mean"] - 0.01
     sides = a["ended_and_living"]
     assert sides["ended"]["error"] > 2 * sides["living"]["error"] and b["ended_and_living"]["ended"] == {"n": 0, "error": None}
     # On the entities that both runs test, the cleaned history helps nothing.
