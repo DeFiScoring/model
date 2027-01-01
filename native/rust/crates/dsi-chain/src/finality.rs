@@ -177,7 +177,7 @@ use Verdict::{Finalized, Observed, Orphaned, PolicyDepth, Safe, Unknown};
 
 /// Whether `part` is at least `n/d` of a total that is not zero. The products are exact.
 fn at_least(part: u128, total: u128, n: u32, d: u32) -> bool {
-    total > 0 && BigUint::from(part) * d >= BigUint::from(total) * n
+    total > 0 && part <= total && BigUint::from(part) * d >= BigUint::from(total) * n
 }
 
 /// Judges a block on a network.
@@ -274,7 +274,11 @@ pub fn finality_of(network_id: &str, b: &Asked<'_>, ev: &Evidence<'_>, chain: &d
 }
 
 fn parent_derived(p: i64, ev: &Evidence<'_>, chain: &dyn View) -> Answer {
-    let Some(batch) = ev.batches.iter().find(|x| (x.first..=x.last).contains(&p)) else { return say(Observed, "not_in_a_posted_batch") };
+    let mut covering = ev.batches.iter().filter(|x| (x.first..=x.last).contains(&p));
+    let Some(batch) = covering.next() else { return say(Observed, "not_in_a_posted_batch") };
+    if covering.any(|other| other != batch) {
+        return say(Unknown, "batch_evidence_conflict");
+    }
     let Some(last_hash) = &batch.last_hash else { return say(Unknown, "batch_hash_missing") };
     if chain.hash_at(batch.last) != Some(last_hash) {
         return say(Unknown, "batch_does_not_match_held_l2_chain");
@@ -282,6 +286,9 @@ fn parent_derived(p: i64, ev: &Evidence<'_>, chain: &dyn View) -> Answer {
     let Some(l1) = &ev.parent else { return say(Unknown, "l1_view_unavailable") };
     if !batch.parent.on(l1.chain) {
         return say(Unknown, "batch_block_not_on_l1_canonical_chain");
+    }
+    if l1.finalized.as_ref().is_some_and(|r| !r.on(l1.chain)) {
+        return say(Unknown, "l1_finalized_reference_not_on_held_chain");
     }
     let within = |r: &Option<Reference>| r.as_ref().is_some_and(|r| r.on(l1.chain) && batch.parent.position <= r.position);
     let (verdict, reason) = if within(&l1.finalized) {
@@ -301,6 +308,9 @@ fn depth(p: i64, ev: &Evidence<'_>, chain: &dyn View, basis: &'static str) -> Re
         return Err(Error::usage("invalid_policy_depth"));
     }
     let Some(tip) = ev.tip.as_ref().filter(|t| t.on(chain)) else { return Ok(of(Unknown, "tip_not_on_held_chain", None)) };
+    if tip.position < p {
+        return Ok(of(Unknown, "tip_below_requested_block", None));
+    }
     let confirmations = (tip.position - p).saturating_add(1); // neither one is negative
     Ok(if confirmations >= policy { of(PolicyDepth, "probabilistic", Some(confirmations)) } else { of(Observed, "below_policy_depth", Some(confirmations)) })
 }

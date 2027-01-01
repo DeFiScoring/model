@@ -91,6 +91,15 @@ fn layer_two_waits_for_its_batch_and_its_parent_block() {
         assert_eq!(says(n, 50, &one(Batch { parent: named(10, "reorged"), ..batch(0, 50, 10) })), (Unknown, "batch_block_not_on_l1_canonical_chain"));
         assert_eq!(says(n, 50, &one(Batch { last_hash: Some("other".into()), ..batch(0, 50, 10) })), (Unknown, "batch_does_not_match_held_l2_chain"));
         assert_eq!(says(n, 50, &one(Batch { last_hash: None, ..batch(0, 50, 10) })), (Unknown, "batch_hash_missing"));
+        let agreed = batch(0, 50, 10);
+        let repeated = Evidence { batches: vec![agreed.clone(), agreed.clone()], ..ev(10, 20) };
+        assert_eq!(says(n, 50, &repeated).0, Finalized);
+        let different = batch(0, 50, 20);
+        for batches in [vec![agreed.clone(), different.clone()], vec![different, agreed]] {
+            assert_eq!(says(n, 50, &Evidence { batches, ..ev(10, 20) }), (Unknown, "batch_evidence_conflict"));
+        }
+        let stale_l1 = Parent { chain: &l1, finalized: Some(named(15, "reorged")), safe: Some(named(20, "L20")) };
+        assert_eq!(says(n, 50, &Evidence { parent: Some(stale_l1), ..ev(10, 20) }), (Unknown, "l1_finalized_reference_not_on_held_chain"));
     }
 }
 
@@ -116,6 +125,7 @@ fn bitcoin_depth_is_policy_and_never_final() {
     assert_eq!(says(BTC, 96, &deep(r(100), 6)), (Observed, "below_policy_depth"));
     assert_eq!(says(BTC, 96, &deep(r(101), 6)).0, PolicyDepth);
     assert_eq!(says(BTC, 95, &deep(named(100, "z"), 6)), (Unknown, "tip_not_on_held_chain"));
+    assert_eq!(says(BTC, 95, &deep(r(90), 6)), (Unknown, "tip_below_requested_block"));
     assert_eq!(says(BTC, 95, &Evidence { policy_depth: Some(6), ..none() }).0, Unknown);
     assert_eq!(says(BTC, 5, &deep(r(5), 1)).0, PolicyDepth);
     assert_eq!(asked(BTC, 95, "h95", None, None, &deep(r(100), 6)).unwrap().depth, Some(("proof_of_work", Some(6))));
@@ -155,7 +165,7 @@ fn polygon_needs_two_thirds_and_our_hash() {
     let m = |block, power, total| Evidence { milestone: Some(Vote { block, power, total }), ..none() };
     assert_eq!(says(POL, 10, &m(r(10), 2, 3)), (Finalized, "at_or_below_milestone"));
     assert_eq!(says(POL, 11, &m(r(10), 2, 3)), (Observed, "above_milestone"));
-    for (power, total) in [(66, 100), (0, 0), (1, 0)] {
+    for (power, total) in [(66, 100), (0, 0), (1, 0), (101, 100)] {
         assert_eq!(says(POL, 10, &m(r(10), power, total)), (Observed, "milestone_below_two_thirds"));
     }
     assert_eq!(says(POL, 10, &m(named(10, "x"), 2, 3)), (Unknown, "milestone_hash_not_on_held_chain"));

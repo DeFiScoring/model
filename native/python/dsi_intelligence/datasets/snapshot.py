@@ -19,6 +19,9 @@ def take_snapshot(
     authenticate: Authenticate | None = None, simulated: bool = False,
 ) -> Record:
     """{"data": bytes, "receipt"}. It checks the stores and the decision again itself, so no older answer can be passed in."""
+    release = check_dataset(manifest)["release"]
+    if release is not None and (not isinstance(release, dict) or release.get("channel") != "synthetic"):
+        refuse("test_authority_only")
     recheck = recheck_dataset(manifest, materials, at=at, exclusion=exclusion, withdrawn=withdrawn)
     permit = approve_use(manifest, recheck, decision, at=at, built_by=built_by, authenticate=authenticate, simulated=simulated)
     of = {m["id"]: m for m in materials}
@@ -40,7 +43,7 @@ def take_snapshot(
 def check_snapshot(data: bytes, receipt: Any, manifest: Any, *, simulated: bool = False) -> None:
     """Whether a file is still the snapshot of this manifest. It does not say that the use is still allowed.
 
-    A snapshot from a simulated approval is refused, unless the caller asks for one with simulated=True, for tests.
+    Version 1 receipts support integrity checks for fixtures. Their embedded permit cannot authorize access.
     """
     m = check_dataset(manifest)
     if not isinstance(receipt, dict) or digest({k: v for k, v in receipt.items() if k != "digest"}) != receipt.get("digest"):
@@ -48,7 +51,7 @@ def check_snapshot(data: bytes, receipt: Any, manifest: Any, *, simulated: bool 
     permit = receipt.get("permit")
     if not isinstance(permit, dict) or not isinstance(permit.get("authenticated"), bool):
         refuse("snapshot_receipt_changed", "permit")
-    if permit["authenticated"] is False and simulated is not True:
+    if simulated is not True or permit["authenticated"] is not False:
         refuse("snapshot_not_authenticated")
     if receipt["manifest_digest"] != m["digest"] or sha256(data) != receipt["sha256"]:
         refuse("snapshot_changed")

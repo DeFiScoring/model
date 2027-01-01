@@ -3,11 +3,12 @@
 import functools
 import json
 import unittest
+from functools import partial
 
 from dsi_eval.core.canonical import digest, seal
 from dsi_eval.portfolio.evaluate import evaluate
 from dsi_eval.portfolio.plan import plan_problems
-from dsi_eval.portfolio.receipt import receipt, receipts
+from dsi_eval.portfolio.receipt import receipt, receipts, verify_receipt
 from dsi_eval.portfolio.successor import GROWTH, succeed
 from dsi_eval.portfolio.verdict import judge
 
@@ -65,6 +66,19 @@ class Issuance(unittest.TestCase):
         self.assertEqual(one["comparisons"][0]["against"], control["arm"])
         self.assertEqual(one["comparisons"][0]["against_candidate"], control["candidate"])
         self.assertEqual(one["identity"], "unverified")
+        verify = partial(verify_receipt, plan=plan, report=report, verdict=verdict, arm="one", **arguments)
+        self.assertTrue(verify(one))
+        for changed in (
+            control,
+            {**one, "result": "other"},
+            seal({**one, "candidate": experiment("b")[0]["arms"][1]["identity"]["weights"]["digest"]}),
+            seal({**one, "expires_at": "2027-01-01T00:00:00Z"}),
+            seal({**one, "evidence": {**one["evidence"], "run": control["evidence"]["run"]}}),
+            seal({**one, "evidence": {**one["evidence"], "criteria": control["candidate"]}}),
+            seal({**one, "profile": experiment("b")[5]}),
+            seal({**one, "verdict": "go"}),
+        ):
+            self.assertFalse(verify(changed))
         with self.assertRaisesRegex(TypeError, "^receipt_arm$"):
             receipt(plan, report, verdict, "unknown", **arguments)
         swapped = seal({**verdict, "arms": [verdict["arms"][0], {**verdict["arms"][1], "binding": verdict["arms"][0]["binding"]}]})
@@ -167,6 +181,8 @@ class Issuance(unittest.TestCase):
         self.assertEqual(result["evidence"]["conduct"], conduct[challenger["id"]]["digest"])
         self.assertEqual(result["evidence"]["identity_proof"], proof)
         self.assertEqual(result["evidence"]["run"], runs[-1]["digest"])
+        self.assertTrue(verify_receipt(result, plan, report, verdict, challenger["id"], **args, verifier=verify))
+        self.assertFalse(verify_receipt(result, plan, report, verdict, challenger["id"], **args))
         self.assertNotIn(challenger["id"], json.dumps(result))
 
         def unavailable(_):

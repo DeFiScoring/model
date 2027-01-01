@@ -71,6 +71,30 @@ async def test_reviewer_expiry_and_revocation_during_authorship_do_not_trigger_s
 
 
 @in_loop
+async def test_author_dispatch_rechecks_the_pinned_reviewer_after_prompt_preparation():
+    from types import SimpleNamespace
+
+    reviewer = dict(OTHER)
+    f = setup([SMALL, reviewer])
+    dispatched = []
+
+    async def author(_decision, _task, allowed):
+        reviewer["revoked"] = True
+        if reason := allowed["authorize"]():
+            return {"status": "abstained", "reason": reason, "tokens": 0}
+        dispatched.append("author")
+        return {"status": "answered", "output": "draft", "tokens": 100}
+
+    async def review(*_):
+        pytest.fail("the pinned reviewer was revoked")
+
+    r = await f.go(run=SimpleNamespace(model=author, review=review), needs_review=True, review_tokens=100)
+    assert dispatched == []
+    assert r["outcome"] == "abstained" and r["output"] is None
+    assert (r["steps"][0]["reason"], r["used"]["tokens"]) == ("reviewer_no_longer_eligible", 0)
+
+
+@in_loop
 async def test_cancellation_stops_an_active_callback_and_charges_unknown_usage_once():
     import asyncio
     from types import SimpleNamespace
@@ -96,3 +120,66 @@ async def test_cancellation_stops_an_active_callback_and_charges_unknown_usage_o
     r = await request
     assert closed.is_set() and r["reason"] == "cancelled" and r["output"] is None
     assert r["used"]["tokens"] == 400 and len(r["steps"]) == 1
+
+
+@pytest.mark.parametrize("revoked_role", ["author", "reviewer"])
+@in_loop
+async def test_an_author_or_reviewer_revoked_before_release_cannot_publish(revoked_role):
+    from types import SimpleNamespace
+
+    author_model, reviewer_model = dict(SMALL), dict(OTHER)
+
+    async def author(*_):
+        if revoked_role == "author":
+            author_model["revoked"] = True
+        return {"status": "answered", "output": "private draft", "tokens": 100}
+
+    async def review(*_):
+        assert revoked_role == "reviewer", "a revoked author should not dispatch a review"
+        reviewer_model["revoked"] = True
+        return {"status": "agreed", "tokens": 25}
+
+    f = setup([author_model, reviewer_model])
+    r = await f.go(run=SimpleNamespace(model=author, review=review), needs_review=True, review_tokens=100)
+    expected = "dispatch_no_longer_eligible" if revoked_role == "author" else "reviewer_no_longer_eligible"
+    assert (r["outcome"], r["reason"], r["output"]) == ("abstained", expected, None)
+    assert r["used"]["tokens"] == (100 if revoked_role == "author" else 125)
+
+
+@in_loop
+async def test_fallback_does_not_repeat_the_same_artifact_under_another_route():
+    from routing.routing_support import POLICY
+
+    from dsi_intelligence.routing.router import create_router
+
+    duplicate = {**next(r for r in POLICY["routes"] if r["id"] == "local.code"), "id": "local.code-alias"}
+    policy = {**POLICY, "routes": [*POLICY["routes"], duplicate]}
+    router = create_router(policy=policy, registry=[SMALL, OTHER], tools=[])
+    f = setup([SMALL, OTHER], {Q27: {"status": "failed", "tokens": 100}})
+    r = await f.go(router=router)
+    assert f.calls == [f"model:{Q27}", f"model:{OTHER['model_id']}"]
+    assert r["outcome"] == "answered"
+
+
+@in_loop
+async def test_cancellation_before_the_scheduled_callback_never_charges_a_model_attempt():
+    import asyncio
+
+    from routing.routing_support import POLICY
+
+    from dsi_intelligence.core.cancel import CancelToken
+    from dsi_intelligence.routing.router import create_router
+
+    token = CancelToken()
+    router = create_router(policy=POLICY, registry=[SMALL], tools=[])
+    choose = router.choose
+
+    def before_callback(*args, **kwargs):
+        asyncio.get_running_loop().call_soon(token.cancel)
+        return choose(*args, **kwargs)
+
+    router.choose = before_callback
+    f = setup([SMALL])
+    r = await f.go(router=router, signal=token)
+    assert f.calls == []
+    assert (r["outcome"], r["reason"], r["used"]["tokens"]) == ("abstained", "cancelled", 0)

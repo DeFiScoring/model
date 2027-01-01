@@ -77,6 +77,21 @@ class NativeProcess(unittest.TestCase):
             ):
                 self.port.call("rates", {})
 
+    def test_cpu_coverage_refuses_impossible_durations_and_capacity(self):
+        for changes in (
+            {"cpu_ms": -1, "visible_cpus": 4},
+            {"cpu_ms": 100_000, "visible_cpus": 1},
+            {"cpu_ms": 0, "visible_cpus": True},
+            {"cpu_ms": 0, "visible_cpus": 0},
+        ):
+            with (
+                self.subTest(changes=changes),
+                patch.object(native.NativeBench, "_checked_command"),
+                patch.object(native, "call_json", side_effect=lambda _, request, changes=changes, **limits: self.reply(request, **changes)),
+                self.assertRaisesRegex(DsiError, "impossible_process_measurement"),
+            ):
+                self.port.call("runtime", {})
+
     def test_process_failures_are_typed(self):
         for code in ("tool_output", "tool_timeout", "tool_failed", "output_too_large"):
             with (

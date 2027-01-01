@@ -106,7 +106,13 @@ def _plain_name(value: Any) -> str:
     return " ".join(visible.split()).lower()
 
 
-def decider_problem(identity_of: IdentityOf | None, decider: str, others: Sequence[str]) -> str | None:
+def decider_problem(
+    identity_of: IdentityOf | None,
+    decider: str,
+    others: Sequence[str],
+    *,
+    distinct_parties: bool = False,
+) -> str | None:
     """Is the decider somebody else than all of `others`?
 
     identity_of(id) gives the registered identity behind a name, or None. Two names of one person have the same
@@ -121,7 +127,11 @@ def decider_problem(identity_of: IdentityOf | None, decider: str, others: Sequen
     me, *rest = map(_plain_name, found)
     if not me or not all(rest):
         return "identity_unregistered"
-    return "decider_not_independent" if me in rest else None
+    if me in rest:
+        return "decider_not_independent"
+    if distinct_parties and len(rest) != len(set(rest)):
+        return "parties_not_separate"
+    return None
 
 
 def verified(verify_decision: VerifyDecision | None, decision: Any) -> bool:

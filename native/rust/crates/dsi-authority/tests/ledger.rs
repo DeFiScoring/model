@@ -408,7 +408,7 @@ fn ask(name: &str) -> Request {
     let subject = d("same");
     let mut r =
         Request { operation: name.into(), audience: o.audience.into(), subject_kind: o.subjects[0].into(), subject_digest: subject.clone(), ..request() };
-    if let Some(purpose) = dsi_policy::trust::model_purpose(name) {
+    if let Some(purpose) = dsi_policy::trust::scoped_purpose(name) {
         r.purpose = purpose.into();
         r.input_digest = subject;
         r.patch_digest = None;
