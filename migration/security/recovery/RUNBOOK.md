@@ -76,6 +76,25 @@ The target must be a new folder. The state in use is not changed.
 
 After an interruption, run the same command again. It removes its own unfinished folder first. Once a restore has reached the anchor, the old state no longer opens.
 
+### Checked restore of private stores and tasks
+
+Stop the old runtime and its writers before taking or checking a copy. Keep the current Python journal watermarks, the complete metering journals and their companions, and the task anchor in trusted locations outside the backup. For metering, use the surviving quiesced attempts directory or an independently retained current copy. A checkpoint from before the last activity cannot prove the current cost. If the current records were lost, leave metering unproven.
+
+Use the reviewed installed Python and Go executables. Supply the verifier and external reference together for each kind of store in the backup:
+
+```bash
+dsi-recovery restore --backup "$BACKUP" --to "$RESTORED" --anchor "$ANCHOR" \
+  --python-watermarks "$MARKS" --python-verifier "$DSI_INTELLIGENCE" \
+  --metering-baseline "$KEPT_ATTEMPTS" \
+  --task-anchor "$TASK_ANCHOR_DIR" --task-verifier "$DSI_ENGINEERING"
+```
+
+The command stages a private copy and discards the old inference switch. Both checks must report current, cover every staged plain store, and find zero held task leases. An unproven or refused result leaves the destination and current authority untouched. If a surviving task store still has expired leases, run the normal scheduler sweep under current authority and take a fresh backup after reviewing its state. If only a rolled-back task copy survives, its existing adoption procedure requires a fresh signed decision and sends unfinished work to a person.
+
+The `verification` record contains the checked store names and canonical report digests, plus the recovered authority generation, epoch, fencing floor, and audit head. Keep this record with the backup digest. The restored runtime starts halted and inference starts stopped. An independent operator reviews the evidence and obtains a fresh authority resume decision before separately enabling inference. Keep unresolved reservations charged until reconciled through the existing metering process.
+
+The advisory restore lock covers staging and cleanup in the target directory. If another restore has that directory locked, wait for it to finish before retrying. Before the anchor is advanced, a failed checked restore leaves the old state available at its existing halt status. After the anchor advances, recover again into a fresh directory using the surviving anchor. The previous database is stale and the authority refuses it.
+
 A signed release store lies outside `DSI_HOME`. It checks itself when it is opened, and needs its current signed notice.
 
 ### Private Python stores
@@ -86,13 +105,13 @@ These are `attempts`, `research` and `verified` in `DSI_HOME`. Save each one wit
 dsi-recovery backup --out "$BACKUPS/2026-01-01" --anchor "$ANCHOR" --floor "$DSI_HOME/watermarks" --revision COMMIT --store authority:authority="$DSI_HOME/authority" --store attempts:files="$DSI_HOME/attempts" --store research:files="$DSI_HOME/research" --store verified:files="$DSI_HOME/verified"
 ```
 
-`restore` cannot tell how old they are. It refuses them until you name each one with `--unchecked`:
+Use the checked restore above for cutover. The older `--unchecked` mode allows copying specific stores into a halted quarantine for inspection:
 
 ```bash
 dsi-recovery restore --backup DIR --to "$STATE-restored" --anchor "$ANCHOR" --unchecked attempts --unchecked research --unchecked verified
 ```
 
-Then compare the copy with the watermarks that stayed on the machine, before anything uses it or is imported into it. An import gives an old copy a new watermark, and then nothing shows its age. The command comes with [#172](https://github.com/DeFiScoring/model/pull/172), and the watermark of the research index with [#176](https://github.com/DeFiScoring/model/pull/176):
+Keep quarantined stores out of service. Even a quarantine restore advances the authority anchor. Compare the copy with the retained watermarks before an import attaches new marks to old data. [Journal checker](https://github.com/DeFiScoring/model/pull/172) · [Research watermark](https://github.com/DeFiScoring/model/pull/176)
 
 ```bash
 dsi-intelligence restored check "$STATE-restored" --watermarks "$DSI_HOME/watermarks"
@@ -101,7 +120,7 @@ dsi-intelligence restored check "$STATE-restored" --watermarks "$DSI_HOME/waterm
 | Exit code | Do |
 |---|---|
 | 0 | Go on |
-| 1 | A person reads what is `unproven` and decides. For `attempts/ledgers` this is normal. For `research` it means that no import has written a watermark yet: import the newest export again |
+| 1 | Keep `unproven` stores out of service. Supply the separately retained metering baseline or rebuild research from the current admitted export after the owner reviews its provenance |
 | 3 | Do not use the copy. Take a newer backup. If there is none, the owner of the store decides. Never edit or copy a watermark to get past this |
 
 A restore leaves every file `inference.switch` out and names it under `inference_stopped`, so inference is stopped in the copy. After the checks, a person runs `dsi-intelligence inference enable`.

@@ -30,6 +30,21 @@ fn world() -> (H, Around) {
 }
 
 #[test]
+fn a_second_restore_cannot_discard_the_first_staged_copy() {
+    let (_h, p) = world();
+    p.backup("backup");
+    let target = p.at("restored");
+    let lock = std::fs::File::open(target.parent().unwrap()).unwrap();
+    rustix::fs::flock(&lock, rustix::fs::FlockOperation::NonBlockingLockExclusive).unwrap();
+    let before = p.open(&p.dirs).unwrap().meta().unwrap().epoch;
+    assert_eq!(code(p.restore()), "restore_in_progress");
+    assert_eq!(p.open(&p.dirs).unwrap().meta().unwrap().epoch, before);
+    assert!(!target.exists());
+    drop(lock);
+    assert_eq!(p.restore().unwrap()["halted"], true);
+}
+
+#[test]
 fn rights_that_were_withdrawn_after_the_backup_stay_withdrawn() {
     let (mut h, p) = world();
     p.put("claim.derived", json!({ "parents": ["claim.gone"] }));
@@ -190,7 +205,8 @@ fn a_restore_that_is_killed_leaves_nothing_in_use_and_can_be_repeated() {
     }
     // Since the anchor has moved on, the old state is refused.
     assert_eq!(p.open(&p.dirs).err(), Some("authority_rolled_back"));
-    assert_eq!(remove_partials(&p.at("restored")).unwrap(), STAGES.len());
+    // Every retry removes the previous abandoned stage while it holds the restore lock.
+    assert_eq!(remove_partials(&p.at("restored")).unwrap(), 1);
     p.restore().unwrap();
     assert_eq!(ids(&p.at("restored/knowledge")), ["claim.kept"]);
     let a = p.open(&p.restored()).unwrap();

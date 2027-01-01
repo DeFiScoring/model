@@ -9,6 +9,7 @@ use dsi_policy::principals::Principals;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{ErrorKind, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -66,12 +67,14 @@ impl Stopped {
     }
 }
 
-/// Written in place. A missing file already means stopped, and a full disk still allows the truncation.
+/// A durable stop. A missing file already means stopped, and truncation does not require extra disk space.
 fn throw_switch(file: &Path) -> bool {
-    // The next read decides whether it worked.
-    let _ = std::fs::OpenOptions::new().write(true).truncate(true).open(file).and_then(|mut f| f.write_all(b"stopped\n"));
-    match std::fs::read(file) {
-        Ok(b) => b.trim_ascii() != b"enabled",
+    let flags = rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK;
+    match std::fs::OpenOptions::new().write(true).custom_flags(flags.bits().cast_signed()).open(file) {
+        Ok(mut f) => {
+            f.metadata().is_ok_and(|m| m.is_file() && m.nlink() == 1)
+                && f.set_len(0).and_then(|()| f.write_all(b"stopped\n").or_else(|_| f.set_len(0))).and_then(|()| f.sync_all()).is_ok()
+        }
         Err(e) => e.kind() == ErrorKind::NotFound,
     }
 }

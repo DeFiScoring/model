@@ -1,6 +1,6 @@
 //! Backup and restore of the local state. A restore builds a new folder beside nothing in use, checks everything, applies
 //! the rights of now, and only then takes the final name. The result is halted.
-use crate::files::{Listed, Partial, copy, from_io, inside, list, list_value, names, private_folder, sync_all, there, write_new};
+use crate::files::{Listed, Partial, copy, from_io, inside, list, list_value, names, private_folder, remove_partials, sync_all, there, write_new};
 use crate::{Hook, drift, evidence, no, refused};
 use dsi_authority::copy::copy_state;
 use dsi_authority::store::{ANCHOR_FILE, Authority, Clock, Dirs, SCHEMA_VERSION};
@@ -11,7 +11,7 @@ use dsi_contracts::time::utc_text;
 use dsi_policy::shapes::{as_count, has_exact_keys, is_revision};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -79,6 +79,9 @@ fn store_name(n: &str) -> bool {
 }
 fn never(n: &str) -> bool {
     floor_file(n) || ["blind", "holdout", "heldout", "secret"].iter().any(|w| n.contains(w)) || n.ends_with("key") || n.ends_with("keys")
+}
+fn inference_switch(f: &Listed) -> bool {
+    Path::new(&f.path).file_name().is_some_and(|n| n == SWITCH)
 }
 fn text_time(clock: &Clock) -> Result<String> {
     clock().and_then(utc_text).ok_or_else(|| DsiError::new(Fail::Unavailable, "clock_invalid"))
@@ -242,6 +245,18 @@ pub struct Restore<'a> {
 }
 /// Restores into a new folder. The state in use is not touched. The result is halted, and only a person can resume it.
 pub fn restore(r: &Restore, clock: Clock, hook: Hook) -> Result<Value> {
+    restore_inspected(r, clock, hook, None)
+}
+
+/// Read-only inspection of the private staged copy, before recovery advances the surviving authority.
+pub(crate) type Inspect<'a> = &'a dyn Fn(&Path, &[&str]) -> Result<Value>;
+
+pub(crate) fn restore_inspected(r: &Restore, clock: Clock, hook: Hook, inspect: Option<Inspect<'_>>) -> Result<Value> {
+    let target = std::path::absolute(r.target).map_err(from_io)?;
+    let parent = target.parent().ok_or_else(|| refused("path_invalid"))?;
+    let guard = File::open(parent).map_err(from_io)?;
+    rustix::fs::flock(&guard, rustix::fs::FlockOperation::NonBlockingLockExclusive)
+        .map_err(|e| if e == rustix::io::Errno::WOULDBLOCK { refused("restore_in_progress") } else { from_io(e.into()) })?;
     if there(r.target) {
         return no("restore_target_exists");
     }
@@ -260,21 +275,25 @@ pub fn restore(r: &Restore, clock: Clock, hook: Hook) -> Result<Value> {
     let [own] = own.as_slice() else { return no("backup_without_authority") };
     let open: Vec<&String> = b.stores.iter().filter(|s| s.1 == Kind::Files && !r.checks.contains_key(s.0.as_str())).map(|s| &s.0).collect();
     let nobody: Vec<&str> = open.iter().filter(|n| !r.unchecked.contains(n)).map(|n| n.as_str()).collect();
-    if !nobody.is_empty() {
+    if inspect.is_some() && !r.unchecked.is_empty() {
+        return Err(DsiError::new(Fail::Usage, "unchecked_with_verification"));
+    }
+    if inspect.is_none() && !nobody.is_empty() {
         return Err(DsiError::with(Fail::Refused, "store_needs_a_check", nobody.join(", ")));
     }
     // A check with a wrong name would never run.
     if r.checks.keys().any(|n| !b.stores().contains(n)) || r.unchecked.iter().any(|n| !open.contains(&n)) {
         return Err(DsiError::new(Fail::Usage, "store_unknown"));
     }
-    let parent = std::path::absolute(r.target).map_err(from_io)?;
-    let disk = rustix::fs::statvfs(parent.parent().unwrap_or(&parent)).map_err(|e| from_io(e.into()))?;
+    let disk = rustix::fs::statvfs(parent).map_err(|e| from_io(e.into()))?;
     let need: u64 = b.stores.iter().flat_map(|s| &s.2).map(|f| f.bytes).sum();
     if disk.f_bavail.saturating_mul(disk.f_frsize) < need.saturating_add(need / 5) {
         return Err(DsiError::new(Fail::Unavailable, "disk_full"));
     }
 
     let restored_at = text_time(&clock)?;
+    // Retry cleanup and staging share a lock. A retry cannot delete a copy a live restore is building.
+    remove_partials(r.target)?;
     let tmp = Partial::new(r.target)?;
     let mut stopped = vec![];
     for (name, _, files) in &b.stores {
@@ -286,11 +305,25 @@ pub fn restore(r: &Restore, clock: Clock, hook: Hook) -> Result<Value> {
             return Err(corrupt(name));
         }
         // Somebody can have stopped inference after the backup. So an old permission never comes back, and a person gives a new one.
-        for f in files.iter().filter(|f| Path::new(&f.path).file_name().is_some_and(|n| n == SWITCH)) {
+        for f in files.iter().filter(|f| inference_switch(f)) {
             fs::remove_file(to.join(&f.path)).map_err(from_io)?;
             stopped.push(format!("{name}/{}", f.path));
         }
         hook(&format!("copied:{name}"));
+    }
+    let verified = inspect.map(|inspect| inspect(&tmp.path, &nobody)).transpose()?;
+    if verified.is_some() {
+        let mut expected = b.stores();
+        expected.sort_unstable();
+        if names(&tmp.path)? != expected {
+            return no("restore_verifier_changed_copy");
+        }
+        for (name, _, files) in &b.stores {
+            let after = list(&tmp.path.join(name))?;
+            if !after.iter().eq(files.iter().filter(|f| !inference_switch(f))) {
+                return no("restore_verifier_changed_copy");
+            }
+        }
     }
     // From here the anchor moves on, and the old state would need a recovery too.
     let (authority, lost) = Authority::recover(&Dirs::new(tmp.path.join(own.as_str()), r.anchor), clock)?;
@@ -302,10 +335,16 @@ pub fn restore(r: &Restore, clock: Clock, hook: Hook) -> Result<Value> {
     for (name, check) in &r.checks {
         check(&tmp.path.join(name), &authority)?;
     }
-    let result = json!({
+    let mut result = json!({
         "schema": "dsi.restore.v1", "backup": b.digest, "backup_created_at": b.manifest["created_at"], "restored_at": restored_at, "lost_audit_entries": lost,
-        "withheld": withheld, "inference_stopped": stopped, "unchecked": open, "rebuild": b.manifest["rebuild"], "halted": true,
+        "withheld": withheld, "inference_stopped": stopped, "unchecked": if verified.is_some() { vec![] } else { open }, "rebuild": b.manifest["rebuild"], "halted": true,
     });
+    if let Some(report) = verified {
+        result["verification"] = report;
+        let floor = authority.floor()?;
+        result["verification"]["authority"] =
+            json!({ "generation": floor.generation, "epoch": floor.epoch, "fence": floor.fence, "audit_head": floor.audit_hash });
+    }
     write_new(&tmp.path.join("restore.json"), canonical(&result)?.as_bytes())?;
     drop(authority);
     sync_all(&tmp.path)?;
