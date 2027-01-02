@@ -28,6 +28,45 @@ A patch cannot delete or rename a file, or edit an existing test, a workflow, a 
 
 `history.mjs` keeps signatures and outcomes in the private `attempts` store. A match is shown as a hint and never applied. A revoked patch is no longer shown.
 
+## Triage a stored Go CI trace
+
+Capture the structured standard output from a recorded `go test -json -count=1`
+run. Supply the intended package list separately from the trace, together with
+its repository, commit, workflow, run ID, attempt and actual process exit code.
+
+```bash
+dsi-engineering repair triage-go --name example/repair --commit "$revision" \
+  --workflow .github/workflows/native-go.yml --run-id "$run_id" --attempt "$attempt" \
+  --exit-code "$exit_code" --package example.invalid/repair/tally \
+  --package example.invalid/repair/neighbor < go-test.jsonl
+```
+
+The report binds the trace SHA-256 to these operator-supplied labels. It
+distinguishes a named test failure, a build failure with its compiler-reported
+dependency, and a package failure without a named failed test. It records
+skipped results and refuses an incomplete trace, an out-of-scope package,
+duplicate test results, or a terminal result that conflicts with the exit code.
+A successful command means that the trace was read. The JSON `outcome` reports
+what the recorded test run did. The command discards raw diagnostic text.
+The reader accepts up to 4 MiB per trace and limits individual lines to 256 KiB.
+
+Repeat the failing case in an approved replica before deciding whether to
+repair. Keep its regression and neighboring tests fixed, then collect a fresh
+trace at the candidate. A green diagnostic report still needs the existing
+independent verification and human review before draft PR preparation.
+Python and Rust execution and receipt verification are tracked separately.
+[Native repair rehearsal](https://github.com/DeFiScoring/model/pull/416) · [Independent review](https://github.com/DeFiScoring/model/pull/417)
+
+Run the trace validation tests with
+`go test -race ./internal/repair/goci` from `native/go`. For the arithmetic
+rehearsal, the base `tally.Sum(a, b)` returns `a - b`. The protected
+`TestSum` expects `Sum(5, 2) == 7`. A separate package's `TestUnaffected`
+expects `Sum(3, 0) == 3`. Compare the candidates `return a + b` and
+`return 7` on separate disposable fixture revisions. Both candidates green
+the targeted test. The second fails the unchanged neighboring package.
+Run `go test -json -count=1 ./...` on each revision and supply both expected
+packages when reading each trace.
+
 ## Measured
 
 Eight defects, seeded one at a time in a small synthetic library:
