@@ -47,6 +47,8 @@ def main() -> int:
     print(json.dumps(checks.rows, indent=2))
     # The data of these tests is made up, so the text of a failure can be shown.
     for row in bad:
+        skipped = row.get("counts", {}).get("skipped", 0)
+        print(f"::error title=Native integration::{row['id']} ended {row['outcome']} (exit={row['exit_code']}, skipped={skipped})")
         log = work / f"{row['id']}.log"
         print(f"\n== {row['id']}", log.read_text()[-6000:] if log.exists() else "not run", sep="\n")
     return int(bool(bad))
