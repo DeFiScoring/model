@@ -125,3 +125,16 @@ func Call() { x.F() }
 		t.Fatal("generated code supplied symbols")
 	}
 }
+
+func TestGoModuleRenameInvalidatesUnchangedPackageIdentity(t *testing.T) {
+	r := newRepo(t)
+	const source = "pkg/api.go"
+	base := r.build(r.commit(tree{"go.mod": "module example.test/old\n", source: "package pkg\nfunc OnlyDeclaration() {}\n"}))
+	commit := r.commit(tree{"go.mod": "module example.test/new\n"})
+	warm, cold := r.update(base, commit), r.build(commit)
+	if warm.Digest != cold.Digest || warm.FactsDigest != cold.FactsDigest || warm.Stats.Parsed != 1 {
+		t.Fatalf("warm build did not reuse the untouched file: %+v", warm.Stats)
+	}
+	same2(t, "edited files", warm.Delta.Changed, []string{"go.mod"})
+	same2(t, "invalidated package", warm.Delta.Invalidated, []string{"go.mod", source})
+}

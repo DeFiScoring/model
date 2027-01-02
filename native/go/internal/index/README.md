@@ -177,3 +177,9 @@ Extractor v5 reads `.go` and `go.mod` from eligible Git blobs. The standard libr
 The linker resolves literal imports within one pinned module and package-level functions or methods with a known named receiver type. The package clause supplies the default import name. Build-tag and platform variants, cgo, interfaces, type aliases, promoted or computed receivers, malformed packages, and imports outside the module remain gaps when the graph cannot establish a unique edge. It does not evaluate a build configuration, load modules, execute the repository or invoke a compiler during indexing.
 
 An update relinks every edge against the destination tree. A renamed Go blob can reuse extraction when its role and filename build constraints agree. A rename or deletion still changes the graph and its invalidation set. Rebuild indexes from earlier extractor versions. The common evaluation and secret rules run before blob reads and are shared with the previous release.
+
+A `go.mod` rename invalidates the package identities of unchanged files, including files with no callers or tests in the index. The update reuses their parser facts. `changed` lists the edited paths, and `invalidated` also lists the files whose package identity or dependencies changed.
+
+Historical citations from the repository assistant check the tree at the cited commit. A regular file that copied an evaluation blob from that tree is withheld even if the indexed head has different content. Source citations bind literal Git paths to regular blobs. Go files also participate in the assistant's read-only word-search fallback.
+
+The exclusion rules and digest are still owned by #227. The index and assistant use the shared minimum, and the assistant retains its existing stricter display policy. A change to the shared patterns or content exclusions belongs with the exclusion-policy owner.

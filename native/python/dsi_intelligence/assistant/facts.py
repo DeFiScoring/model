@@ -18,7 +18,7 @@ from typing import Any
 
 from ..core.canonical import digest, sha256, u16
 from ..core.errors import DsiError, fail
-from ..core.git import git_read, is_ancestor, read_blobs
+from ..core.git import git_read, is_ancestor, list_tree, read_blobs
 from ..core.times import iso
 from ..knowledge.release.exclusion import excluded
 from .code_index import Index, held_blobs, impact, key_of
@@ -199,7 +199,7 @@ class RepositoryFacts:
         order = []
         for r in self._ordered(rows):
             at = r["at"]
-            if self._protected(at["path"], self._blob_of(at), at.get("commit", self.commit)):
+            if held_out_path(at["path"]) or self._protected(at["path"], self._blob_of(at), at.get("commit", self.commit)):
                 found.add("evaluation_material_left_out")
             else:
                 order.append(r)
@@ -213,7 +213,7 @@ class RepositoryFacts:
             item = self._item(r)
             e = item["evidence"]
             c = e["citations"][0]
-            if excluded(self._exclusion, {"citation": c, "digest": e["content_digest"]}):
+            if any(excluded(self._exclusion, {"citation": c, "digest": value}) for value in (e["content_digest"], sha256(self._blobs[c["blob"]]))):
                 found.add("evaluation_material_left_out")
                 continue
             items[e["id"]] = item
@@ -315,9 +315,18 @@ class RepositoryFacts:
         if git_read(self._clone, ["rev-parse", "--is-shallow-repository"])[1].strip() == b"true":
             gaps["history_is_shallow"] = None
         rows: list[Row] = []
+        histories: dict[str, list[Row]] = {}
         for n in nodes.list:
-            log = self._log(n["path"], as_of, gaps)
-            self._load(c["blob"] for c in log if c["blob"])
+            path = n["path"]
+            if path not in histories:
+                log = self._log(path, as_of, gaps)
+                self._load(c["blob"] for c in log if c["blob"])
+                histories[path] = [c for c in log if c["blob"] is None or not excluded(
+                    self._exclusion, {"citation": {"path": path}, "digest": sha256(self._blobs[c["blob"]])},
+                )]
+                if len(histories[path]) != len(log):
+                    gaps["evaluation_material_left_out"] = None
+            log = histories[path]
             if n["symbol"] and self._extract is None:
                 rows += self._indexed_text(n, log, gaps)
             else:
@@ -330,8 +339,12 @@ class RepositoryFacts:
 
     def _log(self, path: str, as_of: str | None, gaps: dict[str, None]) -> list[Row]:
         """Commits that touched the path, newest first, each with the blob that it had there."""
+        if held_out_path(path):
+            gaps["evaluation_material_left_out"] = None
+            return []
         until = [f"--until={as_of}"] if as_of else []
-        args = ["log", "-z", f"--max-count={self._max_history + 1}", "--no-merges", "--format=%H%x09%cI%x09%s", *until, self.commit, "--", path]
+        args = ["--literal-pathspecs", "log", "-z", f"--max-count={self._max_history + 1}", "--no-merges", "--format=%H%x09%cI%x09%s",
+                *until, self.commit, "--", path]
         log = []
         for line in filter(None, git_read(self._clone, args)[1].decode("utf-8", "replace").split("\0")):
             sha, date, *subject = line.split("\t")
@@ -340,17 +353,15 @@ class RepositoryFacts:
         if len(log) > self._max_history:
             del log[self._max_history :]
             gaps["history_truncated"] = None
-        # One process reads the object names of all commits.
-        asked = "".join(f"{c['sha']}:{path}\n" for c in log).encode("utf-8", "surrogatepass")
-        out = git_read(self._clone, ["cat-file", "--batch-check=%(objecttype) %(objectname)"], stdin=asked)[1].splitlines() if log else []
-        permitted = []
-        for c, row in zip(log, out, strict=True):
-            blob = row[5:].decode("latin-1") if row.startswith(b"blob ") else None
-            if blob and self._protected(path, blob, c["sha"]):
+        visible = []
+        for c in log:
+            tree = list_tree(self._clone, c["sha"])
+            entry = next((f for f in tree if f.valid_path and f.path == path and f.mode in ("100644", "100755")), None)
+            if entry is not None and self._protected(path, entry.oid, c["sha"]):
                 gaps["evaluation_material_left_out"] = None
                 continue
-            permitted.append({**c, "blob": blob})
-        return permitted
+            visible.append({**c, "blob": entry.oid if entry is not None else None})
+        return visible
 
     def _version_row(self, n: Mapping[str, Any], log: Sequence[Row], i: int, says: str, span: Mapping[str, int]) -> Row:
         c = log[i]
