@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DeFiScoring/model/native/go/internal/evalpath"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
@@ -267,6 +268,9 @@ func (c command) record(ctx context.Context, r request, previous string) error {
 		return err
 	}
 	rec := log.Recording()
+	if err := checkRecordedFiles(rec); err != nil {
+		return err
+	}
 	name, err := wire.Digest(rec)
 	if err != nil {
 		return err
@@ -294,6 +298,32 @@ func (c command) record(ctx context.Context, r request, previous string) error {
 		}
 	}
 	return c.print(map[string]any{"recording": file, "responses": len(rec), "not_modified": same, "snapshot_digest": digest})
+}
+
+// checkRecordedFiles keeps inline patches for held paths out of new recordings, including cached pages returned as 304.
+func checkRecordedFiles(rec Recording) error {
+	for _, e := range rec {
+		path, _, _ := strings.Cut(e.URL, "?")
+		if e.Status != http.StatusOK || !strings.HasSuffix(path, "/files") {
+			continue
+		}
+		var files []struct {
+			Name     string `json:"filename"`
+			Previous string `json:"previous_filename"`
+		}
+		if err := json.Unmarshal([]byte(e.Body), &files); err != nil || files == nil {
+			return errShape
+		}
+		for _, f := range files {
+			if f.Name == "" {
+				return errShape
+			}
+			if evalpath.Held(f.Name) || evalpath.Held(f.Previous) {
+				return wire.Fail(wire.Refused, "evaluation_files_in_recording")
+			}
+		}
+	}
+	return nil
 }
 
 // writeNew puts a whole file in place at once, readable by its owner only.

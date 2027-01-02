@@ -201,6 +201,61 @@ func TestATruncatedListIsUnknownNeverEmpty(t *testing.T) {
 	isSame(t, "short", []any{short.CI.Result, short.CI.Gaps}, []any{"incomplete", []string{"runs_incomplete"}})
 }
 
+func TestPaginationCannotChangeTheCollectionOrItsFilters(t *testing.T) {
+	t.Parallel()
+	for _, next := range []string{
+		fakeAPI + "/pulls/1/files?per_page=100&page=2",
+		fakeAPI + "/pulls?state=closed&per_page=100&page=2",
+		fakeAPI + "/pulls?state=open&per_page=100&page=3",
+	} {
+		calls := new(callLog)
+		w := mkWorld(pulls(mkPull(1)))
+		tr := w.transport(calls)
+		_, err := collectFrom(func(ctx context.Context, req Request) (Response, error) {
+			r, err := tr(ctx, req)
+			if req.URL == fakeAPI+"/pulls?state=open&per_page=100" {
+				r.Headers = map[string]string{"link": "<" + next + `>; rel="next"`}
+			}
+			return r, err
+		}, ask(), Options{})
+		fails(t, "next page of a different collection", err, "pagination_scope_changed")
+		if calls.matching(`[?&]page=[23]`) != 0 {
+			t.Fatal("an out-of-scope page was requested")
+		}
+	}
+}
+
+func TestDifferentHeadInCompetingPullDetailsBlocksThePlan(t *testing.T) {
+	t.Parallel()
+	listed := mkPull(1, obj{"files": []any{"docs/unrelated.md"}})
+	details := with(listed, obj{"head": mkHead(shaNext, fakeRepo), "changed_files": 1})
+	s := snapOf(t, mkWorld(pulls(listed), nth("/pulls/1", details)))
+	isSame(t, "unstable paths", packetFor(t, s).BlockedBy, []string{"changed_paths_incomplete"})
+}
+
+func TestAnOwnPullThatClosesDuringCollectionBlocksThePlan(t *testing.T) {
+	t.Parallel()
+	listed := mkPull(1)
+	details := with(listed, obj{"state": "closed", "changed_files": 1})
+	s := snapOf(t, mkWorld(pulls(listed), nth("/pulls/1", details)), forPull(1))
+	isSame(t, "closed pull", packetFor(t, s).BlockedBy, []string{"revision_moved_during_snapshot"})
+}
+
+func TestWrongIssueNumberCannotBecomeTheTask(t *testing.T) {
+	t.Parallel()
+	w := mkWorld()
+	snapFails(t, w.but(nth("/issues/7", with(w.issue, obj{"number": 8}))), "unexpected_shape")
+}
+
+func TestRestrictedFileNamesAreWithheldAndTheScopeIsIncomplete(t *testing.T) {
+	t.Parallel()
+	const protected = "services/fixtures/evaluation/fixture-secret.go"
+	s := snapOf(t, mkWorld(pulls(mkPull(1, obj{"files": []any{protected, "src/public.go"}}))))
+	p := packetFor(t, s)
+	isSame(t, "visible paths", s.Pulls[0].Paths, []string{"src/public.go"})
+	isSame(t, "incomplete scope", p.BlockedBy, []string{"changed_paths_incomplete"})
+}
+
 func TestARateLimitStopsTheSnapshotWithoutARetry(t *testing.T) {
 	t.Parallel()
 	for _, limit := range []Response{{Status: 429}, {Status: 403, Headers: map[string]string{"X-RateLimit-Remaining": "0", "x-ratelimit-reset": "1767312000"}}, {Status: 403, Headers: map[string]string{"retry-after": "60"}}} {

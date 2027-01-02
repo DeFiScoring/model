@@ -298,11 +298,13 @@ func decode(body []byte, into any) error {
 	return errShape
 }
 
-// fetch asks for an address and decodes the answer. It returns the Link header.
-func (c *Client) fetch(ctx context.Context, address string, into any) (string, error) {
+type fetched struct{ link, digest string }
+
+// fetch asks for an address and decodes the answer, binding it to the response bytes.
+func (c *Client) fetch(ctx context.Context, address string, into any) (fetched, error) {
 	address, err := c.check(address)
 	if err != nil {
-		return "", err
+		return fetched{}, err
 	}
 	old, known := c.cache.get(address)
 	req := Request{URL: address, Headers: map[string]string{"accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28"}, order: next(ctx)}
@@ -311,32 +313,34 @@ func (c *Client) fetch(ctx context.Context, address string, into any) (string, e
 	}
 	r, err := c.exchange(ctx, req)
 	if err != nil {
-		return "", err
+		return fetched{}, err
 	}
 	link := r.Headers["link"]
 	switch r.Status {
 	case 200:
 	case 304:
 		if !known {
-			return "", wire.Fail(wire.Unavailable, "not_modified_without_cache")
+			return fetched{}, wire.Fail(wire.Unavailable, "not_modified_without_cache")
 		}
 		r.Body, link = old.body, old.link
 	case 404, 410:
-		return "", wire.Fail(wire.Unavailable, "not_found")
+		return fetched{}, wire.Fail(wire.Unavailable, "not_found")
 	default:
-		return "", wire.Fail(wire.Unavailable, "unexpected_status", strconv.Itoa(r.Status))
+		return fetched{}, wire.Fail(wire.Unavailable, "unexpected_status", strconv.Itoa(r.Status))
 	}
-	err = decode([]byte(r.Body), into)
+	body := []byte(r.Body)
+	err = decode(body, into)
 	if err != nil && wire.CodeOf(err) == "bad_json" {
-		return "", err
+		return fetched{}, err
 	}
 	if tag := r.Headers["etag"]; r.Status == 200 && tag != "" {
 		c.cache.set(address, cached{tag, r.Body, link})
 	}
+	sum := wire.SHA256Hex(body)
 	c.mu.Lock()
-	c.seen = append(c.seen, seen{address, wire.SHA256Hex([]byte(r.Body)), r.At, r.Status})
+	c.seen = append(c.seen, seen{address, sum, r.At, r.Status})
 	c.mu.Unlock()
-	return link, err
+	return fetched{link, sum}, err
 }
 
 // get reads one object of the repository.
@@ -393,15 +397,15 @@ func linkNext(header string) string {
 var partEnd, nextForm = regexp.MustCompile(`,\s*<`), regexp.MustCompile(`^<([^>]+)>\s*;.*\brel="next"`)
 
 // readPage reads one page. A page that is not a list of usable rows is a failure with the code unexpected_shape.
-func readPage[T row](ctx context.Context, c *Client, address, member string) (page []T, total *int64, link string, err error) {
+func readPage[T row](ctx context.Context, c *Client, address, member string) (page []T, total *int64, answer fetched, err error) {
 	var body jsontext.Value
-	if link, err = c.fetch(ctx, address, &body); err != nil {
-		return nil, nil, "", err
+	if answer, err = c.fetch(ctx, address, &body); err != nil {
+		return nil, nil, fetched{}, err
 	}
 	if member != "" {
 		var o map[string]jsontext.Value
 		if decode(body, &o) != nil {
-			return nil, nil, "", errShape
+			return nil, nil, fetched{}, errShape
 		}
 		body = o[member]
 		var n int64
@@ -410,9 +414,9 @@ func readPage[T row](ctx context.Context, c *Client, address, member string) (pa
 		}
 	}
 	if body.Kind() != '[' || decode(body, &page) != nil || slices.ContainsFunc(page, func(r T) bool { return !r.ok() }) {
-		return nil, nil, "", errShape
+		return nil, nil, fetched{}, errShape
 	}
-	return page, total, link, nil
+	return page, total, answer, nil
 }
 
 func ids[T row](page []T) []string {
@@ -423,11 +427,28 @@ func ids[T row](page []T) []string {
 	return out
 }
 
+// pageScope binds a pagination link to its collection and fixed filters. Only the cursor may change.
+func pageScope(address string) (scope string, page int64, err error) {
+	u, _ := url.Parse(address) // check already validated the address and query
+	q := u.Query()
+	if given := q["page"]; len(given) > 0 {
+		page, err = strconv.ParseInt(given[0], 10, 64)
+		if len(given) != 1 || err != nil || page < 1 || !number.MatchString(given[0]) || q.Has("after") || q.Has("before") {
+			return "", 0, wire.Fail(wire.Refused, "pagination_scope_changed")
+		}
+	} else if !q.Has("after") && !q.Has("before") {
+		page = 1
+	}
+	for _, cursor := range []string{"page", "after", "before"} {
+		q.Del(cursor)
+	}
+	return strings.ToLower(u.Path) + "?" + q.Encode(), page, nil
+}
+
 // list reads all pages of a list. Pages come one after the other, because only a page names the next one.
 func list[T row](ctx context.Context, c *Client, path, member string) (rows[T], error) {
 	type visit struct {
-		url string
-		ids []string
+		url, digest, next string
 	}
 	const changed = "list_changed_between_pages"
 	var (
@@ -436,6 +457,8 @@ func list[T row](ctx context.Context, c *Client, path, member string) (rows[T], 
 		visited = map[string]bool{}
 		pages   []visit
 		total   *int64
+		scope   string
+		last    int64
 	)
 	for address := c.root + path; address != ""; {
 		if len(pages) >= c.maxPages {
@@ -450,8 +473,24 @@ func list[T row](ctx context.Context, c *Client, path, member string) (rows[T], 
 			out.reason = "pagination_loop"
 			break
 		}
+		if len(pages) > 0 {
+			if len(pages) == 1 {
+				scope, last, err = pageScope(pages[0].url)
+				if err != nil {
+					return out, err
+				}
+			}
+			actual, number, err := pageScope(at)
+			if err != nil {
+				return out, err
+			}
+			if actual != scope || (last != 0 && number != 0 && number != last+1) {
+				return out, wire.Fail(wire.Refused, "pagination_scope_changed")
+			}
+			last = number
+		}
 		visited[at] = true
-		page, n, link, err := readPage[T](ctx, c, at, member)
+		page, n, answer, err := readPage[T](ctx, c, at, member)
 		if errors.Is(err, errShape) {
 			out.reason = "unexpected_shape"
 			break
@@ -478,8 +517,8 @@ func list[T row](ctx context.Context, c *Client, path, member string) (rows[T], 
 				out.items = append(out.items, r)
 			}
 		}
-		pages = append(pages, visit{at, names})
-		address = linkNext(link)
+		address = linkNext(answer.link)
+		pages = append(pages, visit{at, answer.digest, address})
 	}
 	if out.reason == "" && total != nil && *total != int64(len(out.items)) {
 		out.reason = "short_of_total"
@@ -487,11 +526,11 @@ func list[T row](ctx context.Context, c *Client, path, member string) (rows[T], 
 	// An entry that disappears moves the others forward, so one can slip between two pages. Then an earlier page looks different now.
 	if out.reason == "" && total == nil {
 		for _, p := range pages[:max(len(pages)-1, 0)] {
-			again, _, _, err := readPage[T](ctx, c, p.url, member)
+			_, _, answer, err := readPage[T](ctx, c, p.url, member)
 			if err != nil && isStop(ctx, err) {
 				return out, err
 			}
-			if err != nil || !slices.Equal(ids(again), p.ids) {
+			if err != nil || answer.digest != p.digest || linkNext(answer.link) != p.next {
 				out.reason = changed
 				break
 			}
