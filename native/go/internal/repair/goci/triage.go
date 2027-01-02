@@ -8,6 +8,8 @@ import (
 	"io"
 	"regexp"
 	"slices"
+	"strings"
+	"unicode"
 
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
@@ -20,7 +22,6 @@ var (
 	goTriageCommit   = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	goPackageName    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$`)
 	goBuildID        = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]*( \[[A-Za-z0-9_][A-Za-z0-9_./-]*\.test\])?$`)
-	goTestName       = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./()=-]*$`)
 )
 
 type goTriageMeta struct {
@@ -79,8 +80,9 @@ func readGoTraceEvent(data []byte) (e goTraceEvent, ok bool) {
 			*value = text
 		}
 	}
+	// Go testing rewrites whitespace and escapes nonprinting runes in subtest names.
 	return e, e.action != "" &&
-		(e.test == "" || goTestName.MatchString(e.test)) &&
+		strings.IndexFunc(e.test, func(r rune) bool { return !unicode.IsPrint(r) || unicode.IsSpace(r) }) < 0 &&
 		(e.failedBuild == "" || goBuildID.MatchString(e.failedBuild))
 }
 

@@ -48,6 +48,7 @@ skipped results and refuses an incomplete trace, an out-of-scope package,
 duplicate test results, or a terminal result that conflicts with the exit code.
 A successful command means that the trace was read. The JSON `outcome` reports
 what the recorded test run did. The command discards raw diagnostic text.
+The reader accepts up to 4 MiB per trace and limits individual lines to 256 KiB.
 
 Repeat the failing case in an approved replica before deciding whether to
 repair. Keep its regression and neighboring tests fixed, then collect a fresh

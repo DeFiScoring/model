@@ -74,6 +74,19 @@ func TestGoTriageKeepsStableCaseAndBuildEvidence(t *testing.T) {
 	}
 }
 
+func TestGoTriagePreservesPrintableSubtestNames(t *testing.T) {
+	t.Parallel()
+	name := "TestSum/ETH:USDC,+δ#01"
+	log := strings.ReplaceAll(goRed, "TestSum", name)
+	data, err := runGoTriage(t, log, triageArgs("--exit-code", "1")...)
+	var report goTriageReport
+	if err != nil || json.Unmarshal(data, &report) != nil ||
+		len(report.Packages) != 1 || len(report.Packages[0].Tests) != 1 ||
+		report.Packages[0].Tests[0].Name != name {
+		t.Fatalf("subtest name did not survive triage: %s (%v)", data, err)
+	}
+}
+
 func TestGoTriageRefusesUnboundOrPartialTraces(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -89,6 +102,7 @@ func TestGoTriageRefusesUnboundOrPartialTraces(t *testing.T) {
 		{"duplicate terminal", goRed + `{"Action":"fail","Package":"example.invalid/fixture/tally"}` + "\n", "go_ci_trace_malformed", nil},
 		{"outside package scope", goRed + goPassingNeighbor, "go_ci_package_outside_scope", nil},
 		{"conflicting duplicate JSON key", strings.Replace(goRed, `"Action":"start"`, `"Action":"start","Action":"pass"`, 1), "go_ci_trace_malformed", nil},
+		{"control character in a case name", strings.Replace(goRed, "TestSum", `TestSum/forged\nline`, 1), "go_ci_trace_malformed", nil},
 		{"invalid JSON suffix", goRed + "trailing input\n", "go_ci_trace_malformed", nil},
 		{"case result without a run", strings.Replace(goRed, `"Action":"run"`, `"Action":"output"`, 1), "go_ci_trace_malformed", nil},
 		{"successful exit for failed suite", goRed, "go_ci_exit_mismatch", []string{"--exit-code", "0"}},
