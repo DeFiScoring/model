@@ -185,6 +185,44 @@ def test_a_receipt_is_checked_by_calculating_again() -> None:
             say(bad)
 
 
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("numeraire", "OTHER-USD"),
+        ("basis", "scenario"),
+        ("evidence", []),
+        ("input_digest", "b" * 64),
+        ("limitation", "none"),
+    ],
+)
+def test_a_different_build_cannot_replay_changed_receipt_context(field: str, replacement: Any) -> None:
+    receipt = said(Q)["receipt"]
+    receipt["tool"]["digest"] = "e" * 64
+    receipt[field] = replacement
+    assert tools(said(Q)).repeat(Q, receipt, classification="public") == "different"
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [("units", "basis points"), ("rounding", "up"), ("assumptions", []), ("sources", ["different-source"])],
+)
+def test_a_different_build_cannot_replay_changed_method_metadata(field: str, replacement: Any) -> None:
+    receipt = said(Q)["receipt"]
+    receipt["tool"]["digest"] = "e" * 64
+    receipt["method"][field] = replacement
+    assert tools(said(Q)).repeat(Q, receipt, classification="public") == "different"
+
+
+def test_replay_rejects_an_invalid_build_identity_and_a_different_method_version() -> None:
+    receipt = said(Q)["receipt"]
+    for bad in (None, {}, {"name": "other-tool", **PIN}, {"name": "domain-tools", **PIN, "digest": "unknown"}):
+        with pytest.raises(DsiError, match="receipt_malformed"):
+            tools(said(Q)).repeat(Q, {**receipt, "tool": bad}, classification="public")
+    receipt["method"]["version"] = "2"
+    with pytest.raises(DsiError, match="receipt_of_another_question"):
+        tools(said(Q)).repeat(Q, receipt, classification="public")
+
+
 def test_a_question_names_the_version_whose_answer_the_client_knows() -> None:
     assert question("assurance.claim", {})["method_version"] == "2"
     assert question("exposure.leverage", {})["method_version"] == "1"

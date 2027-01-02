@@ -69,6 +69,32 @@ def test_the_same_question_gives_the_same_receipt(w: World) -> None:
     assert w.connect().repeat(swap("101"), forged, classification="public") == "different"
 
 
+def test_two_collateral_legs_keep_exact_price_and_replay_context(w: World) -> None:
+    legs = [
+        {"units": "1500000", "decimals": 6, "threshold_bps": 8000, "price": Decimal("0.000001")},
+        {"units": "2000000000000000000", "decimals": 18, "threshold_bps": 7500, "price": Decimal("4")},
+    ]
+    method = "exposure.liquidation_price"
+    asked = question(method, {"legs": legs, "debt_value": "9"}, numeraire="SYNTH-USD")
+    covered = question(method, {"legs": legs, "debt_value": "6"}, numeraire="SYNTH-USD")
+    missing = question(method, {"legs": [legs[0], {**legs[1], "price": None}], "debt_value": "9"}, numeraire="SYNTH-USD")
+    tools = w.connect()
+    quoted, no_quote, withheld = tools.calculate_all([asked, covered, missing], classification="public")
+
+    # The second leg covers 6 of 9. The first leg contributes 1.2 per whole-token price unit.
+    # A current price of 0.000001 is already below the break-even price of 2.5.
+    assert quoted.ok and quoted.result["outcome"] == "price"
+    assert Fraction(quoted.result["price"]) == Fraction(5, 2)
+    assert Fraction(quoted.result["fall"]) == -2_499_999
+    assert no_quote.result == {"outcome": "others_cover_the_debt", "price": None, "fall": None}
+    assert (withheld.state, withheld.reason, withheld.result) == ("abstained", "missing_price", None)
+
+    assert tools.repeat(asked, quoted.receipt, classification="public") == "same"
+    historical = {**quoted.receipt, "tool": {**quoted.receipt["tool"], "digest": "e" * 64}}
+    assert tools.repeat(asked, historical, classification="public") == "same_result"
+    assert tools.repeat(asked, {**historical, "numeraire": "OTHER-USD"}, classification="public") == "different"
+
+
 def test_who_may_not_calculate_gets_nothing(w: World) -> None:
     def code(tools: object, classification: str = "public") -> str:
         with pytest.raises(DsiError) as e:
