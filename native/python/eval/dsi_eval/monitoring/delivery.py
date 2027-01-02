@@ -58,18 +58,27 @@ def _send(row: dict[str, Any], sink: InertSink, key: str, max_attempts: int) -> 
 
 
 def deliver(rule: Mapping[str, Any], entries: Sequence[Mapping[str, Any]], sink: InertSink, *, outbox: Outbox | None = None, max_attempts: int = 3) -> Outbox:
-    """Sends each entry once. The outbox maps a key to {notice, state, attempts}."""
+    """Replay notices in knowledge order and retain delivery standing across batches."""
     if type(sink) is not InertSink:
         raise TypeError("only an inert sink is allowed")
     box: Outbox = {} if outbox is None else outbox
-    for n, e in enumerate(entries):
-        key = notice_key(rule, e)
-        notice = {"key": key, "kind": _KINDS[e["entry"]], "event": e["event"], "rule": rule["id"], "tenant": rule["tenant"]}
-        row = box.setdefault(key, {"notice": notice, "state": "pending", "attempts": 0})
-        # Once something newer about this event was sent, an old notice would arrive out of order. It stays as it is.
-        newer = (x for x in entries[n + 1 :] if x["event"] == e["event"] and x["known_at"] != e["known_at"])
-        if not any(box.get(notice_key(rule, x), {}).get("attempts", 0) > 0 for x in newer):
+    scope = (rule["tenant"], rule["subject"], rule["id"])
+    latest_attempt: dict[str, str] = {}
+    for row in box.values():
+        notice = row["notice"]
+        if row["attempts"] and (notice["tenant"], row["subject"], notice["rule"]) == scope:
+            event = notice["event"]
+            latest_attempt[event] = max(row["known_at"], latest_attempt.get(event, ""))
+
+    for entry in sorted(entries, key=lambda e: e["known_at"]):
+        key = notice_key(rule, entry)
+        event, known_at = entry["event"], entry["known_at"]
+        notice = {"key": key, "kind": _KINDS[entry["entry"]], "event": event, "rule": rule["id"], "tenant": rule["tenant"]}
+        row = box.setdefault(key, {"notice": notice, "state": "pending", "attempts": 0, "subject": rule["subject"], "known_at": known_at})
+        if known_at >= latest_attempt.get(event, ""):
             _send(row, sink, key, max_attempts)
+            if row["attempts"]:
+                latest_attempt[event] = known_at
     return box
 
 

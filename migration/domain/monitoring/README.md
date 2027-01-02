@@ -135,6 +135,8 @@ The release test also reproduces the four additional methods on the third set, t
 
 The summary requires the recorded release package targets, including the unit, integration and documentation suites. Every announced target needs its own result, and every integration target needs at least one passing test. It counts frozen set output within `tests/evaluation.rs` and supplemental report output within `tests/supplemental_reports.rs`. An empty target or a copied report in another program fails the summary.
 
+The [shadow replay and notice regression](replay-delivery.md) documents the utilization evidence control, the chronological inert-outbox replay and commands to reproduce the detector comparison.
+
 ### Scores
 
 Incidents found, correct among reported, ticks of false alarm in quiet time, median and longest delay in ticks of one minute, and ticks of an incident on which the classifier abstained.
