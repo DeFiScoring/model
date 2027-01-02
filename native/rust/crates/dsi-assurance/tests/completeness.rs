@@ -326,3 +326,42 @@ fn the_written_form_has_fixed_fields_and_fixed_vectors() {
         assert!(v["want"]["compared"].as_array().unwrap().len() == 8 || v["name"] == "unknown_claim");
     }
 }
+
+#[test]
+fn same_instant_metadata_conflicts_cannot_verify_the_audit() {
+    let matches = upgrade("z-matches", "a", 10);
+    let partial = with(upgrade("middle-partial", "a", 10), json!({"new_source_revision": null, "new_compiler": null}));
+    let contradicted = [
+        json!({"new_source_revision": "different-revision"}),
+        json!({"new_compiler": compiler(json!({"version": "0.8.25"}))}),
+        json!({"new_compiler": compiler(json!({"optimizer_runs": 400}))}),
+        json!({"new_compiler": compiler(json!({"evm_version": "fixture"}))}),
+        json!({"new_compiler": compiler(json!({"settings_digest": h("e")}))}),
+    ];
+    for field in contradicted {
+        let conflicting = with(with(upgrade("a-conflicting", "a", 10), field), json!({"known_at": day(12)}));
+        let r = register(&full(&[matches.clone(), partial.clone(), conflicting]));
+        let p = project(&r, "audit", CHAIN, &day(20), &day(12), &[]).unwrap();
+        assert_eq!((p.statement, p.because), (Statement::Unverified, Some("change_history_inconsistent")));
+        assert!(p.citations.iter().any(|c| c.record_id == "a-conflicting"));
+        assert!(p.citations.iter().any(|c| c.record_id == "z-matches"));
+        assert_eq!(project(&r, "audit", CHAIN, &day(20), &day(11), &[]).unwrap().statement, Statement::CompleteWithinScope);
+    }
+    let r = register(&full(&[matches, partial, upgrade("a-corroborated", "a", 10)]));
+    assert_eq!(project(&r, "audit", CHAIN, &day(20), &day(20), &[]).unwrap().statement, Statement::CompleteWithinScope);
+}
+
+#[test]
+fn a_link_to_another_or_unidentified_chain_cannot_supply_proxy_code() {
+    let proxy = whole(json!({"proxy": "beacon", "beacon_id": "relay", "code_hash": null, "source_revision": null, "compiler": null, "depends_on": []}));
+    let relay = whole(json!({"id": "relay", "proxy": "beacon", "beacon_id": "beacon", "code_hash": null, "depends_on": []}));
+    for chain in [json!("eip155:10"), Value::Null] {
+        let beacon = whole(json!({"id": "beacon", "chain_id": chain, "depends_on": []}));
+        let r = register(&[proxy.clone(), relay.clone(), beacon, claim(json!({"assumes": []}))]);
+        let p = project(&r, "audit", CHAIN, &day(20), &day(20), &[]).unwrap();
+        assert_eq!((p.statement, p.because), (Statement::Unverified, Some("proxy_unresolved")));
+        assert_eq!(status(&p, "code_hash"), Status::MissingInDeployment);
+        assert!(p.citations.iter().any(|c| c.record_id == "beacon"));
+        assert!(!dsi_assurance::evaluate::evaluate(&r, "audit", &day(20), &day(20)).unwrap().may_show_as_verified);
+    }
+}
