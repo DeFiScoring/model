@@ -179,6 +179,60 @@ fn a_reserve_drain_is_independent_of_stale_or_missing_provider_observations() {
 }
 
 #[test]
+fn a_utilization_increase_requires_independent_evidence_for_that_metric() {
+    use common::{START, reading};
+    use dsi_anomaly::classify::Direction;
+    use dsi_anomaly::synthetic::{Frame, Plan, world};
+
+    let trigger = at(25);
+    for (case, expected) in [("quiet", false), ("one_upstream", false), ("independent_increase", true)] {
+        let plan = Plan {
+            noise: false,
+            providers: vec![("feed.a", "up.shared"), ("feed.b", "up.shared"), ("feed.c", "up.independent")],
+            reading: reading(move |mut balance, spot| {
+                balance.metric = "metric.reserve_balance".into();
+                balance.unit = "unit.reserve_token".into();
+                balance.value = Some("1000.00000000".into());
+                let mut utilization = balance.clone();
+                utilization.id = format!("{}.utilization", balance.id);
+                utilization.metric = "metric.utilization".into();
+                utilization.unit = "unit.ratio".into();
+                let high = spot.i >= 25 && (case == "independent_increase" || (case == "one_upstream" && spot.provider != "feed.c"));
+                utilization.value = Some(if high { "0.85000000" } else { "0.40000000" }.into());
+                vec![balance, utilization]
+            }),
+            ..Plan::default()
+        };
+        let tape = world(&Frame { subjects: &["pool.fixture"], ..Frame::new("utilization-controls-1", START) }, plan);
+        let replay = run(&tape);
+        let mut changes = replay.verdicts().map(|row| &row.verdict).filter(|v| v.all().any(|f| f.category == Category::LegitimateChange));
+        let first = changes.next();
+        assert_eq!(first.is_some(), expected, "{case}");
+        let delay = first.map(|verdict| verdict.known_by.ms - trigger.ms);
+        if let Some(first) = first {
+            assert_eq!(first.direction, Some(Direction::Up));
+            assert!((trigger.ms..=at(27).ms).contains(&first.known_by.ms));
+            assert!(std::iter::once(first).chain(changes).all(|v| v.subject == "net.synthetic|pool.fixture|metric.utilization"));
+            let records = tape.read().unwrap();
+            let evidence = &first.all().find(|f| f.cause == Some("independent_agreement")).unwrap().evidence;
+            let upstreams: std::collections::BTreeSet<_> = evidence
+                .iter()
+                .map(|citation| {
+                    let record = records.iter().find(|r| r.id() == citation.id && r.digest() == citation.digest).unwrap();
+                    let observation = record.reading().unwrap();
+                    assert_eq!((&*observation.metric, &*observation.unit), ("metric.utilization", "unit.ratio"));
+                    assert!(record.known() <= first.known_by.ms);
+                    observation.upstream.as_deref().unwrap()
+                })
+                .collect();
+            assert_eq!(upstreams, ["up.independent", "up.shared"].into());
+        }
+        assert!(!replay.verdicts().any(|row| row.verdict.all().any(|f| f.category == Category::ChainIncident)), "{case}");
+        println!("dsi.synthetic-utilization-control/1 {}", json!({"case": case, "expected_increase": expected, "delay_ms": delay}));
+    }
+}
+
+#[test]
 fn a_reorganization_found_by_the_canonical_replay_explains_the_orphaned_readings() {
     let x = dev("unconfirmed_reorganization");
     let report = mark(&x.records, ChainEvent::Reorg);

@@ -157,6 +157,38 @@ class Delivery(unittest.TestCase):
         self.assertEqual([n["kind"] for n in slow.received()], ["correction"])
         self.assertFalse(delivery_summary(box)["complete"])
 
+    def test_partial_retry_cannot_send_an_alert_after_its_correction(self):
+        sink = InertSink(("drop", "ack"))
+        earlier, correction = self.FLIP[:2]
+        box = deliver(RULE, [earlier], sink, max_attempts=1)
+        deliver(RULE, [correction], sink, outbox=box)
+        deliver(RULE, [earlier], sink, outbox=box)
+
+        self.assertEqual([n["kind"] for n in sink.received()], ["correction"])
+        self.assertEqual(sink.attempts, 2)
+        self.assertEqual(box[notice_key(RULE, earlier)]["state"], "unresolved")
+
+    def test_reversed_replay_sends_notices_in_knowledge_order(self):
+        sink = InertSink()
+        entries = self.FLIP[::-1]
+        box = deliver(RULE, entries, sink)
+        deliver(RULE, entries, sink, outbox=box)
+
+        self.assertEqual([n["key"] for n in sink.received()], [notice_key(RULE, entry) for entry in self.FLIP])
+        self.assertEqual(sink.attempts, len(self.FLIP))
+
+    def test_overtaking_is_scoped_to_the_same_event_and_rule(self):
+        sink = InertSink(("drop", "ack"))
+        earlier, correction = self.FLIP[:2]
+        box = deliver(RULE, [earlier], sink, max_attempts=1)
+        deliver(RULE | {"subject": "position-2"}, [correction], sink, outbox=box)
+        deliver(RULE | {"tenant": "t2"}, [correction], sink, outbox=box)
+        deliver(RULE | {"id": "r2"}, [correction], sink, outbox=box)
+        deliver(RULE, [correction | {"event": "another-event"}], sink, outbox=box)
+        deliver(RULE, [earlier], sink, outbox=box)
+
+        self.assertEqual(box[notice_key(RULE, earlier)]["state"], "delivered")
+
     def test_nothing_is_received_twice(self):
         sink = InertSink()
         box = deliver(RULE, self.ENTRIES, sink)
