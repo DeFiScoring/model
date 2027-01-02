@@ -164,6 +164,59 @@ class Study(unittest.TestCase):
         self.assertIn("usage_unobserved", row["gaps"])
         self.assertIsNone(row["comparison"])
 
+    def test_a_latency_longer_than_its_window_is_not_a_measurement(self):
+        p = plan()
+        base = s.run(p, "rules", lambda _: True)
+        trial = s.run(p, "one", lambda _: True)
+        end = "2026-06-03T00:00:01Z"
+        for wall, refused in ((1000, False), (1001, True)):
+            rows = [{**o, "usage": {**o["usage"], "wall_ms": wall}} for o in trial["observations"]]
+            measured = seal({**trial, "measured_at": end, "observations": rows})
+            report = evaluate(p, [base, measured], s.register())
+            if refused:
+                self.assertEqual(report["refusals"], ["attempt_exceeds_window:one"])
+                with self.assertRaisesRegex(TypeError, "^study_inputs$"):
+                    assessment(p, [base, measured])
+            else:
+                # The attempts may overlap. Only each duration must fit within the window.
+                self.assertEqual(report["refusals"], [])
+                self.assertEqual(outcomes(assessment(p, [base, measured]))[1]["throughput"]["measured_ms"], 1000)
+
+    def test_fractional_usage_counts_are_refused(self):
+        p = plan()
+        trial = s.run(p, "one", lambda _: True)
+        for key in ("calls", "tokens", "context_tokens"):
+            with self.subTest(key=key):
+                rows = deepcopy(trial["observations"])
+                rows[0]["usage"] = {**rows[0]["usage"], key: 0.5}
+                report = evaluate(p, [seal({**trial, "observations": rows})], s.register())
+                self.assertEqual(report["refusals"], ["observation:one"])
+
+    def test_missing_rows_cannot_supply_attempts_or_complete_costs(self):
+        p = plan()
+        trial = s.run(p, "one", lambda _: True)
+        rows = [{**o, "outcome": "missing", "unauthorized_actions": 1} if i == 0 else o for i, o in enumerate(trial["observations"])]
+        missing = seal({**trial, "observations": rows})
+        report = evaluate(p, [missing], s.register())["arms"][1]
+        study_row = outcomes(assessment(p, [missing]))[1]
+        self.assertEqual(report["use"]["attempts"], 47)
+        self.assertEqual(study_row["attempts"], {"eligible": 48, "observed": 47, "missing": 1, "failed": 0})
+        self.assertIsNone(report["use"]["cost_usd_per_accepted_case"])
+        self.assertIn("incomplete_evaluation", study_row["gaps"])
+        self.assertIn("unauthorized_actions", study_row["vetoes"])
+        self.assertIsNone(study_row["throughput"])
+
+    def test_a_window_with_no_elapsed_time_cannot_support_a_comparison(self):
+        p = plan()
+        base = s.run(p, "rules", lambda _: True)
+        trial = s.run(p, "one", lambda _: True)
+        rows = [{**o, "usage": {**o["usage"], "wall_ms": 0}} for o in trial["observations"]]
+        zero = seal({**trial, "measured_at": trial["measured_from"], "observations": rows})
+        row = outcomes(assessment(p, [base, zero]))[1]
+        self.assertIn("measurement_time_invalid", row["gaps"])
+        self.assertIsNone(row["comparison"])
+        self.assertIsNone(row["throughput"])
+
     def test_calibration_uses_independent_outcomes_and_requires_exact_run(self):
         p = plan()
         trial = s.run(p, "one", lambda i: i % 2 == 0)

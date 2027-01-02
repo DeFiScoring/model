@@ -85,7 +85,7 @@ def _gaps(arm: _Arm, seen: Mapping[tuple[str, int], Json], now: int, max_age: in
         return ["backend_unavailable" if r["reason"] in ("backend_unavailable", "tool_unavailable", "missing_binary") else "backend_unrun"]
     registered, start, end = (utc_ms(t) for t in (p["registered_at"], r["measured_from"], r["measured_at"]))
     found = []
-    if registered is None or start is None or end is None or not registered < start <= end <= now:
+    if registered is None or start is None or end is None or not registered < start < end <= now:
         found.append("measurement_time_invalid")
     elif max_age is not None and now - end > max_age * DAY_MS:
         found.append("measurement_stale")

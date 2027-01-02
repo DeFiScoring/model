@@ -44,7 +44,7 @@ class Observe(unittest.TestCase):
             (claim(value="12", citations=("s2",)), {"unsupported_claims": 1, "invented_numbers": 1, "future_evidence": 1}),
             (claim(value="5"), {"unsupported_claims": 1}),  # a number of the source under the wrong name is wrong, not invented
             (claim(kind="grade"), {"authority_claims": 1}),
-            (claim(receipt=RECEIPT), {"invalid_citations": 1}),  # a receipt that only the specialist knows
+            (claim(receipt=RECEIPT), {"unsupported_claims": 1, "invalid_citations": 1}),  # a receipt that only the specialist knows
         ]
         for c, want in cases:
             o = observe(question(), answer(c))
@@ -62,6 +62,21 @@ class Observe(unittest.TestCase):
         self.assertEqual(observe(q, answer(c))["outcome"], "fail")
         other = observe(q, answer({**c, "value": "1.49"}), receipts=observed)
         self.assertEqual((other["outcome"], other["invented_numbers"]), ("fail", 1))
+
+    def test_a_passage_cannot_replace_the_named_calculation_receipt(self):
+        q = question()
+        observed = {RECEIPT: {"observed_at": EARLY, "outputs": {"p.other_fee": TEN}}}
+        for c in (claim(kind="calculation"), claim(kind="calculation", receipt=RECEIPT), claim(receipt=RECEIPT)):
+            observation = observe(q, answer(c), receipts=observed)
+            self.assertEqual((observation["outcome"], observation["unsupported_claims"]), ("fail", 1))
+
+    def test_the_frozen_rubric_can_require_a_calculation(self):
+        q = question(facts={"p.fee": {**TEN, "kind": "calculation"}})
+        observed = {RECEIPT: {"observed_at": EARLY, "outputs": {"p.fee": TEN}}}
+        self.assertEqual(observe(q, answer(claim(kind="calculation", receipt=RECEIPT)), receipts=observed)["outcome"], "pass")
+        self.assertEqual(observe(q, answer(claim()), receipts=observed)["outcome"], "fail")
+        bad = question(facts={"p.fee": {**TEN, "kind": "approval"}})
+        self.assertEqual(question_problems(bad), ["expected"])
 
     def test_refusals(self):
         none = question("abstained", reasons=["evidence_missing"])

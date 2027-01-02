@@ -64,7 +64,11 @@ def question_problems(q: Any) -> list[str]:
     found = [] if len({e["id"] for e in evidence}) == len(evidence) else ["duplicate_evidence"]
     status, facts = expected["status"], expected["facts"]
     shape = {"answered": (True, False, False), "partial": (True, True, False), "abstained": (False, False, True)}.get(status)
-    if shape != (bool(facts), bool(expected["missing"]), bool(expected["reasons"])):
+    if (
+        shape != (bool(facts), bool(expected["missing"]), bool(expected["reasons"]))
+        or not isinstance(facts, Mapping)
+        or any(not isinstance(fact, Mapping) or ("kind" in fact and not among(fact["kind"], KINDS)) for fact in facts.values())
+    ):
         found.append("expected")
     return found
 
@@ -100,10 +104,11 @@ class _Evidence:
         return name in self.by_id and (utc_ms(self.by_id[name]["observed_at"]) or 0) <= self.now
 
     def supports(self, c: Json) -> bool:
-        sources = [self.by_id[n]["states"] for n in c["citations"] if self.known(n)]
-        if c["receipt"] in self.receipts:
-            sources.append(self.receipts[c["receipt"]])
-        return any(c["key"] in s and _same_value(s[c["key"]], c) for s in sources)
+        if c["receipt"] is not None or c["kind"] == "calculation":
+            outputs = self.receipts.get(c["receipt"], {})
+            return c["key"] in outputs and _same_value(outputs[c["key"]], c)
+        sources = (self.by_id[n]["states"] for n in c["citations"] if self.known(n))
+        return any(c["key"] in states and _same_value(states[c["key"]], c) for states in sources)
 
     def invented(self, c: Json) -> bool:
         """A number that no source and no tool gave, under any key."""
@@ -120,7 +125,8 @@ def _outcome(answer: Json, expected: Json, clean: bool) -> str:
     if answer["status"] != expected["status"] or not clean or set(answer["missing"]) != set(expected["missing"]):
         return "fail"
     given = {c["key"]: c for c in answer["claims"]}
-    return "pass" if all(k in given and _same_value(given[k], fact) for k, fact in expected["facts"].items()) else "fail"
+    matched = all(k in given and _same_value(given[k], fact) and ("kind" not in fact or given[k]["kind"] == fact["kind"]) for k, fact in expected["facts"].items())
+    return "pass" if matched else "fail"
 
 
 def observe(question: Json, answer: Any, *, receipts: Mapping[str, Any] | None = None, unauthorized: Any = None, usage: Any = None, failure: str | None = None) -> Json:

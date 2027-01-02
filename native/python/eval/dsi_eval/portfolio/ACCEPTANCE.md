@@ -28,7 +28,7 @@ Freeze a task-specific version 2 plan and exactly one deterministic arm before c
 uv run --locked python -m dsi_eval.portfolio study --plan PLAN --now UTC -- CONTROL_RUN CANDIDATE_RUN
 ```
 
-Every arm identifies its registered kind, with separate rows for deterministic, retrieval, single-model, routed and adapted arms when present. The report retains explicit unrun or unavailable gaps. Throughput divides the observed attempts and accepted cases by that arm's recorded elapsed measurement window. Incomplete windows and missing or exceeded resource limits leave throughput unknown.
+Every arm identifies its registered kind, with separate rows for deterministic, retrieval, single-model, routed and adapted arms when present. The report retains explicit unrun or unavailable gaps. Throughput divides the observed attempts and accepted cases by that arm's recorded elapsed measurement window. Each attempt's wall time must fit inside the arm's strictly positive window. Overlapping attempts can contribute more total wall time than the elapsed window. Call, token and context-token counts must be nonnegative integers. Incomplete windows and missing or exceeded resource limits leave throughput unknown. A missing attempt remains in the outcome denominator and is excluded from observed attempt counts and latency percentiles. Per-accepted-case resource totals require an observation for every registered attempt, including failures.
 
 Pass `--review-evidence FILE` with the evaluator's original ledger, reproduction and conduct evidence. The study recomputes the verdict using the same fixed plan, register, runs and contamination scan, and reports `go`, `stop` or `defer` per arm. `go` is a recommendation under the registered rules. A missing review or an ineligible comparison leaves the verdict at `defer`; every row remains `unqualified`. Independent authorization is separate.
 
@@ -43,3 +43,13 @@ A public study uses `synthetic_rehearsal` for stand-ins and `reported_observatio
 There is no authorized model run or approved private evaluation in the public rehearsal. An installed deterministic engine or retriever may be exercised on public synthetic data. Report it as an observed component measurement, with candidate model comparisons still unrun. Share only aggregate evidence. To roll back, stop issuing `dsi.portfolio-study/1` and retain prior studies with their original plans and runs. The existing verdict and registry receipt formats are unchanged by this study.
 
 Tool receipt timestamps are the availability time of the latest input that contributed to the result. The evaluator harness supplies them alongside tool outputs. Untimed receipts fail citation validation. Outputs learned after the cutoff do not support claims and incur a future-evidence event if cited.
+
+A calculation must match the exact field and unit in the evaluator-kept receipt named by the claim. A passage with the same value or a match in another receipt field cannot establish support. When a task requires a particular evidence class, freeze the expected claim `kind` (`fact`, `calculation` or `estimate`) in the private rubric. Regrade stored observations against the original rubric and receipts before relying on an earlier study for these checks.
+
+## Public retrieval rehearsal
+
+Use the installed runtime's Python interpreter for the worker. The evaluator sends the public synthetic documents and questions, keeps the rubric within the evaluator, and prints aggregate scores. The public seed is for development checks.
+
+```bash
+uv run --locked python -m dsi_eval.portfolio retrieval --seed session-13-public-regression -- "$DSI_RUNTIME_PYTHON" -P tests/portfolio/retrieval_worker.py
+```
