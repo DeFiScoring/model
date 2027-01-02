@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ...core.canonical import digest
 from ...core.errors import fail
-from .cohort import UNCHECKED, compare, read_cohort
+from ...datasets.facts import SCOPE
+from .cohort import UNCHECKED, Cohort, compare, read_cohort
 from .comparison import MIN_EFFECTIVE_ENTITIES, Loss, Observation, by_observation, entity_clusters, observation, paired_gain
 from .features import Example, build, check_manifest, finite_result, observation_scope, scoped_subject, visible_rows
 from .metrics import (
@@ -62,6 +63,30 @@ def run_experiment(data: Mapping[str, Any], *, folds: int = FOLDS) -> Json:
 
     Without a cohort the run goes on, and the result and its card say `survivorship_unchecked`.
     """
+    return experiment_details(data, folds=folds).report
+
+
+@dataclass(frozen=True, slots=True)
+class ExperimentDetails:
+    report: Json
+    observations: dict[Observation, Example]
+    losses: dict[str, list[Loss]]
+    parts: list[Fold]
+
+
+def cohort_groups(cohort: Cohort) -> dict[str, str]:
+    """Keep protocol deployments across networks together. Old synthetic fixtures supply named entities only."""
+    field = SCOPE.index("protocol")
+    return {
+        scoped_subject(entity, scope): f"protocol:{scope[field]}" if scope[field] is not None else f"synthetic-entity:{entity}"
+        for entity, scope in cohort.subjects
+    }
+
+
+def experiment_details(
+    data: Mapping[str, Any], *, folds: int = FOLDS, held_out_groups: frozenset[str] = frozenset(),
+) -> ExperimentDetails:
+    """Expose the exact outer losses, with optional whole-group exclusion from all fitting."""
     manifest = check_manifest(data["manifest"])
     refuse_real_run(manifest)
     label, until = manifest["label"], data["until"]
@@ -69,6 +94,15 @@ def run_experiment(data: Mapping[str, Any], *, folds: int = FOLDS) -> Json:
     calendar = sorted({t for t in data["times"] if t <= until})
     rows = visible_rows(data["rows"], until)
     cohort = read_cohort(data["cohort"], require_scoped=True) if data.get("cohort") is not None else None
+    held_out = set()
+    if held_out_groups:
+        if cohort is None:
+            fail("refused", "protocol_holdout_requires_cohort")
+        groups = cohort_groups(cohort)
+        group_names = set(groups.values())
+        if not held_out_groups < group_names:
+            fail("refused", "invalid_protocol_holdout")
+        held_out = {identity for identity, group in groups.items() if group in held_out_groups}
     eligibility = {t: cohort.at(t) for t in calendar} if cohort is not None else {}
     def exit_at(identity: str, at: int, cutoff: int) -> int | None:
         return cohort.outcome_exit(identity, at, cutoff, span) if cohort is not None else None
@@ -83,13 +117,20 @@ def run_experiment(data: Mapping[str, Any], *, folds: int = FOLDS) -> Json:
     decisions, _ = build(manifest, rows, calendar, until=until, decisions_only=True, **membership)
     if cohort is not None:
         decisions = [e for e in decisions if e.identity in eligibility[e.at]]
+    training_population = [e for e in decisions if e.identity not in held_out] if held_out else decisions
+    if held_out:
+        decisions = [e for e in decisions if e.identity in held_out]
 
     def training_at(cutoff: int) -> list[Example]:
         known, _ = build(manifest, rows, [t for t in calendar if t + span <= cutoff], until=cutoff, exit_at=exit_at, coverage_gap=gap_at, **membership)
-        return [e for e in known if e.identity in eligibility[e.at]] if cohort is not None else known
+        return [e for e in known if e.identity not in held_out and eligible(e.identity, e.at)]
 
     embargo = data.get("embargo_ms", 0)
     parts = walk_forward(decisions, folds=folds, min_train=MIN_TRAIN, embargo_ms=embargo, times=calendar, training_at=training_at, decisions_only=True)
+    if held_out:
+        for part in parts:
+            part.dropped["label_not_known"] = sum(e.at < part.start for e in training_population) - len(part.train)
+            part.dropped["training_group_held_out"] = sum(e.at < part.start for e in decisions)
     found = leaks(parts)
     if found:
         # A result with a leak looks good and means nothing, so there is none.
@@ -119,8 +160,9 @@ def run_experiment(data: Mapping[str, Any], *, folds: int = FOLDS) -> Json:
     else:
         runs, losses = _numbers(parts, label, training_at)
         measure = "mean_absolute_error"
+    expected = _expected(parts, label["horizon_seconds"])
     results = _compared(runs, losses, measure, reference["name"], seed=f"{data['family']}/{data['seed']}",
-                        ended=ended, expected=_expected(parts, label["horizon_seconds"]))
+                        ended=ended, expected=expected)
     if label["kind"] == "class":
         results |= _alarm_totals(parts, label["classes"], data["costs"])
         results["probability_calibration"] = _calibration_report(parts, label["classes"], training_at)
@@ -132,7 +174,7 @@ def run_experiment(data: Mapping[str, Any], *, folds: int = FOLDS) -> Json:
         "drift": [drift(f.train, f.test) for f in parts],
     }
     body = rounded({**body, "model_card": _card(body, manifest, data)})
-    return {**body, "digest": digest(body)}
+    return ExperimentDetails({**body, "digest": digest(body)}, expected, losses, parts)
 
 
 def _gaps(examples: Sequence[Example]) -> Json:

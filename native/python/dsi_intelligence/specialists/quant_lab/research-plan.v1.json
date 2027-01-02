@@ -1,0 +1,95 @@
+{
+  "alarm_costs": {
+    "false_alarm": 1,
+    "miss": 5
+  },
+  "alarm_selection": "minimum_training_cost_highest_threshold_on_tie",
+  "calendar_folds": 4,
+  "class_min_confidence": 0.5,
+  "criterion": "positive_lower_bound_against_persistence_and_the_single_threshold_where_available_on_every_temporal_seed",
+  "digest": "c99666f06145a3a185e2b7ea9686348bc67b4b5472afca5875502641ebe9417f",
+  "embargo": "one_label_horizon",
+  "families": {
+    "failure-class": {
+      "candidate": "logistic",
+      "loss": "brier",
+      "other_controls": [
+        "single-threshold",
+        "prior-rate"
+      ],
+      "primary_control": "last-observation"
+    },
+    "liquidity-stress": {
+      "candidate": "logistic",
+      "loss": "brier",
+      "other_controls": [
+        "single-threshold",
+        "prior-rate"
+      ],
+      "primary_control": "last-observation"
+    },
+    "provider-anomaly": {
+      "candidate": "logistic",
+      "loss": "brier",
+      "other_controls": [
+        "single-threshold",
+        "prior-rate"
+      ],
+      "primary_control": "last-observation"
+    },
+    "scenario-forecast": {
+      "candidate": "ridge",
+      "loss": "mean_absolute_error",
+      "other_controls": [
+        "training-mean"
+      ],
+      "primary_control": "last-observation"
+    },
+    "wind-down": {
+      "candidate": "logistic",
+      "loss": "brier",
+      "other_controls": [
+        "single-threshold",
+        "prior-rate"
+      ],
+      "primary_control": "last-observation"
+    }
+  },
+  "holdout": "first_quarter_ranked_by_digest_of_family_seed_group_minimum_one",
+  "implementation": {
+    "cohort": "1b0c0bc90318353963856a94bf728da0b66129b8f338132a2c611c33e9e5e8d6",
+    "comparison": "5f0cbadd97c11c40d05ead78bbc1654356439809a9ec40b0d816f544e14f668c",
+    "experiment": "68ecfa3cba37c832442d597a7c40ff27c45db652e0eb659caf966a5f08d34c2a",
+    "features": "1c1138b2452e1cd86393773875849be5d998102f7abc8229337f2f15f04ad3a8",
+    "metrics": "c06ea373f450ff5950c612da894d348be606771760a843f9e996d9bba260e67c",
+    "models": "b081fc9dff46b7088cfde4b765d2e6e36235b3680443973ec9c6dac2a08a294b",
+    "research_suite": "891814f4d6256978e63f3d693d2528613581c75ce7f8fef8ed4aa19e5817f2aa",
+    "splits": "e253314d0fb02cd1ccd0cefbd16d1e51df47c0ec055f3c21a34917440a62972b",
+    "synthetic": "6c830c149f3221064e971138d69aa6c882a8a8e0e089f8009a5f0b85117f8410"
+  },
+  "interval_coverage_target": 0.8,
+  "max_feature_gaps": 0.5,
+  "min_train": 40,
+  "model_settings": {
+    "logistic": {
+      "penalty": 0.01,
+      "rate": 0.5,
+      "steps": 120
+    },
+    "ridge": {
+      "penalty": 1
+    }
+  },
+  "modes": [
+    "temporal",
+    "unseen_group"
+  ],
+  "regime_starts_at_ms": 1773273600000,
+  "schema": "dsi.lab-research-plan.v1",
+  "seeds": [
+    "portfolio-1",
+    "portfolio-2"
+  ],
+  "synthetic_only": true,
+  "uncertainty": "whole_protocols_joined_by_shared_lineage_on_the_fixed_synthetic_calendar"
+}

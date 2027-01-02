@@ -52,10 +52,14 @@ def by_observation(rows: Sequence[Loss], expected: Mapping[Observation, Example]
     return out
 
 
-def entity_clusters(examples: Mapping[Observation, Example]) -> dict[str, str]:
-    """Keep whole entity histories together and join entities sharing a source lineage."""
+def entity_clusters(
+    examples: Mapping[Observation, Example], *, protocol_groups: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Join whole histories through shared lineage and, when supplied, declared protocols."""
     parent = {key.entity: key.entity for key in examples}
-    owner: dict[str, str] = {}
+    if protocol_groups is not None and not parent.keys() <= protocol_groups.keys():
+        fail("refused", "missing_protocol_group")
+    owner: dict[tuple[str, str], str] = {}
 
     def root(entity: str) -> str:
         while parent[entity] != entity:
@@ -64,8 +68,11 @@ def entity_clusters(examples: Mapping[Observation, Example]) -> dict[str, str]:
         return entity
 
     for key, example in sorted(examples.items()):
-        for source in example.lineage:
-            a, b = sorted((root(owner.setdefault(source, key.entity)), root(key.entity)))
+        links = [("source", source) for source in example.lineage]
+        if protocol_groups is not None:
+            links.append(("protocol", protocol_groups[key.entity]))
+        for link in links:
+            a, b = sorted((root(owner.setdefault(link, key.entity)), root(key.entity)))
             parent[b] = a
     return {entity: root(entity) for entity in parent}
 
