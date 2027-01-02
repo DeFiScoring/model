@@ -24,6 +24,10 @@ answer = tools.calculate(question, classification="public")
 - An item is a candidate unless the host says that all evidence behind the input was admitted. The assistant refuses candidates.
 - The assistant withholds a claim with a figure that is not in the cited passage. So a model can explain a number and cannot make one.
 
+## Continue an offline chain replay
+
+A `chain.replay` continuation carries the prior `checkpoint` and an observed `Evidence` entry for that checkpoint's digest and chain. Use the capture and knowledge times from its admitted evidence. The Rust engine checks these against the call's `as_of` and rejects retained header or log timestamps that postdate the checkpoint capture. The client includes the checkpoint citation in the verified result receipt.
+
 ## Tests
 
 `uv run pytest tests/domain_tools` runs the client against forged answers. With `DSI_AUTHORITY_BIN` and `DSI_DOMAIN_TOOLS_BIN` it also runs the real programs. Without them that half is skipped, and a skipped test is not a pass.

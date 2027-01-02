@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
@@ -146,3 +147,31 @@ def test_the_private_file_has_one_form(w: World) -> None:
         connect(w.file(mode=0o644), role=WHO["role"])
     with pytest.raises(DsiError, match="session_missing_for_role"):
         connect(w.file(), role="defi-researcher")
+
+
+def test_chain_checkpoint_cites_dated_evidence_across_the_native_boundary(w: World) -> None:
+    chain = "eip155:1"
+    input = {
+        "start": {"position": 100, "hash": "root", "total_work": None}, "checkpoint": None, "max_rewind": 8,
+        "messages": [
+            {"network": chain, "op": "header", "position": 101, "hash": "one", "parent": "root", "observed_at": SEEN.observed_at},
+            {"network": chain, "op": "logs", "block_hash": "one", "total": 1, "observed_at": SEEN.observed_at,
+             "items": [{"ordinal": 0, "account": "synthetic", "delta": "5"}]},
+            {"network": chain, "op": "head", "hash": "one"},
+        ],
+        "through": "head", "return_checkpoint": True,
+    }
+    tools = w.connect()
+    whole = tools.calculate(question("chain.replay", input, chain_id=chain), classification="public")
+    checkpoint = whole.result["checkpoint"]
+    resume = {**input, "messages": [], "start": None, "max_rewind": None, "checkpoint": checkpoint}
+    with pytest.raises(DsiError, match="checkpoint_evidence_required"):
+        tools.calculate(question("chain.replay", resume, chain_id=chain), classification="public")
+
+    citation = replace(SEEN, digest=checkpoint["digest"], position=None, block_hash=None, finality=None)
+    answer = tools.calculate(question("chain.replay", resume, chain_id=chain, evidence=[citation]), classification="public")
+    assert answer.result == whole.result
+    assert answer.receipt["evidence"] == [citation.to_json()]
+    future = replace(citation, known_at="2026-01-01T00:00:01Z")
+    with pytest.raises(DsiError, match="evidence_after_as_of"):
+        tools.calculate(question("chain.replay", resume, chain_id=chain, evidence=[future]), classification="public")

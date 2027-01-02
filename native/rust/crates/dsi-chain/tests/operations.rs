@@ -160,6 +160,24 @@ fn agreement_needs_the_same_hash_from_independent_upstreams() {
 }
 
 #[test]
+fn an_agreed_ancestor_alone_does_not_explain_a_lagging_head() {
+    let high = Report { head: b(102, "c"), headers: vec![b(100, "a")], ..rep("high", "first", &["a"]) };
+    let low = rep("low", "second", &["a", "b"]);
+    let shadow = rep("mirror", "second", &["a", "b"]);
+    let result = cmp(&[high.clone(), low.clone(), shadow.clone()]);
+    assert_eq!(result.verdict, Insufficient);
+    assert_eq!(result.agreed_to, Some((100, "a".into(), 2)));
+
+    let mut high = high;
+    high.headers.push(b(101, "b"));
+    let result = cmp(&[high.clone(), low.clone(), shadow]);
+    assert_eq!(result.verdict, Lagging);
+    assert_eq!(result.agreed_to, Some((101, "b".into(), 2)));
+    let invalid = Report { finalized: Some(b(103, "d")), ..high };
+    assert_eq!(code(compare_providers(&[invalid, low], ETH, 2)), "finalized_after_head");
+}
+
+#[test]
 fn a_fork_is_not_decided_by_majority_and_a_final_conflict_is_worse() {
     let f = cmp(&[rep("p", "u1", &["a", "b"]), rep("q", "u2", &["a", "b"]), rep("r", "u3", &["a", "x"])]);
     assert_eq!((f.verdict, f.agreed_to.unwrap().0), (Fork, 100));
@@ -248,6 +266,21 @@ fn complete_ranges_require_consistent_header_coordinates() {
 }
 
 #[test]
+fn a_skipped_slot_cannot_contain_a_held_block_or_another_claimed_parent() {
+    for contradictory in [link(104, 100), link(108, 104)] {
+        let jump = link(106, 100);
+        for headers in [[jump.clone(), contradictory.clone()], [contradictory, jump.clone()]] {
+            assert_eq!(code(full(SOL, 101, 105, &headers, 0)), "two_branches");
+        }
+    }
+
+    let before = link(100, 97);
+    let after = link(106, 100);
+    let result = full(SOL, 100, 106, &[after, before], 0).unwrap();
+    assert_eq!(result.ranges, [(Class::Complete, 100, 100), (Class::Skipped, 101, 105), (Class::Complete, 106, 106)]);
+}
+
+#[test]
 fn ranges_agree_with_looking_at_every_position() {
     let generate = |r: &mut Prng| {
         let slots = r.chance(0.7);
@@ -263,8 +296,16 @@ fn ranges_agree_with_looking_at_every_position() {
     };
     for_all(8, 3000, generate, |(slots, headers, bodies, from, to, kept)| {
         let list: Vec<Link> = headers.values().rev().cloned().collect();
-        let got = completeness(if *slots { SOL } else { ETH }, *from, *to, &list, &bodies.iter().map(String::as_str).collect(), *kept).unwrap();
+        let checked = completeness(if *slots { SOL } else { ETH }, *from, *to, &list, &bodies.iter().map(String::as_str).collect(), *kept);
         let blocks: Vec<(i64, i64)> = headers.values().map(|h| (h.position, h.parent_position.unwrap())).collect();
+        if *slots
+            && blocks
+                .iter()
+                .any(|&(child, parent)| blocks.iter().flat_map(|&(held, claimed)| [held, claimed]).any(|occupied| parent < occupied && occupied < child))
+        {
+            return same(checked.unwrap_err().code, "two_branches");
+        }
+        let got = checked.unwrap();
         let classes: BTreeMap<i64, SlotClass> = classify_slots(&blocks, *from, *to).unwrap().into_iter().collect();
         let one = |p: i64| match headers.get(&p) {
             Some(h) if bodies.contains(&h.hash) => Class::Complete,

@@ -6,6 +6,7 @@ use dsi_replay::canonical::{canonical, compare};
 use serde_json::{Map, Value};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ops::Bound::Excluded;
 
 /// The fields that place an event inside its block, outermost first.
 const PLACES: [&str; 5] = ["tx_index", "log_index", "instruction_index", "inner_index", "output_index"];
@@ -198,7 +199,17 @@ pub fn completeness(id: &str, from: i64, to: i64, headers: &[Link], bodies: &Has
     for i in (1..lowest.len()).rev() {
         lowest[i - 1] = lowest[i - 1].min(lowest[i]);
     }
-    let parents: BTreeSet<i64> = if slots { by.values().map(|h| h.below()).filter(|p| !by.contains_key(p)).collect() } else { BTreeSet::new() };
+    let parents: BTreeSet<i64> = if slots {
+        for h in by.values() {
+            // On a single branch no held block can sit strictly between a block and its parent.
+            if by.range((Excluded(h.below()), Excluded(h.position))).next().is_some() {
+                return Err(Error::refused("two_branches"));
+            }
+        }
+        by.values().map(|h| h.below()).filter(|p| !by.contains_key(p)).collect()
+    } else {
+        BTreeSet::new()
+    };
     let mut next = from;
     for ((position, h), lowest) in by.iter().zip(lowest) {
         // Between the block before and this one: first nothing is known, then slots that are proven empty, except where a block has to be.
