@@ -94,7 +94,7 @@ def _evidence(plan: Json, report: Json, ledger: Json, register: Json, now: Any) 
     at, registered = utc_ms(now), utc_ms(plan["registered_at"])
     for a in (a for a in report["arms"] if a["status"] == "completed"):
         start, end = utc_ms(a["measured_from"]), utc_ms(a["measured_at"])
-        if None in (at, registered, start, end) or not registered < start <= end <= at:  # type: ignore[operator]
+        if None in (at, registered, start, end) or not registered < start < end <= at:  # type: ignore[operator]
             found.append(f"not_registered_before_measurement:{a['arm']}")
         elif at - end > register["max_age_days"] * DAY_MS:  # type: ignore[operator]
             found.append(f"stale_measurement:{a['arm']}")

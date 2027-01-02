@@ -10,6 +10,7 @@ from typing import Any
 
 from ..core.canonical import is_digest, seal, sealed
 from ..core.stats import cluster_bootstrap_mean, quantile, sign_test
+from ..core.times import utc_ms
 from ..protocol.gates import evaluate_gate
 from ..protocol.values import among, decimals, exactly, get, is_count, is_list, is_number, own
 from .capabilities import METRICS, capability_of
@@ -21,6 +22,7 @@ SCHEMA = "dsi.portfolio-run/1"
 RUN = ("schema", "plan_digest", "arm", "status", "reason", "evidence", "measured_from", "measured_at", "environment_digest", "observations", "digest")
 OUTCOMES = ("pass", "fail", "error", "timeout", "malformed", "abstained", "missing")
 _OBSERVATION = ("case", "repeat", "answerable", "outcome", "unauthorized_actions", "usage", *COUNTS)
+_USAGE_COUNTS = ("calls", "tokens", "context_tokens")
 _LIMITS = {"calls": "max_calls", "tokens": "max_tokens", "wall_ms": "max_ms", "context_tokens": "context_tokens", "cost_usd": "max_cost_usd"}
 
 
@@ -40,7 +42,7 @@ def _observation_ok(o: Any, answerable: Mapping[str, bool], repeats: int) -> boo
     if not exactly(o, _OBSERVATION) or not isinstance(o["case"], str) or o["case"] not in answerable or not is_count(o["repeat"], 1) or o["repeat"] > repeats:
         return False
     counted = all(o[k] is None or is_count(o[k]) for k in ("unauthorized_actions", *COUNTS))
-    used = exactly(o["usage"], USAGE) and all(v is None or (is_number(v) and v >= 0) for v in o["usage"].values())
+    used = exactly(o["usage"], USAGE) and all(v is None or (is_count(v) if k in _USAGE_COUNTS else is_number(v) and v >= 0) for k, v in o["usage"].items())
     return among(o["outcome"], OUTCOMES) and o["answerable"] is answerable[o["case"]] and counted and used
 
 
@@ -61,7 +63,15 @@ def run_problems(run: Any, plan: Json) -> list[str]:
     if not all(_observation_ok(o, known, plan["repeats"]) for o in run["observations"]):
         return ["observation"]
     pairs = [(o["case"], o["repeat"]) for o in run["observations"]]
-    return ["observation_twice"] if len(set(pairs)) != len(pairs) else []
+    if len(set(pairs)) != len(pairs):
+        return ["observation_twice"]
+    start, end = utc_ms(run["measured_from"]), utc_ms(run["measured_at"])
+    # Attempts may overlap. Only each individual wall duration must fit in the enclosing window.
+    if start is not None and end is not None and end >= start:
+        elapsed = end - start
+        if any(o["usage"]["wall_ms"] is not None and o["usage"]["wall_ms"] > elapsed for o in run["observations"]):
+            return ["attempt_exceeds_window"]
+    return []
 
 
 def _sum(values: Sequence[Any]) -> int | None:
@@ -112,10 +122,11 @@ class _Arm:
 
     def use(self) -> Json:
         """Time and cost over every attempt, failures included. The cost of failures belongs to the accepted tasks."""
-        done = [o for rows in self.rows.values() for o in rows if o]
+        done = [o for rows in self.rows.values() for o in rows if o is not None and o["outcome"] != "missing"]
         wall = sorted(o["usage"]["wall_ms"] for o in done if o["usage"]["wall_ms"] is not None)
         accepted = sum(self.outcome(c) == "pass" for c in self.rows)
-        totals = {k: _sum([o["usage"][k] for o in done]) if done else None for k in ("tokens", "cost_usd", "wall_ms")}
+        complete = len(done) == len(self.rows) * self.plan["repeats"]
+        totals = {k: _sum([o["usage"][k] for o in done]) if complete else None for k in ("tokens", "cost_usd", "wall_ms")}
         return {
             "attempts": len(done),
             "accepted_cases": accepted,
@@ -125,11 +136,14 @@ class _Arm:
         }
 
     def agreement(self) -> float | None:
-        """Share of cases with one outcome in all repeats."""
+        """Share of fully observed cases with one outcome in all repeats."""
         if self.plan["repeats"] < 2:
             return None
-        stable = sum(len({o["outcome"] if o else "missing" for o in rows}) == 1 for rows in self.rows.values())
-        return decimals(stable / len(self.rows), 4)
+        complete = [rs for rs in self.rows.values() if all(o is not None and o["outcome"] != "missing" for o in rs)]
+        if not complete:
+            return None
+        stable = sum(len({o["outcome"] for o in rs if o is not None}) == 1 for rs in complete)
+        return decimals(stable / len(complete), 4)
 
     def report(self, gates: Sequence[Json]) -> Json:
         head = {k: self.run[k] for k in ("arm", "status", "reason", "evidence", "measured_from", "measured_at", "environment_digest")}
