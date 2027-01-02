@@ -230,6 +230,24 @@ func TestCancelingStopsSubtasksAndLateResults(t *testing.T) {
 	equal(t, must(s.Cancel(bg, "task.root", lead, at(4)))(t).UpdatedAt, iso(2))
 }
 
+func TestAdmitOrdersParentsAndRejectsInvalidTaskGraphsAtomically(t *testing.T) {
+	t.Parallel()
+	s := open(t, Limits{}).s
+	needs := func(id string) func(*Task) {
+		return func(x *Task) { x.DependsOn = []string{id} }
+	}
+	root, child := task("root"), readTask("child", under("task.root"))
+	fails[[]Task](t, "unknown_task")(s.Admit(bg, []Task{root, task("other", needs("task.missing"))}, lead, at(0)))
+	equal(t, len(must(s.List(bg))(t)), 0)
+	fails[[]Task](t, "task_exists")(s.Admit(bg, []Task{root, root}, lead, at(0)))
+	equal(t, len(must(s.List(bg))(t)), 0)
+	fails[[]Task](t, "task_dependency_cycle")(s.Admit(bg, []Task{task("root", needs(child.ID)), child}, lead, at(0)))
+	equal(t, len(must(s.List(bg))(t)), 0)
+	got := must(s.Admit(bg, []Task{child, root}, lead, at(0)))(t)
+	equal(t, []string{got[0].ID, got[1].ID}, []string{child.ID, root.ID})
+	equal(t, []string{got[0].State, got[1].State}, []string{Scoped, Scoped})
+}
+
 func TestOnlyTheOrchestratorAddsTasks(t *testing.T) {
 	t.Parallel()
 	s := open(t, Limits{}).s

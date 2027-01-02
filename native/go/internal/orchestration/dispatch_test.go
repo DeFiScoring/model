@@ -427,6 +427,103 @@ func TestABusyOwnerDoesNotHoldUpAnother(t *testing.T) {
 	}
 }
 
+func TestAnAgedTaskReservesItsProfileSlot(t *testing.T) {
+	t.Parallel()
+	l := newLine(2, Limits{MaxRunning: 4, MaxTokens: 200000, MaxProfile: map[string]int64{writer.Role: 1}})
+	older := waits("older", "z", 0)
+	older.blocked = 2
+	newer := waits("newer", "a", 1)
+	other := waits("other", "b", 2, func(x *Task) { x.Profile = "research" })
+	holder := need{task: task("holder"), worktree: "wt.holder"}
+	l.refresh([]*entry{older, newer, other})
+	if got := l.next([]need{holder}); got != other {
+		t.Fatal("an unrelated profile was blocked by the reservation")
+	}
+	// The older task can take the free profile slot even though a different owner has the next ordinary turn.
+	if got := l.next(nil); got != older {
+		t.Fatal("a later claimant took the reserved profile slot")
+	}
+	if got := l.next(nil); got != newer {
+		t.Fatal("the slot was not available after the older task left the queue")
+	}
+}
+
+func TestDispatchAcceptsAPlanInCallerOrder(t *testing.T) {
+	t.Parallel()
+	s, arena := open(t, Limits{MaxRunning: 2, MaxTokens: 20}).s, newArena(t)
+	d := dispatcher(t, s, authoritytest.New(wall), planned(arena.goes(0), nil))
+	assemble := func(id string, prerequisites ...string) Task {
+		return fresh(id, func(x *Task) {
+			x.DependsOn = prerequisites
+			x.Budget.MaxTokens = 10
+		})
+	}
+	leaf := assemble("delivery", "task.review", "task.baseline")
+	review := assemble("review", "task.baseline")
+	root := assemble("baseline")
+	check(t, d.Submit(bg, leaf, review, root))
+	check(t, d.Start(bg))
+	allIn(t, s, Verified, 3)
+	stopNow(t, d)
+	equal(t, arena.started(), []string{root.ID, review.ID, leaf.ID})
+}
+
+func TestDispatchRetiresTasksWhoseDependenciesFail(t *testing.T) {
+	t.Parallel()
+	s := open(t, Limits{MaxBacklog: 3}).s
+	var plannedIDs sync.Map
+	d := dispatcher(t, s, authoritytest.New(wall), func(x Task) (Plan, error) {
+		plannedIDs.Store(x.ID, true)
+		return planned(nil, nil)(x)
+	}, func(c *Config) { c.Workers = 1 })
+	dependent := func(id, dependency string) Task {
+		return fresh(id, func(x *Task) { x.DependsOn = []string{"task." + dependency} })
+	}
+	check(t, d.Submit(bg, fresh("failed"), dependent("child", "failed"), dependent("grandchild", "child")))
+	_, err := d.Cancel(bg, "task.failed", lead)
+	check(t, err)
+	check(t, d.Start(bg))
+	allIn(t, s, Expired, 3)
+	stopNow(t, d)
+	for _, id := range []string{"task.child", "task.grandchild"} {
+		st := must(s.Status(bg, id))(t)
+		equal(t, reason(st.Task), "dependency_failed")
+		equal(t, st.Attempts, int64(0))
+		_, called := plannedIDs.Load(id)
+		equal(t, called, false)
+	}
+	admitted := must(s.Admit(bg, []Task{fresh("replacement.a"), fresh("replacement.b"), fresh("replacement.c")}, lead, wall()))(t)
+	equal(t, len(admitted), 3)
+}
+
+func TestStartAfterStopIsRefused(t *testing.T) {
+	t.Parallel()
+	d := dispatcher(t, open(t, Limits{}).s, authoritytest.New(wall), planned(nil, nil))
+	stopNow(t, d)
+	fails[struct{}](t, "dispatcher_stopped")(struct{}{}, d.Start(bg))
+}
+
+func TestConcurrentStartsCreateOneDispatcherLoop(t *testing.T) {
+	t.Parallel()
+	d := dispatcher(t, open(t, Limits{}).s, authoritytest.New(wall), planned(nil, nil))
+	results := make(chan error, 2)
+	together := make(chan struct{})
+	for range cap(results) {
+		go func() { <-together; results <- d.Start(bg) }()
+	}
+	close(together)
+	started := 0
+	for range cap(results) {
+		if err := <-results; err == nil {
+			started++
+		} else {
+			refused(t, err, "dispatcher_already_started")
+		}
+	}
+	equal(t, started, 1)
+	stopNow(t, d)
+}
+
 // ---- limits
 
 func TestAFullBacklogRefusesOrWaits(t *testing.T) {
@@ -490,12 +587,19 @@ func TestATaskAboveEveryLimitIsReportedAndBlocksNobody(t *testing.T) {
 	must(s.Admit(bg, []Task{fresh("big", func(x *Task) { x.Budget.MaxTokens = 11 })}, lead, wall()))(t)
 	must(s.Admit(bg, []Task{fresh("small")}, lead, wall()))(t)
 	var said atomic.Bool
-	d := dispatcher(t, s, authoritytest.New(wall), planned(a.goes(0), nil), func(c *Config) {
+	var plannedOverLimit atomic.Bool
+	d := dispatcher(t, s, authoritytest.New(wall), func(x Task) (Plan, error) {
+		if x.ID == "task.big" {
+			plannedOverLimit.Store(true)
+		}
+		return planned(a.goes(0), nil)(x)
+	}, func(c *Config) {
 		c.Observe = func(x Transition) { said.CompareAndSwap(false, x.Code == "budget_above_every_limit") }
 	})
 	check(t, d.Start(bg))
 	allIn(t, s, Verified, 1)
 	equal(t, said.Load(), true)
+	equal(t, plannedOverLimit.Load(), false)
 	equal(t, get(t, s, "task.big").State, Scoped)
 }
 
@@ -598,6 +702,123 @@ func TestAStepThatOutlivesItsLeaseKeepsItsPlace(t *testing.T) {
 	equal(t, len(began), 0)
 	close(stuck)
 	eventually(t, "the next one", func() bool { return len(began) > 0 })
+}
+
+func TestALateStepKeepsItsScopeUntilItReturns(t *testing.T) {
+	t.Parallel()
+	var shift atomic.Int64
+	clock := func() int64 { return wall() + shift.Load() }
+	s, f := open(t, Limits{MaxAttempts: 1, BackoffMS: 1}).s, authoritytest.New(clock)
+	on(f, "renew", func(context.Context) error { return wire.Fail(wire.Refused, "lease_lost") })
+	stuck, began, lost := make(chan struct{}), make(chan string, 3), make(chan struct{}, 1)
+	var release sync.Once
+	unstick := func() { release.Do(func() { close(stuck) }) }
+	d := dispatcher(t, s, f, planned(func(_ context.Context, job *Job) (any, error) {
+		began <- job.Task.ID
+		if job.Task.ID == "task.old" {
+			<-stuck
+		}
+		return doc{"patch": job.Task.ID}, nil
+	}, nil), func(c *Config) {
+		c.Clock, c.Workers, c.TTL = clock, 2, 6*time.Second
+		c.Observe = func(x Transition) {
+			if x.Step == "run" && x.Task == "task.old" {
+				lost <- struct{}{}
+			}
+		}
+	})
+	t.Cleanup(unstick)
+	next := func() string {
+		select {
+		case id := <-began:
+			return id
+		case <-time.After(20 * time.Second):
+			t.Fatal("no task started")
+			return ""
+		}
+	}
+	check(t, d.Start(bg))
+	check(t, d.Submit(bg, fresh("old", writes("src/shared/"))))
+	equal(t, next(), "task.old")
+	select {
+	case <-lost:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the first run never lost the lease")
+	}
+	shift.Store(10000)
+	must(s.Sweep(bg, clock()))(t)
+	check(t, d.Submit(bg, fresh("conflict", writes("src/shared/file")), fresh("independent")))
+	equal(t, next(), "task.independent")
+	allIn(t, s, Verified, 1)
+	equal(t, get(t, s, "task.conflict").State, Scoped)
+	unstick()
+	equal(t, next(), "task.conflict")
+	allIn(t, s, Verified, 2)
+	stopNow(t, d)
+}
+
+func TestAnotherDispatcherCanWaitForACanceledWritersFence(t *testing.T) {
+	t.Parallel()
+	o := open(t, Limits{MaxAttempts: 1})
+	other := must(Open(bg, o.file, o.o))(t)
+	t.Cleanup(func() { _ = other.Close() })
+	f := authoritytest.New(wall)
+	started, returnStep := make(chan struct{}), make(chan struct{})
+	var release sync.Once
+	unstick := func() { release.Do(func() { close(returnStep) }) }
+	var contended atomic.Bool
+	f.On = func(_ context.Context, call authoritytest.Call) error {
+		if call.Name == "acquire" && call.Asked.Session.Task == "task.next" && contended.CompareAndSwap(false, true) {
+			unstick()
+			return wire.Fail(wire.Refused, "worktree_has_a_writer")
+		}
+		return nil
+	}
+	plan := planned(func(ctx context.Context, job *Job) (any, error) {
+		if job.Task.ID == "task.old" {
+			close(started)
+			<-ctx.Done()
+			<-returnStep
+			return nil, stopCause(ctx)
+		}
+		return doc{"patch": job.Task.ID}, nil
+	}, func(Task) string { return "wt.shared" })
+	done := make(chan string, 2)
+	configure := func(c *Config) {
+		c.Workers, c.TTL, c.Wait = 1, 6*time.Second, 5*time.Second
+		c.Observe = func(x Transition) {
+			if x.Step == "run" {
+				done <- x.Task
+			}
+		}
+	}
+	first, second := dispatcher(t, o.s, f, plan, configure), dispatcher(t, other, f, plan, configure)
+	t.Cleanup(unstick)
+	check(t, first.Start(bg))
+	check(t, first.Submit(bg, fresh("old")))
+	select {
+	case <-started:
+	case <-time.After(15 * time.Second):
+		t.Fatal("the first writer did not start")
+	}
+	_, err := second.Cancel(bg, "task.old", lead)
+	check(t, err)
+	check(t, second.Submit(bg, fresh("next")))
+	check(t, second.Start(bg))
+	for range 2 {
+		select {
+		case <-done:
+		case <-time.After(15 * time.Second):
+			t.Fatal("the writers did not return")
+		}
+	}
+	stopNow(t, first)
+	stopNow(t, second)
+	st := must(o.s.Status(bg, "task.next"))(t)
+	equal(t, contended.Load(), true)
+	equal(t, st.Task.State, Verified)
+	equal(t, st.Attempts, int64(1))
+	equal(t, len(f.Held()), 0)
 }
 
 func TestAStartTakesBackWhatACrashLeft(t *testing.T) {

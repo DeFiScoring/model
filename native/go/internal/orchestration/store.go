@@ -668,6 +668,54 @@ type Waiting struct {
 	Order int64  // a task that was added later has a higher number
 }
 
+// A task can only depend on tasks admitted earlier. Distinct recursive rows let two paths to the same
+// failed prerequisite share a result. Awaiting human review can still resolve, so only terminal failures are roots.
+const blockedDependencies = `WITH RECURSIVE pending AS MATERIALIZED (
+	SELECT id, rowid AS position, doc FROM tasks
+	WHERE json_extract(doc, '$.state') IN ('proposed', 'scoped') AND json_extract(doc, '$.updated_at') <= ?1
+), dependencies AS MATERIALIZED (
+	SELECT task.id, prerequisite.value AS prerequisite FROM pending task, json_each(task.doc, '$.depends_on') prerequisite
+), blocked(id) AS (
+	SELECT d.id FROM dependencies d JOIN tasks t ON t.id = d.prerequisite
+	WHERE json_extract(t.doc, '$.state') IN ('rejected', 'expired') AND json_extract(t.doc, '$.updated_at') <= ?1
+	UNION
+	SELECT d.id FROM dependencies d JOIN blocked b ON b.id = d.prerequisite
+) `
+
+// expireBlocked frees backlog space for tasks whose prerequisites can never pass. Recheck under the write lock.
+func (s *Store) expireBlocked(ctx context.Context, now int64) error {
+	at, err := stamp(now)
+	if err != nil {
+		return err
+	}
+	var anyBlocked bool
+	err = s.look(ctx, func(c *conn) error {
+		var err error
+		anyBlocked, err = c.has(blockedDependencies+"SELECT 1 FROM blocked LIMIT 1", at)
+		return err
+	})
+	if err != nil || !anyBlocked {
+		return err
+	}
+	_, err = tx(ctx, s, func(c *conn) (struct{}, error) {
+		ids, err := column(c, blockedDependencies+"SELECT p.id FROM blocked b JOIN pending p ON p.id = b.id ORDER BY p.position", at)
+		if err != nil {
+			return struct{}{}, err
+		}
+		for _, id := range ids {
+			r, err := getRow(c, id)
+			if err == nil {
+				err = finish(c, r, now, Expired, "dependency_failed", "store", nil)
+			}
+			if err != nil {
+				return struct{}{}, err
+			}
+		}
+		return struct{}{}, nil
+	})
+	return err
+}
+
 // Backlog returns tasks that could start, at most perOwner of each owner and limit in all. The oldest of every owner come first,
 // so one owner with many tasks cannot hide the tasks of another.
 func (s *Store) Backlog(ctx context.Context, now, perOwner, limit int64) (out []Waiting, err error) {
@@ -842,6 +890,56 @@ func (s *Store) accept(c *conn, id string, actor Actor, now int64) (Task, error)
 	return r.doc, err
 }
 
+// admissionOrder puts parents and prerequisites first without changing the order
+// of a batch that was already sorted. References outside the batch are resolved
+// by propose against the durable store.
+func admissionOrder(tasks []Task) ([]int, error) {
+	index := make(map[string]int, len(tasks))
+	for i, t := range tasks {
+		if _, exists := index[t.ID]; exists {
+			return nil, wire.Fail(wire.Refused, "task_exists")
+		}
+		index[t.ID] = i
+	}
+
+	const (
+		visiting = 1
+		visited  = 2
+	)
+	state := make([]uint8, len(tasks))
+	order := make([]int, 0, len(tasks))
+	var visit func(int) bool
+	visit = func(i int) bool {
+		switch state[i] {
+		case visiting:
+			return false
+		case visited:
+			return true
+		}
+		state[i] = visiting
+		t := tasks[i]
+		if t.Parent != nil {
+			if parent, inBatch := index[*t.Parent]; inBatch && !visit(parent) {
+				return false
+			}
+		}
+		for _, dependency := range t.DependsOn {
+			if prerequisite, inBatch := index[dependency]; inBatch && !visit(prerequisite) {
+				return false
+			}
+		}
+		state[i] = visited
+		order = append(order, i)
+		return true
+	}
+	for i := range tasks {
+		if !visit(i) {
+			return nil, wire.Fail(wire.Refused, "task_dependency_cycle")
+		}
+	}
+	return order, nil
+}
+
 // Admit adds and accepts tasks in one change: all of them or none. It refuses when more than MaxBacklog tasks would wait,
 // so a caller that adds faster than the work is done has to wait. Every process that uses Admit shares this bound.
 func (s *Store) Admit(ctx context.Context, tasks []Task, actor Actor, now int64) ([]Task, error) {
@@ -853,8 +951,13 @@ func (s *Store) Admit(ctx context.Context, tasks []Task, actor Actor, now int64)
 		if n+int64(len(tasks)) > s.limits.MaxBacklog {
 			return nil, wire.Fail(wire.Unavailable, "backlog_is_full")
 		}
-		out := []Task{}
-		for _, t := range tasks {
+		order, err := admissionOrder(tasks)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Task, len(tasks))
+		for _, i := range order {
+			t := tasks[i]
 			if err := s.propose(c, t, actor, now, nil); err != nil {
 				return nil, err
 			}
@@ -862,7 +965,7 @@ func (s *Store) Admit(ctx context.Context, tasks []Task, actor Actor, now int64)
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, done)
+			out[i] = done
 		}
 		return out, nil
 	})

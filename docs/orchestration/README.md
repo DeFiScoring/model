@@ -1,5 +1,31 @@
 # Task orchestration
 
+## Native dispatcher and worktrees
+
+The Go dispatcher runs the reviewed task specification and the Rust authority fences each writer. Session 11 owns plan construction and evidence. Session 12 consumes the existing task dependencies, profiles, scopes and budgets at dispatch. A proposed write scope becomes usable through the store claim and authority grant. [Planner handoff](https://github.com/DeFiScoring/model/pull/414) · [Native migration](https://github.com/DeFiScoring/model/issues/122)
+
+- An aged task can reserve a slot under its profile cap. An unrelated profile can use spare capacity. Fair ordering and reservations are local to a dispatcher. The shared store enforces active-slot, token and profile limits and handles concurrent lease claims atomically.
+- The dispatcher retires pending tasks whose prerequisites are rejected or expired, including their transitive dependants. The store records `dependency_failed` without handing out a lease or charging an attempt. A prerequisite awaiting human review still blocks its dependants.
+- A late step keeps its local worker, worktree, scope and resource reservations until it returns. The old authority token is released after the step drains. A competing claimant waits within its remaining store lease and configured wait instead of using up an attempt on every authority refusal. A stopped dispatcher drains active steps and signals cancellation at the caller's deadline. Create a fresh dispatcher to resume from the durable queue.
+- The worktree manager checks the lease under the workspace lock before removing an older or interrupted copy. The normal sweep clears abandoned directories. Lock marker files are retained so competing processes continue to lock the same inode.
+
+### Rehearsal and rollback
+
+From `native/go`, run the synthetic dispatcher and worktree suites with the pinned Go toolchain:
+
+```bash
+GOMAXPROCS=4 go test -count=1 -v ./internal/orchestration -run '^TestSyntheticAssignmentRehearsal$'
+go test -count=1 ./internal/orchestration/... ./internal/worktree ./internal/engineering
+go test -race -count=20 -run '^(TestAWriteDoesNotStartWhenTheLeaseEndsAfterItsAnnouncement|TestAFailedQuestionStopsTheStep)$' ./internal/orchestration
+DSI_AUTHORITY_BIN=/absolute/path/to/dsi-authority go test -tags authority ./internal/orchestration ./internal/bridge
+```
+
+The 48- and 96-assignment runs use two dispatchers on the same store, eight worktree names, three queue owners and two writer profiles. Each run checks one effect per verified task, independent review, non-overlapping effects, and empty lease, lock and waiter tables. The interruption run cancels one task, checks its two blocked dependants, retries a pre-write failure, and exhausts the step-timeout retry budget. First-start latency runs from dispatch start to the first worker callback, so it includes dependency and resource wait. Same-owner overtakes count later independent assignments that start earlier. The workloads use synthetic callbacks. The tagged suite separately checks the installed Rust authority with synthetic principals.
+
+For `dependency_failed`, inspect and replace the failed prerequisite in a new reviewed assignment. For `steps_still_running`, let isolation terminate the outstanding step and verify the lease and cleanup state before resuming. Normal rollback stops dispatchers, restores the previous Go binary and reopens the existing store. The SQLite schema and wire contracts are compatible. Preserve the current anchor and journal across rollback. The worktree manager's installed runner integration requires a disposable Linux host with root and an isolation probe. [Runner setup](https://github.com/DeFiScoring/model/blob/main/native/go/README.md)
+
+## Legacy implementation and comparison evidence
+
 `src/orchestration/` keeps task state and decides who may write, when, and what must be reviewed. It starts no model and no command itself. Issue: [#16](https://github.com/DeFiScoring/model/issues/16).
 
 - `profiles.v1.json`: 16 responsibilities. A profile names work, whether it can write and which reviews it can give. It grants nothing.
@@ -7,6 +33,13 @@
 - `queue.mjs`: waits for a worktree in order.
 - `run.mjs`: runs one write task: deterministic tools, one writer, a verifier, then a security reviewer. The caller supplies the steps.
 - `dsi tasks list|show|cancel|profile`
+
+The native Go dispatcher accepts a batch of proposed tasks in any input order.
+It records in-batch parents and prerequisites first, preserves the input order
+of returned tasks, and rejects cycles or missing references atomically. It
+dispatches a dependent only after its prerequisites verify. A task whose token
+request or profile slot can never fit the configured limits is reported before
+the dispatcher calls its planner.
 
 ## States
 

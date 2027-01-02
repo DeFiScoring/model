@@ -17,10 +17,11 @@ type entry struct {
 
 // need is what a held task uses, or what is kept free for a reserved one.
 type need struct {
-	task     Task
-	worktree string
-	reserved bool
-	tokens   int64 // only for a reserved task
+	task        Task
+	worktree    string
+	reserved    bool
+	tokens      int64 // only for a reserved task
+	profileSlot bool  // holds a place under a profile cap while the task waits
 }
 
 // line chooses the next task.
@@ -31,8 +32,8 @@ type need struct {
 // owners starts.
 //
 // A task whose worktree, files, tokens or slot are in use is skipped, so the others go on. After `patience` starts of others it is
-// reserved: nothing may start any more that uses its files or its worktree, or tokens that it lacks. It starts when the tasks that
-// already run end and its owner has a turn. Slots need no reservation, because all tasks use the same amount of them.
+// reserved: nothing may start that uses its files, worktree, reserved profile slot, or tokens that it lacks. It starts when
+// the tasks that already run end and its owner has a turn. Any free global slot can serve that turn.
 type line struct {
 	patience int64
 	limits   Limits
@@ -77,6 +78,9 @@ func (l *line) fits(e *entry, held []need) bool {
 	for _, h := range held {
 		if h.reserved {
 			tokens += h.tokens
+			if h.profileSlot && h.task.Profile == e.Task.Profile {
+				profile++
+			}
 		} else {
 			slots++
 			tokens += h.task.Budget.MaxTokens
@@ -107,7 +111,8 @@ func (l *line) next(held []need) *entry {
 			continue
 		}
 		free[e] = l.fits(e, append(slices.Clone(held), reserved...))
-		r := need{task: e.Task, worktree: e.plan.Worktree, reserved: true}
+		_, bounded := l.limits.MaxProfile[e.Task.Profile]
+		r := need{task: e.Task, worktree: e.plan.Worktree, reserved: true, profileSlot: bounded}
 		if used+e.Task.Budget.MaxTokens > l.limits.MaxTokens {
 			r.tokens = e.Task.Budget.MaxTokens
 		}

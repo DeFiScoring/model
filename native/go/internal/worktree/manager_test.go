@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -155,6 +156,63 @@ func TestARefusalOfTheRunnerOrTheAuthorityHandsNothingOver(t *testing.T) {
 		refused(t, err, "stale_token")
 		w.empty() // refused output is gone as well
 	})
+}
+
+func TestExpiredWriterLeavesInterruptedWorktreeForCleanup(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.add("a")
+	place := w.m.place("wt.1")
+	check(t, os.Mkdir(place, 0o700))
+	marker := filepath.Join(place, "partial.txt")
+	check(t, os.WriteFile(marker, []byte("synthetic interrupted copy"), 0o600))
+	var opening atomic.Bool
+	var checks atomic.Int64
+	finished := make(chan struct{})
+	clock := func() int64 {
+		now := wall()
+		// The initial check uses the live lease. The check under the workspace lock observes expiry.
+		if opening.Load() && checks.Add(1) > 2 {
+			return now + 120000
+		}
+		return now
+	}
+	never := func(context.Context, orchestration.Case) (orchestration.Given, error) {
+		return orchestration.Given{}, errStop
+	}
+	_, err := orchestration.RunTask(bg, orchestration.Run{
+		Store: w.store, Authority: w.fake, Leases: w.fake, ID: "task.a", Actor: writer, Worktree: "wt.1", Clock: clock, TTL: time.Minute,
+		Steps: orchestration.Steps{
+			Work: func(ctx context.Context, j *orchestration.Job) (any, error) {
+				defer close(finished)
+				opening.Store(true)
+				_, err := w.m.Open(ctx, j, w.repo)
+				opening.Store(false)
+				switch wire.CodeOf(err) {
+				case "lease_expired", "lease_lost", "cancelled":
+				default:
+					t.Errorf("expired writer was not refused: %v", err)
+				}
+				_, err = os.Stat(marker)
+				check(t, err)
+				return nil, errStop
+			},
+			Verify: orchestration.Reviewer{ID: "actor.v", Review: never}, Security: orchestration.Reviewer{ID: "actor.s", Review: never},
+		},
+	})
+	if !errors.Is(err, errStop) && wire.CodeOf(err) != "lease_lost" {
+		t.Fatal(err)
+	}
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the worktree attempt did not return after expiry")
+	}
+	removed, kept, err := w.m.Sweep(bg, w.store, wall())
+	check(t, err)
+	equal(t, removed, []string{filepath.Base(place)})
+	equal(t, len(kept), 0)
+	w.empty()
 }
 
 func TestOneOperationAtATime(t *testing.T) {
