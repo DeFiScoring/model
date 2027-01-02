@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import time
+import tracemalloc
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -15,7 +16,7 @@ from dsi_eval.benchmarks import host, measure
 from dsi_eval.benchmarks.measure import Work, call_of, compare
 from dsi_eval.core.canonical import seal, sha256
 from tests import legacy
-from tests.benchmarks import legacy_workload
+from tests.benchmarks import legacy_workload, output_load
 from tests.benchmarks.test_hardware import Case
 
 
@@ -42,6 +43,16 @@ class Measure(Case):
             self.assertGreater(row["throughput_per_s"], 0)
         self.assertRegex(r["source"]["commit"], r"\A[0-9a-f]{40}\Z")
         self.assertIsInstance(r["source"]["changed_files"], bool)
+
+    def test_large_outputs_are_hashed_without_copying_into_the_controller(self):
+        tracemalloc.start()
+        try:
+            row = self.run_work(output_load.output_work(), runs=1, loads=(2,))["rows"][0]
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertEqual((row["completed"], row["output_digest"]), (2, output_load.OUTPUT_SHA256))
+        self.assertLess(peak, 2 * 1024**2)
 
     def test_two_lanes_really_run_at_the_same_time(self):
         rows = self.run_work(python("import time; time.sleep(0.5)"), runs=1)["rows"]

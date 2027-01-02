@@ -1,6 +1,7 @@
 """A native runner reply must belong to the exact benchmark attempt."""
 
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from dsi_eval.benchmarks import native
@@ -91,6 +92,39 @@ class NativeProcess(unittest.TestCase):
                 self.assertRaisesRegex(DsiError, "impossible_process_measurement"),
             ):
                 self.port.call("runtime", {})
+
+    def test_worker_scratch_is_private_and_cleaned_after_timeout(self):
+        directories = []
+
+        def timeout(_, request, **limits):
+            scratch = Path(limits["env"]["TMPDIR"])
+            self.assertEqual(set(limits["env"]), {"TMPDIR"})
+            self.assertTrue(scratch.is_absolute())
+            self.assertTrue(scratch.is_dir())
+            directories.append(scratch)
+            (scratch / "unfinished.jsonl").write_text("synthetic\n", "utf-8")
+            raise ProcessFailure("tool_timeout")
+
+        with (
+            patch.object(native.NativeBench, "_checked_command"),
+            patch.object(native, "call_json", side_effect=timeout),
+            self.assertRaisesRegex(DsiError, "benchmark_tool_timeout"),
+        ):
+            self.port.call("mixed", {})
+
+        self.assertEqual(len(directories), 1)
+        self.assertFalse(directories[0].exists())
+
+    def test_unavailable_scratch_refuses_before_launch(self):
+        with (
+            patch.object(native.NativeBench, "_checked_command"),
+            patch.object(native, "TemporaryDirectory", side_effect=OSError),
+            patch.object(native, "call_json") as launch,
+            self.assertRaisesRegex(DsiError, "benchmark_scratch_unavailable"),
+        ):
+            self.port.call("mixed", {})
+
+        launch.assert_not_called()
 
     def test_process_failures_are_typed(self):
         for code in ("tool_output", "tool_timeout", "tool_failed", "output_too_large"):

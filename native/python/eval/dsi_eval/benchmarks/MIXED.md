@@ -104,3 +104,57 @@ The longer schedule used `"plateau_periods":8`, `"fault_probe":true`, and loads 
 All six injected failures per load remained in the denominator. The worker left no open reservations. Four slots reduced queue wait and no arrivals were rejected in that observed sample. The median worker CPU averaged 0.074 and 0.064 cores at two and four slots. Neither this observation nor RSS establishes device capacity for a real candidate. The scale recommendation remains to defer until equivalent independently accepted workloads and attributable costs can be compared.
 
 The four-load schedule digest is `ccffce413f2b78f7691ad126065c289b62d62823fb522e35c0f32a7770fa9e47`. The longer schedule digest is `922b03e76726aa6ed53f1a5b0d34cefaa7c18d8174850c9344f2bd79ce91178c`. Report digests in order are `24fb62502d070f2ac723771d86cc2091fd06dbad81134e27192259bed2f57e37`, `79b5d137e31c343ced9f9adb4f53561763245d42c5410a32803f18fdeb8f954c`, and `b64836e5ead6d75ccb43d171a473e9d07040040e3860218a557112113f4255a0`.
+
+## Deployment measurements to collect
+
+The installed-runtime benchmark can be profiled with the public retrieval
+development set. From `native/python/eval`, use the same installed runtime
+interpreter that produced `process.json`. The evaluator retains grading data.
+
+```bash
+python -m dsi_eval.portfolio retrieval --seed session-13-public-regression -- \
+  "$DSI_RUNTIME_PYTHON" -I -m cProfile -o retrieval.prof tests/portfolio/retrieval_worker.py
+python -c 'import pstats; pstats.Stats("retrieval.prof").sort_stats("cumtime").print_stats(30)'
+```
+
+On the installed runtime identified by
+`8c7dfdcb4a387b90fd2d6a3d3cb778f1b7c87de6284723e0409e53359acbb092`,
+the profile covered 165 queries. It recorded 2.09 s cumulative in eligible
+document selection and 0.66 s in cache-key construction within 5.47 s
+cumulative in search. These are instrumented times and include work called
+by the listed functions. The result digest was
+`99b9dda92c0d2568c6f37ea3db5f920fefd19adc28828f1458df05c75b476a85`.
+The independent rubric judged 66 of 75 answerable cases correct and 49 of 90
+cases requiring some abstention correct. This reproduced Session 13's public
+retrieval control. Profile eligibility, rights filtering and key construction
+before considering a native ranking kernel. A reuse experiment needs an
+immutable release and the same cutoff, purpose, audience, exclusion and
+revocation state. Repeat the evidence and abstention checks after any change.
+
+At 24 exact unit conversions per worker, batching the installed Rust example
+raised wrapper throughput by 1.78×, 1.20×, 2.09× and 1.37× at 1, 2, 4 and 8
+slots in a shared-host run. The two-slot p95 was 1.05× the per-process
+baseline, so throughput alone does not establish a tail-latency improvement.
+The independent output SHA-256 was
+`7330dbc10cb1b36f0dfebd9982fd68fcf471f41ac84ffe36cd8203a9d8d5264b`.
+Repeat with `tool_load --cases 24 --runs 3` and the locked binary. Batch
+only work with compatible authorization and deadlines.
+
+For approved models, compare the pinned runtime and each permitted
+quantization at the same context sizes and arrival schedule. Measure cold
+load time, RSS, usable VRAM, KV-cache growth, overflow, cancellation, energy
+where available, and paired quality. In each arm reserve the measured resident
+weights once and a per-slot allowance for KV and scratch at the registered
+context ceiling. Choose the smallest slot count that meets the accepted
+throughput and tail-latency requirements with memory headroom. There was no
+usable GPU device, approved model, or energy and pricing evidence for this
+Cloud run. The fixtures establish no model or hardware deployment capacity.
+
+Attributable cost per accepted task is the measured infrastructure, energy,
+storage, and reviewer cost of the entire measurement window divided by
+independently accepted completions in that window. Count the cost of rejected,
+failed, and cancelled attempts as well. If a valid billable host-hour rate is
+available, multiply it by elapsed billable host-hours before dividing. For
+metered CPU pricing, multiply by metered CPU-hours instead. Synthetic fixture
+checks do not supply the acceptance denominator, so the rehearsal keeps
+accepted-task cost unknown.

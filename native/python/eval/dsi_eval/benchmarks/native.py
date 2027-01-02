@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 from uuid import uuid4
 
@@ -77,9 +78,12 @@ class NativeBench:
         request = {"schema": PROTOCOL, "request_id": uuid4().hex, "action": action, "work": spec, "runtime_sha256": self.config["runtime_sha256"]}
         started = time.monotonic_ns()
         try:
-            reply = call_json(self.command, request, timeout_s=self.config["timeout_ms"] / 1000)
+            with TemporaryDirectory(prefix="dsi-benchmark-worker-") as scratch:
+                reply = call_json(self.command, request, timeout_s=self.config["timeout_ms"] / 1000, env={"TMPDIR": scratch})
         except ProcessFailure as e:
             fail("unavailable" if e.code == "tool_unavailable" else "failed", f"benchmark_{e.code}")
+        except OSError:
+            fail("unavailable", "benchmark_scratch_unavailable")
         elapsed_ms = (time.monotonic_ns() - started) / 1_000_000
         self._checked_command()
         if (
