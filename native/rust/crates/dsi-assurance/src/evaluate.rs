@@ -228,22 +228,62 @@ fn in_order<'a>(changes: &[(&'a Record, &'a Change)], cut: i64) -> Vec<(&'a Reco
 /// # Errors
 /// The cause that prevents an answer.
 pub fn code_intervals<'a>(view: &View<'a>, deployment_id: &str, cut: i64) -> std::result::Result<Vec<Interval<'a>>, Cause> {
+    code_history(view, deployment_id, cut).map_err(|problem| problem.cause)
+}
+
+struct HistoryProblem<'a> {
+    cause: Cause,
+    evidence: Option<(&'a Record, &'a Record)>,
+}
+
+impl From<Cause> for HistoryProblem<'_> {
+    fn from(cause: Cause) -> Self {
+        Self { cause, evidence: None }
+    }
+}
+
+fn conflicting_field<'a, T: PartialEq>(simultaneous: &[(&'a Record, &'a Change)], field: impl Fn(&'a Code) -> Option<T>) -> Option<(&'a Record, &'a Record)> {
+    let mut known = simultaneous.iter().filter_map(|&(r, c)| field(&c.new_code).map(|value| (r, value)));
+    let (first, value) = known.next()?;
+    known.find_map(|(later, other)| (other != value).then_some((first, later)))
+}
+
+fn conflicting_metadata<'a>(simultaneous: &[(&'a Record, &'a Change)]) -> Option<(&'a Record, &'a Record)> {
+    conflicting_field(simultaneous, |code| code.source_revision.as_deref())
+        .or_else(|| conflicting_field(simultaneous, |code| code.compiler.as_ref()?.version.as_deref()))
+        .or_else(|| conflicting_field(simultaneous, |code| code.compiler.as_ref()?.optimizer_runs))
+        .or_else(|| conflicting_field(simultaneous, |code| code.compiler.as_ref()?.evm_version.as_deref()))
+        .or_else(|| conflicting_field(simultaneous, |code| code.compiler.as_ref()?.settings_digest.as_deref()))
+}
+
+fn code_history<'a>(view: &View<'a>, deployment_id: &str, cut: i64) -> std::result::Result<Vec<Interval<'a>>, HistoryProblem<'a>> {
     let (mut id, mut seen) = (deployment_id.to_owned(), HashSet::new());
     loop {
         let (r, d) = view.deployment(&id).filter(|(r, _)| r.effective <= cut).ok_or(Cause::DeploymentUnknown)?;
         if d.proxy == Proxy::Unknown {
-            return Err(Cause::ProxyUnresolved);
+            return Err(Cause::ProxyUnresolved.into());
         }
         let mut own = in_order(&view.changes_of(&[&id]), cut);
         own.retain(|(_, c)| c.surface == Surface::Implementation);
         let clash = |w: &[(&Record, &Change)]| w[0].0.effective == w[1].0.effective && w[0].1.new_code.hash != w[1].1.new_code.hash;
         if own.first().is_some_and(|(c, _)| c.effective < r.effective) || own.windows(2).any(clash) {
-            return Err(Cause::ChangeHistoryInconsistent);
+            return Err(Cause::ChangeHistoryInconsistent.into());
+        }
+        // A partial observation between two contradictory records cannot settle the disagreement.
+        for group in own.chunk_by(|a, b| a.0.effective == b.0.effective).filter(|group| group.len() > 1) {
+            if let Some(pair) = conflicting_metadata(group) {
+                return Err(HistoryProblem { cause: Cause::ChangeHistoryInconsistent, evidence: Some(pair) });
+            }
         }
         if let Some(beacon) = &d.beacon_id {
             // When the proxy itself moved, the recorded beacon no longer explains its code.
             if !own.is_empty() || !seen.insert(id) {
-                return Err(Cause::ProxyUnresolved);
+                return Err(Cause::ProxyUnresolved.into());
+            }
+            if let Some((linked, deployment)) = view.deployment(beacon).filter(|(linked, _)| linked.effective <= cut)
+                && d.chain_id != deployment.chain_id
+            {
+                return Err(HistoryProblem { cause: Cause::ProxyUnresolved, evidence: Some((r, linked)) });
             }
             id = beacon.clone();
             continue;
@@ -328,8 +368,11 @@ fn of_the_report(claim: &Claim, r: &Record, cut: i64) -> Vec<Reason> {
 fn of_the_code(view: &View<'_>, claim: &Claim, r: &Record, cut: i64) -> (Vec<Reason>, Vec<&'static str>) {
     let scope = &claim.scope;
     let one = |cause, by| (vec![Reason::new(cause, by)], vec![]);
-    let all = match code_intervals(view, &claim.deployment_id, cut) {
-        Err(cause) => return one(cause, r),
+    let all = match code_history(view, &claim.deployment_id, cut) {
+        Err(HistoryProblem { cause, evidence: Some((first, second)) }) => {
+            return (vec![Reason::new(cause, first), Reason::new(cause, second)], vec![]);
+        }
+        Err(HistoryProblem { cause, evidence: None }) => return one(cause, r),
         Ok(all) => all,
     };
     if scope.hash.is_none() {
