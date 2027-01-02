@@ -12,6 +12,7 @@ import (
 	"github.com/DeFiScoring/model/native/go/internal/bridge"
 	"github.com/DeFiScoring/model/native/go/internal/gitread"
 	"github.com/DeFiScoring/model/native/go/internal/orchestration"
+	"github.com/DeFiScoring/model/native/go/internal/repair/goci"
 	"github.com/DeFiScoring/model/native/go/internal/wire"
 )
 
@@ -36,12 +37,15 @@ func NewCommand(a bridge.Authority, l bridge.Leases) wire.Command {
 func command(connect func(wire.Env) (*connection, error)) wire.Command {
 	return wire.Command{
 		Name:    "repair",
-		Summary: "Failing test to candidate patch, synthetic repositories only: repair --repo DIR --name example/NAME --base REV --test FILE --write SCOPE [--good REV] [--regression FILE] [--test-name NAME]",
+		Summary: "Failing test to candidate patch, synthetic repositories only: repair --repo DIR --name example/NAME --base REV --test FILE --write SCOPE [--good REV] [--regression FILE] [--test-name NAME], or read Go CI events with repair triage-go",
 		Run:     func(ctx context.Context, args []string, io wire.IO) (int, error) { return run(ctx, args, io, connect) },
 	}
 }
 
 func run(ctx context.Context, args []string, out wire.IO, connect func(wire.Env) (*connection, error)) (code int, err error) {
+	if len(args) > 0 && args[0] == "triage-go" {
+		return goci.Run(args[1:], out)
+	}
 	flags := flag.NewFlagSet("repair", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	v := map[string]*string{}
