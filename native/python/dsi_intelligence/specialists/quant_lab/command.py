@@ -10,7 +10,10 @@ from ...core.errors import EXIT, fail
 from ...core.options import parse
 
 NAME = "lab"
-SUMMARY = "Research on made-up data: families | run FAMILY [--seed S] [--json] | survivorship [--seed S] | factors [--seed S] [--json] | requirements"
+SUMMARY = (
+    "Research on made-up data: families | run FAMILY [--seed S] [--json] | survivorship [--seed S]"
+    " | factors [--seed S] [--json] | feature-table | requirements"
+)
 
 
 def run(argv: Sequence[str], io: Any) -> int:
@@ -23,6 +26,10 @@ def run(argv: Sequence[str], io: Any) -> int:
             io.out("\n".join(FAMILIES) + "\n")
         case ["requirements"]:
             io.out("A run on real data is refused. It needs:\n" + "".join(f"- {r}\n" for r in REQUIREMENTS))
+        case ["feature-table"]:
+            from .market_features import feature_table, synthetic_market_data
+
+            io.out(pretty(feature_table(**synthetic_market_data())))
         case ["run", family]:
             r = run_experiment(dataset(family, v.get("seed", "lab-1")))
             io.out(pretty(r) if v.get("json") else _text(r, NOTICE))
@@ -33,7 +40,7 @@ def run(argv: Sequence[str], io: Any) -> int:
             r = _factors(v.get("seed", "lab-1"))
             io.out(pretty(r) if v.get("json") else _factor_text(r))
         case _:
-            fail("usage", "unknown_action", "families | run FAMILY | survivorship | factors | requirements")
+            fail("usage", "unknown_action", "families | run FAMILY | survivorship | factors | feature-table | requirements")
     return EXIT["ok"]
 
 

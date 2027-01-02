@@ -67,6 +67,7 @@ class Example:
     label_sources: tuple[str, ...] = ()
     label_status: str = "pending"
     label_event: int | None = None
+    feature_trace: dict[str, tuple[str | None, tuple[str, ...]]] | None = None
 
     @property
     def identity(self) -> str:
@@ -254,27 +255,42 @@ class History:
         return [r for r in known if r.id not in replaced]
 
 
-def _feature(f: Json, history: History, at: int) -> tuple[float | None, list[Seen]]:
+@dataclass(slots=True)
+class FeatureValue:
+    estimate: float | None
+    observations: list[Seen]
+    gap: str | None = None
+
+
+def _feature(f: Json, history: History, at: int) -> FeatureValue:
     rows = history.view(at, since=at - f["window_seconds"] * 1000, until=at)
     if f["transform"] == "count":
-        return float(len(rows)), rows
+        return FeatureValue(float(len(rows)), rows)
     given = []
     for r in rows:
         if (text := r.values.get(f["value"])) is not None:
             exact = _decimal_of(text)
             given.append((r, exact, _lab_estimate(exact)))
-    # An old value is a gap. Carrying it on without a limit would hide that a source has stopped.
-    if not given or at - given[-1][0].event > f["max_age_seconds"] * 1000:
-        return None, []
+    if not given:
+        declared = [r for r in rows if f["value"] in r.values]
+        return FeatureValue(None, declared, "missing_value" if declared else "no_observation")
+    if at - given[-1][0].event > f["max_age_seconds"] * 1000:
+        return FeatureValue(None, [given[-1][0]], "stale")
+    # A content-ID sort supplies a stable order, but cannot adjudicate conflicting observations.
+    if f["transform"] == "last":
+        latest_at = given[-1][0].event
+        given = [entry for entry in given if entry[0].event == latest_at]
+    if any(a[0].event == b[0].event and a[1] != b[1] for a, b in pairwise(given)):
+        fail("refused", "conflicting_feature_observations")
     used = [r for r, _, _ in given]
     if f["transform"] == "last":
-        return given[-1][2], used[-1:]
+        return FeatureValue(given[-1][2], used)
     with localcontext(WINDOW_DECIMAL_CONTEXT):
         if f["transform"] == "change":
-            if len(given) < 2:
-                return None, []
-            return _lab_estimate(given[-1][1] - given[0][1], upper=2e100), [used[0], used[-1]]
-        return _lab_estimate(sum(v for _, v, _ in given) / len(given)), used
+            if used[0].event == used[-1].event:
+                return FeatureValue(None, used, "insufficient_history")
+            return FeatureValue(_lab_estimate(given[-1][1] - given[0][1], upper=2e100), [used[0], used[-1]])
+        return FeatureValue(_lab_estimate(sum(v for _, v, _ in given) / len(given)), used)
 
 
 @dataclass(frozen=True, slots=True)
@@ -351,7 +367,7 @@ def build(
     decisions_only: bool = False, exit_at: Callable[[str, int, int], int | None] | None = None,
     coverage_gap: Callable[[str, int, int], str | None] | None = None,
     eligible: Callable[[str, int], bool] | None = None,
-    declared: Sequence[tuple[str, tuple[str | None, ...]]] = (), exclusions: dict[tuple[str, int], str] | None = None,
+    declared: Sequence[tuple[str, tuple[str | None, ...]]] = (), exclusions: dict[tuple[str, int], str] | None = None, trace_features: bool = False,
 ) -> tuple[list[Example], Json]:
     """Build scoped features as of each decision and score only observable outcomes."""
     m = check_manifest(manifest)
@@ -393,8 +409,9 @@ def build(
                     exclusions[subject, at] = outcome.status
                 continue
             made = {f["name"]: _feature(f, history, at) for f in m["features"]}
-            used = [r for _, rs in made.values() for r in rs]
-            x = {k: v for k, (v, _) in made.items()}
+            used = [r for value in made.values() if value.estimate is not None for r in value.observations]
+            x = {name: value.estimate for name, value in made.items()}
+            trace = ({name: (value.gap, tuple(sorted(r.id for r in value.observations))) for name, value in made.items()} if trace_features else None)
             before = history.view(at, since=at - 10 * span, until=at)
             # Keep source lineage global: a verified shared source may link distinct markets.
             last_row = next((r for r in reversed(before) if r.values.get("outcome_status") == "confirmed"
@@ -410,7 +427,7 @@ def build(
             out.append(Example(
                 entity, at, group, x, outcome.value, outcome.known, tuple(sorted({r.digest for r in used})),
                 max((r.known for r in used), default=at), model_number(last) if m["label"]["kind"] == "number" else last, key,
-                sources, subject, tuple(sorted(r.digest for r in outcome.rows)), outcome.status, outcome.event))
+                sources, subject, tuple(sorted(r.digest for r in outcome.rows)), outcome.status, outcome.event, trace))
     left = {"label_not_known_yet": counts["pending"], "label_missing": sum(counts.values()) - counts["pending"],
             "by_network_and_time": [{"network": net, "at": iso(at), "status": status, "reason": reason or None, "count": n}
                                     for (net, at, status, reason), n in sorted(audit.items())]}

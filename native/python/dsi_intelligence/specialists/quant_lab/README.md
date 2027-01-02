@@ -7,6 +7,7 @@ dsi-intelligence lab families
 dsi-intelligence lab run failure-class [--seed S] [--json]
 dsi-intelligence lab survivorship [--seed S]
 dsi-intelligence lab factors [--seed S] [--json]
+dsi-intelligence lab feature-table
 dsi-intelligence lab requirements
 ```
 
@@ -48,6 +49,16 @@ dsi-intelligence lab requirements
 - **Abstention.** A model gives no class or interval for a case with too many gaps, and no class below a confidence of 0.5. The report counts both arms' abstentions on the paired observations. Loss still measures the underlying estimates on those rows.
 - Each result digests the canonically ordered visible tape. The split digests the exact training examples and separately identifies the scored outcomes and their source rows. Prediction digests cover binary64 representations before metrics are rounded to six decimals.
 - Values enter as exact decimal text. The standalone converter rejects nonfinite inputs, overflow, nonzero underflow and relative conversion error above `1e-15`. Model inputs use the narrower range `1e-100` through `1e100` in the registered units, plus true zero. Changes and means are derived in decimal before conversion, which preserves small residuals through cancellation. A change between two allowed extremes may reach `2e100`. The model range bounds intermediates for statistics that square values. Syntax, conversion and result validation failures refuse the run before publication.
+
+## Market feature table
+
+`lab feature-table` emits a versioned, deterministic research table over an invented market tape. The manifest registers available liquidity and its window change in USD, utilization and liquidation pressure as fractions, the largest counterparty exposure share as a fraction, and absolute oracle deviation in basis points. The demo supplies those quantities as explicit fixture inputs. Real financial quantities would first need an authoritative observed input or a verified Rust calculation with the stated units.
+
+Each row names the exact network, protocol, deployment, version, market, entity and decision time. Binary64 estimates are written as round-trip text. Each cell has the IDs of its input observations or the observations that explain a gap, such as a stale reading. The report binds those IDs to immutable record digests, source digests and evidence times. True zero and missing values stay distinct. Two different numeric readings for the same contributing instant refuse the build. Corroboration at one instant supplies no elapsed time for a change.
+
+The historical cohort supplies the denominator, including a declared market that reported no rows and earlier decisions of an inactive market. The report separates reference and current missingness by network and feature. Distribution distances are descriptive drift diagnostics. The reference period includes its declared end. The table contains only decisions and their evidence, with no follow-up outcomes.
+
+`known_at` is the earliest time a source could be known, as established by the admitted data process. The builder checks event, knowledge and fetch chronology and admits a correction only at its knowledge time. This synthetic table is a retrospective knowability test. A real feature export still needs Session 04's verified release, publication and rights evidence and the independent cohort, with a registered input contract for each quantity.
 
 ## Historical version 1 results on ten seeds
 
