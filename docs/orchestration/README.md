@@ -34,6 +34,13 @@ For `dependency_failed`, inspect and replace the failed prerequisite in a new re
 - `run.mjs`: runs one write task: deterministic tools, one writer, a verifier, then a security reviewer. The caller supplies the steps.
 - `dsi tasks list|show|cancel|profile`
 
+The native Go dispatcher accepts a batch of proposed tasks in any input order.
+It records in-batch parents and prerequisites first, preserves the input order
+of returned tasks, and rejects cycles or missing references atomically. It
+dispatches a dependent only after its prerequisites verify. A task whose token
+request or profile slot can never fit the configured limits is reported before
+the dispatcher calls its planner.
+
 ## States
 
 | From | To | When |

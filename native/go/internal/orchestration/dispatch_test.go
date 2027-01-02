@@ -448,6 +448,26 @@ func TestAnAgedTaskReservesItsProfileSlot(t *testing.T) {
 	}
 }
 
+func TestDispatchAcceptsAPlanInCallerOrder(t *testing.T) {
+	t.Parallel()
+	s, arena := open(t, Limits{MaxRunning: 2, MaxTokens: 20}).s, newArena(t)
+	d := dispatcher(t, s, authoritytest.New(wall), planned(arena.goes(0), nil))
+	assemble := func(id string, prerequisites ...string) Task {
+		return fresh(id, func(x *Task) {
+			x.DependsOn = prerequisites
+			x.Budget.MaxTokens = 10
+		})
+	}
+	leaf := assemble("delivery", "task.review", "task.baseline")
+	review := assemble("review", "task.baseline")
+	root := assemble("baseline")
+	check(t, d.Submit(bg, leaf, review, root))
+	check(t, d.Start(bg))
+	allIn(t, s, Verified, 3)
+	stopNow(t, d)
+	equal(t, arena.started(), []string{root.ID, review.ID, leaf.ID})
+}
+
 func TestDispatchRetiresTasksWhoseDependenciesFail(t *testing.T) {
 	t.Parallel()
 	s := open(t, Limits{MaxBacklog: 3}).s
@@ -567,12 +587,19 @@ func TestATaskAboveEveryLimitIsReportedAndBlocksNobody(t *testing.T) {
 	must(s.Admit(bg, []Task{fresh("big", func(x *Task) { x.Budget.MaxTokens = 11 })}, lead, wall()))(t)
 	must(s.Admit(bg, []Task{fresh("small")}, lead, wall()))(t)
 	var said atomic.Bool
-	d := dispatcher(t, s, authoritytest.New(wall), planned(a.goes(0), nil), func(c *Config) {
+	var plannedOverLimit atomic.Bool
+	d := dispatcher(t, s, authoritytest.New(wall), func(x Task) (Plan, error) {
+		if x.ID == "task.big" {
+			plannedOverLimit.Store(true)
+		}
+		return planned(a.goes(0), nil)(x)
+	}, func(c *Config) {
 		c.Observe = func(x Transition) { said.CompareAndSwap(false, x.Code == "budget_above_every_limit") }
 	})
 	check(t, d.Start(bg))
 	allIn(t, s, Verified, 1)
 	equal(t, said.Load(), true)
+	equal(t, plannedOverLimit.Load(), false)
 	equal(t, get(t, s, "task.big").State, Scoped)
 }
 

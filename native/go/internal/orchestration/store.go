@@ -890,6 +890,56 @@ func (s *Store) accept(c *conn, id string, actor Actor, now int64) (Task, error)
 	return r.doc, err
 }
 
+// admissionOrder puts parents and prerequisites first without changing the order
+// of a batch that was already sorted. References outside the batch are resolved
+// by propose against the durable store.
+func admissionOrder(tasks []Task) ([]int, error) {
+	index := make(map[string]int, len(tasks))
+	for i, t := range tasks {
+		if _, exists := index[t.ID]; exists {
+			return nil, wire.Fail(wire.Refused, "task_exists")
+		}
+		index[t.ID] = i
+	}
+
+	const (
+		visiting = 1
+		visited  = 2
+	)
+	state := make([]uint8, len(tasks))
+	order := make([]int, 0, len(tasks))
+	var visit func(int) bool
+	visit = func(i int) bool {
+		switch state[i] {
+		case visiting:
+			return false
+		case visited:
+			return true
+		}
+		state[i] = visiting
+		t := tasks[i]
+		if t.Parent != nil {
+			if parent, inBatch := index[*t.Parent]; inBatch && !visit(parent) {
+				return false
+			}
+		}
+		for _, dependency := range t.DependsOn {
+			if prerequisite, inBatch := index[dependency]; inBatch && !visit(prerequisite) {
+				return false
+			}
+		}
+		state[i] = visited
+		order = append(order, i)
+		return true
+	}
+	for i := range tasks {
+		if !visit(i) {
+			return nil, wire.Fail(wire.Refused, "task_dependency_cycle")
+		}
+	}
+	return order, nil
+}
+
 // Admit adds and accepts tasks in one change: all of them or none. It refuses when more than MaxBacklog tasks would wait,
 // so a caller that adds faster than the work is done has to wait. Every process that uses Admit shares this bound.
 func (s *Store) Admit(ctx context.Context, tasks []Task, actor Actor, now int64) ([]Task, error) {
@@ -901,8 +951,13 @@ func (s *Store) Admit(ctx context.Context, tasks []Task, actor Actor, now int64)
 		if n+int64(len(tasks)) > s.limits.MaxBacklog {
 			return nil, wire.Fail(wire.Unavailable, "backlog_is_full")
 		}
-		out := []Task{}
-		for _, t := range tasks {
+		order, err := admissionOrder(tasks)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]Task, len(tasks))
+		for _, i := range order {
+			t := tasks[i]
 			if err := s.propose(c, t, actor, now, nil); err != nil {
 				return nil, err
 			}
@@ -910,7 +965,7 @@ func (s *Store) Admit(ctx context.Context, tasks []Task, actor Actor, now int64)
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, done)
+			out[i] = done
 		}
 		return out, nil
 	})

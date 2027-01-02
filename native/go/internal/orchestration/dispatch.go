@@ -273,8 +273,11 @@ func (d *Dispatcher) entry(w Waiting) *entry {
 		return old
 	}
 	from := time.Now()
-	p, err := d.c.Plan(w.Task)
-	if err == nil && !d.line.possible(w.Task) {
+	var p Plan
+	var err error
+	if d.line.possible(w.Task) {
+		p, err = d.c.Plan(w.Task)
+	} else {
 		err = wire.Fail(wire.Refused, "budget_above_every_limit")
 	}
 	if err != nil {
