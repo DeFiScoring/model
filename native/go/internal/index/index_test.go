@@ -698,6 +698,19 @@ func TestCommand(t *testing.T) {
 	}
 	slices.Sort(got)
 	same2(t, "tests", got, []string{"test/run.mjs", "test/score.mjs"})
+	code, v = run(b, "impact", "src/store.js", "--impact-depth", "1")
+	expect(code, 0, v)
+	for _, node := range v["reached"].([]any) {
+		same2(t, "bounded depth", node.(map[string]any)["depth"], any(1.0))
+	}
+	if v["cut"] == 0.0 {
+		t.Error("bounded impact omitted its depth cut", v)
+	}
+	code, v = run(b, "report", "src/store.js", "--depth", "1", "--impact-depth", "1")
+	expect(code, 0, v)
+	if v["grouped_by"] != "directory:1" || v["facts"].(map[string]any)["cut"] == 0.0 {
+		t.Error("report did not apply both depth options", v)
+	}
 	code, v = run(b, "cite", "src/plugin.js:0-6")
 	expect(code, 0, v)
 	if v["start_line"] != 1.0 {
@@ -715,6 +728,8 @@ func TestCommand(t *testing.T) {
 	}{
 		{"path_not_indexed", []string{"impact", "absent.js"}}, {"unknown_action", []string{"nope"}}, {"from_required", []string{"update"}}, {"target_required", []string{"find"}},
 		{"bad_confidence", []string{"impact", "src/store.js", "--confidence", "2"}}, {"bad_confidence", []string{"impact", "src/store.js", "--confidence", "NaN"}},
+		{"bad_impact_depth", []string{"impact", "src/store.js", "--impact-depth", "0"}},
+		{"bad_arguments", []string{"find", "handleScore", "--impact-depth", "1"}},
 		{"bad_target", []string{"cite", "src/plugin.js"}}, {"bad_range", []string{"cite", "src/plugin.js:0-9999"}}, {"slices_file_required", []string{"measure"}},
 		{"slices_file_unreadable", []string{"measure", slicesFile + "x"}}, {"bad_arguments", []string{"find", "--unknown", "x"}}, {"bad_arguments", []string{"find", "x", "--from"}},
 	} {

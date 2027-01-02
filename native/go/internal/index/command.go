@@ -17,13 +17,13 @@ import (
 // Command is "index".
 var Command = wire.Command{
 	Name:    "index",
-	Summary: "Code index: index build|update|find|impact|cite|measure|map|history|report --repo DIR --name OWNER/REPO --rev REV [--from REV] [--confidence N] [--by directory|owner] [--depth N] [--format json|mermaid] [--commits N] [--since UTC] [--limit N] [TARGET...]",
+	Summary: "Code index: index build|update|find|impact|cite|measure|map|history|report --repo DIR --name OWNER/REPO --rev REV [--from REV] [--confidence N] [--impact-depth N] [--by directory|owner] [--depth N] [--format json|mermaid] [--commits N] [--since UTC] [--limit N] [TARGET...]",
 	Run:     run,
 }
 
 var (
 	actions    = []string{"build", "update", "find", "impact", "cite", "measure", "map", "history", "report"}
-	flags      = []string{"repo", "name", "rev", "from", "confidence", "by", "depth", "format", "commits", "since", "limit"}
+	flags      = []string{"repo", "name", "rev", "from", "confidence", "impact-depth", "by", "depth", "format", "commits", "since", "limit"}
 	citeTarget = regexp.MustCompile(`^(.+):(\d+)-(\d+)$`)
 )
 
@@ -64,6 +64,9 @@ func run(ctx context.Context, args []string, io wire.IO) (int, error) {
 		return 0, wire.Fail(wire.Usage, "unknown_action", strings.Join(actions, ", "))
 	}
 	action, targets := targets[0], targets[1:]
+	if _, bounded := v["impact-depth"]; bounded && action != "impact" && action != "report" {
+		return 0, wire.Fail(wire.Usage, "bad_arguments")
+	}
 	for _, k := range []string{"repo", "name", "rev"} {
 		if v[k] == "" {
 			return 0, wire.Fail(wire.Usage, k+"_required")
@@ -233,6 +236,9 @@ func impactOptions(v map[string]string) (ImpactOptions, error) {
 			return o, wire.Fail(wire.Usage, "bad_confidence")
 		}
 		o.MinConfidence = n
+	}
+	if err := number(v, "impact-depth", &o.MaxDepth); err != nil {
+		return o, wire.Fail(wire.Usage, "bad_impact_depth")
 	}
 	return o, nil
 }
