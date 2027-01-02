@@ -56,6 +56,9 @@ class Settings:
     startup_ms: int = 300_000
     request_ms: int = 120_000
     total_ms: int = 1_800_000
+    #: A qualified workflow may serve a smaller window and use only the measured CPU memory path.
+    context_tokens: int | None = None
+    cpu_only: bool = False
     #: A server that does not report its build or template can then be measured. Such a receipt can never support a qualification.
     allow_incomplete: bool = False
     role: str = "repository-analyst"
@@ -179,8 +182,14 @@ class _Server:
         return {
             "dialect": m.runtime["dialect"], "binary": str(Path(self._registry.root_of(m.profile["runtime"]) or "", m.runtime["program"])),
             "binary_sha256": program["sha256"], "model_root": str(where[0]), "model_file": where[1], **place, "alias": m.id,
-            "context_tokens": s["context_tokens"], "parallel": s["parallel"], "batch_tokens": s["batch_tokens"], "startup_ms": self._settings.startup_ms,
+            "context_tokens": self._context(), "parallel": s["parallel"], "batch_tokens": s["batch_tokens"], "startup_ms": self._settings.startup_ms,
+            **({"extra": ("--n-gpu-layers=0",)} if self._settings.cpu_only and m.runtime["dialect"] == "llama.cpp" else {}),
         }
+
+    def _context(self) -> int:
+        configured = self._m.profile["serving"]["context_tokens"]
+        requested = self._settings.context_tokens
+        return configured if requested is None else min(configured, requested)
 
     async def _identity(self, _: str) -> str:
         """Asked right before the start. The digest stands for every file of the profile, and not only for the weights."""
@@ -222,7 +231,7 @@ class _Server:
             expected={
                 "model_id": m.id, "files": m.weights["files"], "runtime": {"name": m.runtime["id"], "build": m.runtime["build"]},
                 "runtime_binary": {"path": str(program), "sha256": next(f["sha256"] for f in m.runtime["files"] if f["path"] == m.runtime["program"])},
-                "template_sha256": m.weights["template_sha256"], "context_tokens": s["context_tokens"], "parallel": s["parallel"],
+                "template_sha256": m.weights["template_sha256"], "context_tokens": self._context(), "parallel": s["parallel"],
                 "required_bytes": s["memory_bytes"],
             },
         )
