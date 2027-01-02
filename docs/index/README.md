@@ -25,6 +25,45 @@ An update parses changed blobs only and then links every file again, so it must 
 
 Impact has no depth limit unless you set one. When a limit leaves something out, the answer says how many steps: `cut` for the depth and `cut_confidence` for the confidence.
 
+## Native change review
+
+Use the installed Go index and query the same exact Git revision throughout a
+review. Keep generated indexes under the private `DSI_HOME` store.
+
+```bash
+revision=$(git -C "$repo" rev-parse --verify HEAD)
+dsi-engineering index build --repo "$repo" --name DeFiScoring/model --rev "$revision"
+dsi-engineering index find --repo "$repo" --name DeFiScoring/model --rev "$revision" GitCitation
+dsi-engineering index map --repo "$repo" --name DeFiScoring/model --rev "$revision" --by owner
+dsi-engineering index report --repo "$repo" --name DeFiScoring/model --rev "$revision" \
+  --by owner --impact-depth 3 --commits 20 'native/typescript/src/contracts.ts#GitCitation'
+```
+
+`index impact` and `index report` take a positive `--impact-depth` in graph
+hops from the target. Omitting it uses unbounded traversal. The separate
+`--depth` option sets directory grouping for `map` and `report`. The report
+combines revision-bound tests, documents, decision records and file owners.
+An absent test or a recorded cut leaves a review gap. The depth cut counts
+distinct omitted nodes encountered at the traversal boundary. Pair the report
+with a read-only GitHub task packet to check issue and PR scope and CI at the
+same pinned head. [GitHub evidence workflow](../github/README.md)
+
+Bounded impact can follow a shorter path that has room to reach a test or a
+decision. The displayed confidence for each node is its strongest admissible
+path. `via` names the immediate edge for that result. The predecessor can have
+its own stronger result at a different depth. Inspect that edge against the
+index at the same revision when preparing a work plan.
+
+The public TypeScript fixture changes one client type across two pinned Git
+revisions, checks incremental and full-build digests, resolves the exact
+declaration bytes, and verifies the linked test and ADR. Run it alongside the
+bounded-walk counterexample and the independent exhaustive oracle from
+`native/go`:
+
+```bash
+go test ./internal/index -run 'TestBoundedImpact|TestTypeScriptContractImpactAtTwoPinnedRevisions|TestCommand'
+```
+
 ## Independent repeat
 
 Session 02, an agent that wrote none of `src/index`, repeated the acceptance checks on 26 December 2026. It used a clean clone of `main` at `af1e7346ee8f2bf71363bbdd567aa8dec5cc074b` and the website commit below. This replaces no review by a person.

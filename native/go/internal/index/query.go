@@ -145,7 +145,11 @@ func Impact(x *Index, starts []string, o ImpactOptions) (*ImpactReport, error) {
 		symbols[s.Path] = append(symbols[s.Path], &s.Name)
 	}
 
-	best, queue := map[string]*Reached{}, []string{}
+	type pending struct {
+		key   string
+		route *Reached
+	}
+	best, queue := map[string]*Reached{}, []pending{}
 	deep, weak := map[string]bool{}, map[string]bool{}
 	visit := func(n Node, confidence float64, depth int, via *Step) {
 		k := n.Key()
@@ -159,8 +163,9 @@ func Impact(x *Index, starts []string, o ImpactOptions) (*ImpactReport, error) {
 		if confidence < o.MinConfidence || tooDeep || confidence <= 0 || old != nil && old.Confidence >= confidence {
 			return
 		}
-		best[k] = &Reached{Node: n, Confidence: confidence, Depth: depth, Via: via}
-		queue = append(queue, k)
+		route := &Reached{Node: n, Confidence: confidence, Depth: depth, Via: via}
+		best[k] = route
+		queue = append(queue, pending{k, route})
 	}
 	scope, names := map[string]bool{}, map[string]bool{}
 	for _, t := range starts {
@@ -185,8 +190,15 @@ func Impact(x *Index, starts []string, o ImpactOptions) (*ImpactReport, error) {
 		}
 	}
 	for ; len(queue) > 0; queue = queue[1:] {
-		k := queue[0]
-		cur := best[k]
+		k, cur := queue[0].key, queue[0].route
+		preferred := best[k]
+		if o.MaxDepth == 0 {
+			cur = preferred
+		} else if preferred != cur && preferred.Depth <= cur.Depth {
+			continue
+		}
+		// In a bounded walk, a stronger route with more hops cannot replace a shorter
+		// route in the queue. Expanding in depth order keeps both opportunities.
 		for _, s := range back[k] {
 			visit(s.node, round4(cur.Confidence*s.edge.Confidence), cur.Depth+1, &Step{Type: s.edge.Type, Basis: s.edge.Basis, From: k})
 		}
