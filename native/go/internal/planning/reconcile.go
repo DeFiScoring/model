@@ -540,6 +540,7 @@ func (r *reconciler) implementation(ctx context.Context, x *Issue) error {
 	subjects, fixes, evidence := []Subject{onIssue(x.Number)}, []Subject{onIssue(x.Number)}, []*Source{}
 	var closed []*Pull
 	var last *string
+	var undatedFix bool
 	for _, y := range r.serving[x.Number] {
 		p := y.pull
 		if p.State != "merged" {
@@ -548,7 +549,9 @@ func (r *reconciler) implementation(ctx context.Context, x *Issue) error {
 		subjects, evidence = append(subjects, onPull(p.Number)), append(evidence, r.pullBody(p))
 		if y.closes {
 			closed, fixes = append(closed, p), append(fixes, onPull(p.Number))
-			if p.MergedAt != nil && (last == nil || wire.Compare(*p.MergedAt, *last) > 0) {
+			if p.MergedAt == nil {
+				undatedFix = true
+			} else if last == nil || wire.Compare(*p.MergedAt, *last) > 0 {
 				last = p.MergedAt
 			}
 		}
@@ -556,7 +559,11 @@ func (r *reconciler) implementation(ctx context.Context, x *Issue) error {
 	// A merge after the last change of the issue came after the reopening, so it can be the repair.
 	if x.StateReason != nil && *x.StateReason == "reopened" && (last == nil || x.UpdatedAt == nil || wire.Compare(*x.UpdatedAt, *last) >= 0) {
 		status, reason := probable, "reopened_without_a_linked_merge"
-		if len(closed) > 0 {
+		switch {
+		case len(closed) == 0:
+		case undatedFix || x.UpdatedAt == nil || *x.UpdatedAt == *last:
+			status, reason = unknown, "reopen_order_not_proven"
+		default:
 			status, reason = verified, "reopened_after_a_merged_fix"
 		}
 		r.add("reopened_regression", status, reason, fixes, append([]*Source{r.title(x)}, evidence...), Detail{LastMerge: &Null[string]{last}})
