@@ -176,8 +176,9 @@ class QuestionPort:
     ranker() replaces the two methods of the pool index that use statistics of the whole pool.
     """
 
-    def __init__(self, *, cache: WordIndex, index: Mapping[str, Any], read: Read, query: str, depth: int) -> None:
+    def __init__(self, *, cache: WordIndex, index: Mapping[str, Any], read: Read, query: str, depth: int, exclusion: Any = None) -> None:
         self.revision: str = index["commit"]
+        self._exclusion = exclusion
         self._index, self._read, self._head, self._columns = index, read, cache.head, cache.columns
         self._n = len(cache.head["ids"])
         self._mean = sum(cache.columns["length"]) / (self._n or 1) or 1
@@ -229,7 +230,7 @@ class QuestionPort:
         part = {k: self._index[k] for k in ("schema", "repo", "commit")}
         part["files"], wanted = {p: self._index["files"][p] for p in paths}, set(paths)
         part["symbols"] = [s for s in self._index["symbols"] if s["path"] in wanted]
-        got = {c["id"]: c for c in _code_pool.code_pool(index=part, read=self._read).chunks()}
+        got = {c["id"]: c for c in _code_pool.code_pool(index=part, read=self._read, exclusion=self._exclusion).chunks()}
         out = []
         for i in chosen:
             c = got.get(head["ids"][i])
@@ -302,9 +303,9 @@ def _parts(token: str) -> list[str]:
     return [] if _PARTS.search(token) else found
 
 
-def question_port(*, cache: WordIndex, index: Mapping[str, Any], read: Read, query: str, depth: int | None = None) -> QuestionPort:
+def question_port(*, cache: WordIndex, index: Mapping[str, Any], read: Read, query: str, depth: int | None = None, exclusion: Any = None) -> QuestionPort:
     """read(paths) returns {path: the bytes of that blob}, as for code_pool()."""
-    return QuestionPort(cache=cache, index=index, read=read, query=query, depth=50 if depth is None else depth)
+    return QuestionPort(cache=cache, index=index, read=read, query=query, depth=50 if depth is None else depth, exclusion=exclusion)
 
 
 def cache_serves(config: Mapping[str, Any] | None = None) -> bool:

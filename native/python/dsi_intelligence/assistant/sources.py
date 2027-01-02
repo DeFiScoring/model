@@ -16,7 +16,7 @@ from ..knowledge.release.exclusion import ExclusionList, exclusion_list
 from ..knowledge.release.store import open_release_store
 from ..retrieval.code_pool import code_pool
 from ..retrieval.retriever import create_retriever
-from .code_index import load_index
+from .code_index import NATIVE, load_index
 from .facts import ExtractFacts, create_repository_facts
 from .retrieval import RetrievalEvidence, create_retrieval_evidence
 from .search import SearchPorts
@@ -79,6 +79,8 @@ class Sources:
     ) -> None:
         self.timing, self.source = timing, self
         self._clone, self._dir, self._index, self._index_digest = clone, dir, built["index"], built["digest"]
+        extractor = self._index["extractor"]
+        self._section_exclusion = exclusion if NATIVE == (extractor["name"], extractor["version"]) else None
         self._documents, self._exclusion, self._now, self._limit, self._config = documents, exclusion, now, limit, config
         self._learned = learned
         self._cached, self._tick = use_cache and cache_serves(config), tick
@@ -130,7 +132,7 @@ class Sources:
 
     def _all(self) -> Any:
         if self._whole is None:
-            self._whole = self._timed("cut_all_passages", lambda: code_pool(index=self._index, read=self._read))
+            self._whole = self._timed("cut_all_passages", lambda: code_pool(index=self._index, read=self._read, exclusion=self._section_exclusion))
         return self._whole
 
     def _build(self, key: str) -> WordIndex:
@@ -153,7 +155,10 @@ class Sources:
 
         def choose() -> Any:
             depth = (self._config or {}).get("depth")
-            return self._timed("choose_passages", lambda: question_port(cache=self._stored, index=self._index, read=self._read, query=query, depth=depth))
+            return self._timed(
+                "choose_passages",
+                lambda: question_port(cache=self._stored, index=self._index, read=self._read, query=query, depth=depth, exclusion=self._section_exclusion),
+            )
 
         try:
             return choose()
@@ -165,7 +170,7 @@ class Sources:
 
     def _over(self, pool: Any) -> Any:
         learned = self._learned
-        settings = self._config if learned is None else {**(self._config or {}), **learned.settings()}
+        settings = {**(self._config or {}), **(learned.settings() if learned is not None else {}), "independent_support": True}
         return create_retriever(
             documents=self._documents, code=pool, exclusion=self._exclusion, config=settings,
             **(learned.options() if learned is not None else {}),
@@ -179,7 +184,7 @@ class Sources:
     def current(self, citations: Sequence[Mapping[str, Any]], *, as_of: str) -> dict[str, Any]:
         """See Retriever.current(). Only the cited files are cut into passages again."""
         paths = {c["path"] for c in citations if c["kind"] == "git"}
-        pool = code_pool(index=self._index, read=self._read, include=lambda p, _: p in paths)
+        pool = code_pool(index=self._index, read=self._read, include=lambda p, _: p in paths, exclusion=self._section_exclusion)
         return self._over(pool).current(citations, as_of=utc_ms(as_of))
 
     def _evidence(self, query: str) -> RetrievalEvidence:

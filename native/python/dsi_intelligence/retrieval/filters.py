@@ -46,6 +46,10 @@ def _valid_from(ok: Callable[[int, int], bool]) -> Test:
     return test
 
 
+def _in_graph_scope(p: Passage, _v: Any, records: Collection[str]) -> bool:
+    return p.get("pool") == "documents" and p["id"] in records
+
+
 #: name -> (check of the value, test of a passage). A passage without the field does not match, because its value is unknown.
 _FILTERS: dict[str, tuple[Callable[[Any], bool], Test]] = {
     "pool": (lambda x: isinstance(x, str) and x in ("documents", "code"), lambda p, v, _records: p.get("pool") == v),
@@ -61,7 +65,8 @@ _FILTERS: dict[str, tuple[Callable[[Any], bool], Test]] = {
     "valid_from_after": (_time, _valid_from(lambda start, limit: start >= limit)),
     "valid_from_before": (_time, _valid_from(lambda start, limit: start < limit)),
     # Entity IDs of the protocol graph. The retriever looks up their records.
-    "entities": (_texts, lambda p, _v, records: p.get("pool") == "documents" and p["id"] in records),
+    "entities": (_texts, _in_graph_scope),
+    "all_entities": (_texts, _in_graph_scope),
 }
 FILTER_NAMES = tuple(_FILTERS)
 
