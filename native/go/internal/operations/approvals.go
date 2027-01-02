@@ -97,15 +97,22 @@ func (h Host) Request(q Question, outcome string) (bridge.DecisionRequest, error
 	if r.Operation == "" {
 		return r, wire.Fail(wire.Refused, "operation_unknown")
 	}
-	if q.SubjectKind == "patch" {
+	if q.Kind == "review" && q.SubjectKind == "patch" {
+		if !digestForm.MatchString(at.ReviewEvidence) {
+			return r, wire.Fail(wire.Refused, "review_evidence_missing")
+		}
 		r.PatchDigest = &q.Subject
 	}
 	var question any
 	if q.SubjectKind == "release" && at.Question != nil {
 		question = *at.Question
 	}
+	input := map[string]any{"schema": Carrier, "kind": q.Kind, "subject_kind": q.SubjectKind, "subject": q.Subject, "epoch": q.Epoch, "question": question}
+	if r.PatchDigest != nil {
+		input["review_evidence"] = at.ReviewEvidence
+	}
 	var err error
-	r.InputDigest, err = wire.Digest(map[string]any{"schema": Carrier, "kind": q.Kind, "subject_kind": q.SubjectKind, "subject": q.Subject, "epoch": q.Epoch, "question": question})
+	r.InputDigest, err = wire.Digest(input)
 	return r, err
 }
 

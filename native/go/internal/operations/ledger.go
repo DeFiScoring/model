@@ -721,6 +721,14 @@ func (l *Ledger) Transition(ctx context.Context, wf string, fence int64, event s
 				return err
 			}
 		}
+		if event == "complete" {
+			if v.AskedAt == nil || now-*v.AskedAt >= WaitDecision {
+				return wire.Fail(wire.Refused, "no_human_decision")
+			}
+			if !releaseEvidenceMatches(v, given.CI, given.Verdict) {
+				return wire.Fail(wire.Refused, "release_evidence_changed")
+			}
+		}
 		to = next
 		_, err = l.append(ctx, wf, "transition", now, Step{event, v.State, next, facts}, ref, true)
 		return err

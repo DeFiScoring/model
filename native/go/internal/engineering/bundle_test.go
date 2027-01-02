@@ -117,6 +117,36 @@ func TestAFinishedBundleHasAPatchEvidenceAndAWayBack(t *testing.T) {
 	}
 }
 
+func TestBundleLabelsApprovalsWithTheirHistoricalRevision(t *testing.T) {
+	t.Parallel()
+	f, _ := finish(t, "d1-migration-repaired")
+	p := *f.Parts
+	oldHead, oldPatch, oldRelease := strings.Repeat("a", 40), wire.MustDigest("old patch"), wire.MustDigest("old release")
+	before := func(event string, facts operations.Facts) *operations.Event {
+		return &operations.Event{Workflow: p.View.ID, Transition: &operations.Step{Event: event, Facts: facts}}
+	}
+	p.Events = append([]*operations.Event{
+		before("prepare_commit", operations.Facts{Head: oldHead, PatchDigest: oldPatch}),
+		before("prepare_release", operations.Facts{Release: &operations.Release{ReleaseDigest: oldRelease}}),
+		before("escalate", operations.Facts{Approval: &operations.Approval{By: "owner.ola", Outcome: "deny", Digest: wire.MustDigest("previous decision")}}),
+	}, p.Events...)
+	b := must[*Bundle](t)(BuildBundle(&p))
+	if len(b.Approvals) != 2 {
+		t.Fatal(text(b.Approvals))
+	}
+	old := b.Approvals[0]
+	equal(t, [3]*string{old.Head, old.PatchDigest, old.ReleaseDigest}, [3]*string{&oldHead, &oldPatch, &oldRelease})
+	equal(t, b.Approvals[1], f.Bundle.Approvals[0])
+
+	view, receipt := *p.View, *p.View.Receipt
+	receipt.TaskID = "task.unrelated"
+	view.Receipt = &receipt
+	p.View = &view
+	if b = must[*Bundle](t)(BuildBundle(&p)); b.Ready || !slices.Contains(b.Blockers, "not_verified") {
+		t.Fatal("a receipt from another task supported the bundle")
+	}
+}
+
 func TestAChangeThatWasUndoneClaimsNoReview(t *testing.T) {
 	t.Parallel()
 	f, _ := finish(t, "reviewer-rejects")

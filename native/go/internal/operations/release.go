@@ -144,6 +144,29 @@ type Release struct {
 	ReleaseDigest string `json:"release_digest"`
 }
 
+func releaseReviews(verdict *Verdict) []ReleaseReview {
+	reviews := make([]ReleaseReview, 0, len(verdict.Accepted))
+	for _, a := range verdict.Accepted {
+		reviews = append(reviews, ReleaseReview{a.By, a.Role, a.Digest, a.ExpiresAt})
+	}
+	return reviews
+}
+
+// releaseEvidenceMatches binds completion in the ledger to the same evidence
+// the owner saw, even when a caller invokes the ledger without the engine.
+func releaseEvidenceMatches(v *View, ci *Gate, verdict *Verdict) bool {
+	r := v.Release
+	if r == nil || !intact(r) || r.ReleaseDigest != v.ReleaseDigest || !ReceiptMatches(v, v.Receipt) || v.Receipt.Result != "passed" {
+		return false
+	}
+	receipt, err := wire.Digest(v.Receipt)
+	return err == nil && value(r.Tests.ReceiptDigest) == receipt &&
+		r.Revision == (ReleaseRevision{v.Repo, v.BaseSHA, v.Head, v.Branch, v.Pull}) && r.PatchDigest == v.PatchDigest &&
+		ci != nil && ci.Accepted && ci.SHA == v.Head && r.CI.Reruns == v.Reruns &&
+		sameJSON(r.CI.Checks, ci.Checks) && sameJSON(r.CI.Inconsistent, ci.Mixed) &&
+		approved(v, &Facts{Verdict: verdict}) && sameJSON(r.Reviews, releaseReviews(verdict))
+}
+
 // BuildRelease depends only on its parts, so another person can rebuild a release and compare the digest.
 func BuildRelease(p Parts) Release {
 	v := p.View
@@ -183,7 +206,7 @@ func BuildRelease(p Parts) Release {
 			blockers = append(blockers, code)
 		}
 	}
-	block(r == nil || len(wire.Problems("receipt", r)) > 0 || r.Result != "passed" || r.Subject.Digest != v.PatchDigest || r.BaseSHA != v.BaseSHA, "tests_not_proven")
+	block(!ReceiptMatches(v, r) || r.Result != "passed", "tests_not_proven")
 	block(ci == nil || !ci.Accepted || ci.SHA != v.Head, "ci_not_accepted")
 	block(verdict.Status != "approved" || verdict.Head != v.Head || verdict.PatchDigest != v.PatchDigest, "review_not_approved")
 	block(!all(RequiredRoles[:], func(role string) bool {
@@ -217,9 +240,7 @@ func BuildRelease(p Parts) Release {
 			c.Limitations = append(c.Limitations, fmt.Sprintf("Checks with both outcomes on this commit: %d. A rerun passed, the cause is not known.", n))
 		}
 	}
-	for _, a := range verdict.Accepted {
-		c.Reviews = append(c.Reviews, ReleaseReview{a.By, a.Role, a.Digest, a.ExpiresAt})
-	}
+	c.Reviews = releaseReviews(verdict)
 	for _, d := range dependencies {
 		c.DependencyChanges = append(c.DependencyChanges, DependencyChange{d, noteOf(d)})
 	}

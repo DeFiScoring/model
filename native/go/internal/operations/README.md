@@ -28,9 +28,25 @@ go test ./internal/operations/...
 
 A request to make a branch or a draft pull request can time out, be sent again after 40 seconds, and still arrive later. Before the first removal, a rollback therefore waits until 150 seconds have passed since the last try. As long as the object is there, the service refuses the late request. The JavaScript did not wait. In 4,000 random workflows, 24 left an object behind that way, and with the wait none do. The old evaluation did not notice, because it looked before the late request arrived. Now it looks 150 seconds later.
 
-If somebody else deletes the branch in the meantime, the late request still makes it again. The rollback then removes it. This happened in 4 of the 4,000 workflows.
+The simulator now treats a successful retry of the same canonical operation as resolving a pending delivery. Deleting the branch after that retry leaves no older delivery that can recreate it. If no retry succeeded, the rollback still reconciles whatever the original request eventually did. This safeguard models the simulator's delivery history. A real GitHub transport would need its own reviewed reconciliation rules.
 
 `testdata/late-request.json` holds the 16 of 516 recorded workflows that take longer now. Only their times and hashes differ.
+
+## Review and release evidence
+
+The connected authority signs a question built with `ReviewQuestion`. The signed input includes the candidate head, task scope, author and exact independent receipt, in addition to the repository, base, patch, reviewer and authority epochs. Rebuild the question from the ledger view before submitting a signed review to the workflow. Earlier patch-only approvals need a fresh signature. The historical mock signing modes remain available for parity fixtures.
+
+The release digest covers the scoped revision and files, independent test receipt, required CI attempts and review decisions. The engine rebuilds the prepared packet before accepting the owner's answer, and the ledger compares the evidence again at completion. A newer passing CI run or a replacement review needs a new packet. Resolve a stop for `release_evidence_changed` with a signed resume to return to the CI gate. The new draft supersedes the old one and needs a new owner decision. An expired decision window needs a new question. The engineering bundle records approvals beside the revision and release that existed when each decision was entered in the ledger.
+
+Run the simulator regression and repeatable mixed lifecycle workload from `native/go`.
+
+```bash
+go test -race ./internal/operations/...
+go run ./cmd/dsi-exercise operations evaluate --random 100 --workers 2
+DSI_AUTHORITY_BIN=/absolute/path/to/dsi-authority go test -tags authority ./internal/operations -run 'TestRealReviewCannotBeReusedWithOtherEvidence|TestReviewsWithTheRealService|TestAnApprovalOfARealPersonIsUsedOnce'
+```
+
+The Rust authority tests use synthetic principals. The lifecycle transport stays simulated. The actual patch replay jail and completion on main still require their own verification.
 
 ## Names in Go
 

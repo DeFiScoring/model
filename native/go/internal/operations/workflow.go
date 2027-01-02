@@ -770,18 +770,7 @@ func (e *Engine) ciFailed(ctx context.Context, v *View) (StepResult, error) {
 	return e.move(ctx, v.ID, "rerun_ci", Facts{Operation: d.Operation}, nil)
 }
 
-func (e *Engine) ciAccepted(ctx context.Context, v *View) (StepResult, error) {
-	verdict, moved, err := e.stillApproved(ctx, v)
-	if err != nil || moved != nil {
-		return orNone(moved), err
-	}
-	if err := e.guardGround(v); err != nil {
-		return StepResult{}, err
-	}
-	ci := e.gate(v)
-	if !ci.Accepted {
-		return StepResult{}, escalate("ci_changed_after_acceptance")
-	}
+func (e *Engine) releaseParts(v *View, ci *Gate, verdict *Verdict) Parts {
 	n := e.o.Notes
 	if n.Authority == "" {
 		n.Authority = "This bundle does not show whether the authority behind the approvals is qualified."
@@ -794,14 +783,33 @@ func (e *Engine) ciAccepted(ctx context.Context, v *View) (StepResult, error) {
 	if v.Release != nil {
 		parts.Supersedes = v.Release.ReleaseDigest
 	}
-	release := BuildRelease(parts)
+	return parts
+}
+
+func releaseArgs(v *View, release Release) Args {
+	return Args{Tag: fmt.Sprintf("%s-rc.%d", strings.TrimPrefix(v.ID, "wf."), release.Version.Candidate), SHA: v.Head, Body: "Release candidate " + release.ReleaseDigest + ". Draft in a simulation."}
+}
+
+func (e *Engine) ciAccepted(ctx context.Context, v *View) (StepResult, error) {
+	verdict, moved, err := e.stillApproved(ctx, v)
+	if err != nil || moved != nil {
+		return orNone(moved), err
+	}
+	if err := e.guardGround(v); err != nil {
+		return StepResult{}, err
+	}
+	ci := e.gate(v)
+	if !ci.Accepted {
+		return StepResult{}, escalate("ci_changed_after_acceptance")
+	}
+	release := BuildRelease(e.releaseParts(v, ci, verdict))
 	if len(release.Blockers) > 0 {
 		return StepResult{}, escalate("release_" + release.Blockers[0])
 	}
 	if !release.Ready {
 		return StepResult{}, wire.Fail(wire.Internal, "release_without_digest")
 	}
-	args := Args{Tag: fmt.Sprintf("%s-rc.%d", strings.TrimPrefix(v.ID, "wf."), release.Version.Candidate), SHA: v.Head, Body: "Release candidate " + release.ReleaseDigest + ". Draft in a simulation."}
+	args := releaseArgs(v, release)
 	if err := e.dropDrafts(ctx, v, args); err != nil {
 		return StepResult{}, err
 	}
@@ -847,18 +855,52 @@ func (e *Engine) releasePrepared(ctx context.Context, v *View) (StepResult, erro
 	return e.move(ctx, v.ID, "await_decision", Facts{ReleaseDigest: v.ReleaseDigest}, nil)
 }
 
+// guardPreparedRelease checks the packet that was actually presented. A newer
+// passing run or a fresh approval can support a new packet, not the old one.
+func (e *Engine) guardPreparedRelease(v *View, ci *Gate, verdict *Verdict) error {
+	if !ci.Accepted {
+		return escalate("ci_changed_after_acceptance")
+	}
+	r := v.Release
+	if r == nil || r.ReleaseDigest != v.ReleaseDigest {
+		return escalate("release_evidence_changed")
+	}
+	parts := e.releaseParts(v, ci, verdict)
+	parts.Candidate, parts.Supersedes = r.Version.Candidate, value(r.Version.Supersedes)
+	if !ReleaseMatches(*r, parts) {
+		return escalate("release_evidence_changed")
+	}
+	args := releaseArgs(v, *r)
+	key, err := OperationKey(v.ID, CreateDraftRelease, args)
+	if err != nil {
+		return err
+	}
+	body := args.Body + "\n\n" + Marker(v.ID, key)
+	if !slices.ContainsFunc(e.o.Service.Releases(), func(d DraftRelease) bool {
+		return d.Draft && d.By == e.o.Actor.ID && d.Tag == args.Tag && d.SHA == args.SHA && d.Body == body
+	}) {
+		return escalate("release_evidence_changed")
+	}
+	return nil
+}
+
+func (e *Engine) decisionExpired(v *View) bool {
+	return v.AskedAt == nil || e.o.Clock.Now()-*v.AskedAt >= WaitDecision
+}
+
 func (e *Engine) decisionPending(ctx context.Context, v *View) (StepResult, error) {
-	if v.AskedAt == nil || e.o.Clock.Now()-*v.AskedAt >= WaitDecision {
+	if e.decisionExpired(v) {
 		return StepResult{}, escalate("no_human_decision")
 	}
-	if _, moved, err := e.stillApproved(ctx, v); err != nil || moved != nil {
+	verdict, moved, err := e.stillApproved(ctx, v)
+	if err != nil || moved != nil {
 		return orNone(moved), err
 	}
 	if err := e.guardGround(v); err != nil {
 		return StepResult{}, err
 	}
-	if !e.gate(v).Accepted {
-		return StepResult{}, escalate("ci_changed_after_acceptance")
+	if err := e.guardPreparedRelease(v, e.gate(v), verdict); err != nil {
+		return StepResult{}, err
 	}
 	return StepResult{Status: "waiting", State: v.State}, nil
 }
@@ -872,6 +914,9 @@ func (e *Engine) Decide(ctx context.Context, wf string, envelope any) (StepResul
 	}
 	if v.State != "decision_pending" {
 		return StepResult{}, wire.Fail(wire.Refused, "transition_not_allowed")
+	}
+	if e.decisionExpired(v) {
+		return e.move(ctx, wf, "escalate", Facts{Reason: "no_human_decision"}, nil)
 	}
 	signed := &Signed{envelope, "release"}
 	if s, ok := readSigned(envelope); !ok || s.outcome != "allow" {
@@ -893,7 +938,13 @@ func (e *Engine) Decide(ctx context.Context, wf string, envelope any) (StepResul
 	if err != nil {
 		return StepResult{}, err
 	}
-	return e.move(ctx, wf, "complete", Facts{Verdict: verdict, CI: e.gate(v), ReleaseDigest: v.ReleaseDigest}, signed)
+	ci := e.gate(v)
+	if err := e.guardPreparedRelease(v, ci, verdict); errors.As(err, &up) {
+		return e.move(ctx, wf, "escalate", Facts{Reason: up.Reason}, nil)
+	} else if err != nil {
+		return StepResult{}, err
+	}
+	return e.move(ctx, wf, "complete", Facts{Verdict: verdict, CI: ci, ReleaseDigest: v.ReleaseDigest}, signed)
 }
 
 // Inspect finds out what really happened to every unclear operation, before a person decides about a stopped workflow.
