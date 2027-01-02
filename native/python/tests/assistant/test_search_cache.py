@@ -7,12 +7,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from assistant.assistant_support import NOW, NOW_MS, PRODUCT, Json, code_of, home_of, install_index, many_repo, many_repo_next, run, write_list
+from assistant.assistant_support import ENGINEERING, NOW, NOW_MS, PRODUCT, Json, code_of, home_of, install_index, many_repo, many_repo_next, run, write_list
+from assistant.test_code_index import GO, REPO, built, write
 from conftest import Repo
 
 from dsi_intelligence.assistant import search_cache
 from dsi_intelligence.assistant.sources import Sources, open_sources
 from dsi_intelligence.core import kit
+from dsi_intelligence.core.canonical import sha256
 
 QUESTIONS = [
     "How does the cache treat a read error?", "Where is reserveIndex1 used?", "stale oracle price limit", "`cache_id`", '"read error" cache',
@@ -132,3 +134,43 @@ def test_other_rules_for_evaluation_material_make_another_word_index(tmp_path: P
     monkeypatch.undo()
     search_cache._rules_digest.cache_clear()
     assert search_cache._rules_digest() == before
+
+
+def test_markdown_sections_are_exact_git_citations_in_cached_search_and_replay(repo: Repo) -> None:
+    note = "docs/reserve.md"
+    summary = "# Network\r\nThe Base pool keeps a dated index.\r\n"
+    section = "## Borrow limit\r\nMarlow V3 limits borrowing to 75 percent.\r\n```text\r\n# example\r\n```\r\n"
+    revision = repo.commit({note: summary + section})
+    home = home_of(repo, revision if ENGINEERING else None)
+    if not ENGINEERING:
+        heading = b"## Borrow limit"
+        symbols = [
+            {"name": "Network", "kind": "heading", "path": note, "span": {"start": 0, "end": len("# Network")}},
+            {"name": "Borrow limit", "kind": "heading", "path": note, "span": {"start": len(summary), "end": len(summary) + len(heading)}},
+        ]
+        files = {note: {"blob": repo.git("rev-parse", f"{revision}:{note}"), "bytes": len(summary + section)}}
+        document = built(GO, commit=revision, schema="dsi.code-index.v1", files=files, symbols=symbols)
+        write(home / "code-index", document, commit=revision)
+    settings = {
+        "clone": repo.dir, "repo": PRODUCT if ENGINEERING else REPO, "revision": revision, "release": "none",
+        "env": {"DSI_HOME": str(home)}, "now": NOW, "limit": 4,
+        "clock": lambda: NOW_MS,
+    }
+    query = "What is the Marlow V3 borrow limit?"
+    cached = open_sources(**settings)
+    result = run(cached.passages(query=query, as_of=NOW, release=None, k=4))
+    whole = open_sources(**settings, use_cache=False)
+    assert result == run(whole.passages(query=query, as_of=NOW, release=None, k=4))
+    passage = result["passages"][0]
+    citation = passage["source"]
+    assert passage["text"] == section
+    assert (citation["start_line"], citation["end_line"]) == (3, 7)
+    assert citation["start_byte"] == len(summary.encode())
+    assert citation["span_sha256"] == sha256(section)
+    assert cached.verify(citation, section, as_of=NOW) is None
+    assert cached.current([citation], as_of=NOW)["passages"][0]["text"] == section
+
+    write_list(home, digests=[sha256(section.split("\r\n", 1)[1])])
+    blocked = open_sources(**settings)
+    assert run(blocked.passages(query=query, as_of=NOW, release=None, k=4))["status"] == "refused"
+    assert blocked.current([citation], as_of=NOW)["passages"] == [None]

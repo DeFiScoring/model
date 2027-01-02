@@ -31,6 +31,10 @@ Retrieval has no store. Indexes and the result cache live in memory and are buil
 | `dsi-intelligence retrieval support [--rows]` | How well it knows that nothing answers a question: 180 questions, half without an answer |
 | `dsi-intelligence retrieval scale [--passages N]` | Index time, query time and memory at N and 2N synthetic passages |
 
+Add `--metrics` to `bench`, `scenarios` or `independent` for Recall@K, MRR@K, binary nDCG@K, verified packed citation recall and abstention precision and recall. Supplemental disagreements stay out of primary ranks. Citation recall counts only exact cited passages that fit the budget and resolve against the current source. Add `--independent-support` to measure the support policy used by the current assistant.
+
+From `native/python`, run `python -m dsi_intelligence retrieval independent --metrics --independent-support --rows` on the exposed query set. Run `PYTHONPATH=tests:. python -m tests.assistant.bench_search --scale 1` and repeat with `--scale 2` for the equal-budget stand-in comparison. The stand-ins exercise ranking, citation verification and resource accounting. A qualification run requires admitted releases, authorized installed artifacts and a fresh question set from the independent evaluator.
+
 All but `scale` need a checkout. An installed package has no questions. It reads them from the checkout around the working directory, and without one it refuses with `bench_cases_missing`. Nothing outside `command.py` imports `bench/`, and a search never opens a file of it.
 
 ## Rules
@@ -45,7 +49,9 @@ All but `scale` need a checkout. An installed package has no questions. It reads
 - It also has to have the form of the answer: a number for "how many", a date for "when", an actor for "who", and the same ordinal for "the second audit". These rules can only cause an abstention.
 - "What does X charge, and who can change it?" is searched as two questions. `parts` then lists each one as `supported`, `insufficient_evidence`, or `not_shown` when `k` was too small for its passage. A passage that supports one part does not support the other. A part without a name takes the names of the part next to it.
 - With `demands: true` a passage must also state what was asked for: a cause, an amount, a duration, a name, the property or the right month. `gaps` then says what no passage stated. **It is off by default, because it missed its gate** ([ABSTENTION.md](ABSTENTION.md)).
-- With `min_rerank`, support requires a qualifying score. With `demands` also enabled, the passage must meet the existing subject, answer-form and exact-literal checks. A high score cannot qualify evidence about a different version.
+- With `min_rerank`, support requires a qualifying score. With `independent_support` or `demands` enabled, the passage must also pass the subject, answer-form and exact-literal checks.
+- The assistant enables `independent_support`. A supplemental disagreement may be shown for context and must pass its own support checks to answer a question part.
+- With native Go indexes the assistant cuts Markdown at headings outside fenced blocks. Citations retain the exact Git line and byte ranges, and revised boundaries carry forward evaluation exclusions from the original indexed spans.
 - A passage that this reader may not see counts only from its own `valid_from` date.
 - Text whose correction was revoked stays superseded.
 - A document passage carries the `access_class` of its record, or `null` when the record has none. A code passage has no such field. The consumer decides what a class permits, and must treat `null` as restricted.
@@ -57,7 +63,7 @@ All but `scale` need a checkout. An installed package has no questions. It reads
 
 `await search(query=, as_of=, revision=, release=, k=, filters=, signal=)` and `resolve(source, as_of=)`. `signal` is a `CancelToken`. Within `dsi.retrieval.v1` fields are only added. `result_problems(result)` lists what breaks the interface.
 
-- `filters`: `pool`, `topics`, `states`, `confidence`, `access_classes`, `source_ids`, `revisions`, `paths`, `valid_from_after`, `valid_from_before` and `entities`. An unknown or malformed filter is refused. A passage without the field does not match.
+- `filters`: `pool`, `topics`, `states`, `confidence`, `access_classes`, `source_ids`, `revisions`, `paths`, `valid_from_after`, `valid_from_before`, `entities` and `all_entities`. `entities` accepts records linked to any listed entity. `all_entities` requires every listed entity, such as a protocol, chain and deployment together. If the graph changes during a search, the result is refused. An unknown or malformed filter is refused. A passage without the field does not match.
 - A filter cannot hide a dispute: when it removes the other side, the passage says `other_side: "not_available"`.
 - `copies`: other places with the same text. They count as one passage. Texts that belong to a claim, or that differ in a warning, confidence or access class, are never merged.
 - `evidence.origins`: groups of sources without a common recorded ancestor. It is an upper limit for independent support.
@@ -66,7 +72,7 @@ All but `scale` need a checkout. An installed package has no questions. It reads
 
 ## Comparison
 
-The tables were measured with the JavaScript reference. The Python port gives the same rows for every question, and a parity test compares them. Times and memory are not part of that: they are marked where they come from JavaScript.
+The tables were measured with the JavaScript reference. The compatibility profile of the Python port gives the same rows for every question, and a parity test compares them. Times and memory are not part of that: they are marked where they come from JavaScript.
 
 51 synthetic questions, k = 5. 17 of them have no answer in the set, and 8 of those are near misses: a passage has the right words but not the answer. The first six columns come from `dsi-intelligence retrieval bench`. The website column is an earlier run of the website's own retriever. It cannot be repeated: the import gate refuses that file (`review_missing`), so the option that ran it was removed. It can come back once a person has reviewed the file.
 

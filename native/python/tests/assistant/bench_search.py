@@ -24,7 +24,7 @@ from dsi_intelligence.retrieval.rank import words
 from dsi_intelligence.retrieval.retriever import create_retriever
 from dsi_intelligence.retrieval.vectors import build_vectors
 
-MODES = ("exact", "lexical", "hashed", "embedding", "reranking", "combined")
+MODES = ("exact", "lexical", "exact+lexical", "hashed", "embedding", "reranking", "combined")
 DEPTH, CONTEXT, CALLS, RSS_CAP = 5, 600, 8, 384
 
 
@@ -115,13 +115,13 @@ async def bench(mode, scale):
         vectors = await build_vectors(embedder=embedder, view=view, exclusion=pools["exclusion"])
         operations.by_arm.clear()
     port = SearchPorts(embedder=embedder, reranker=reranker, vectors=vectors)
-    cfg = {**port.settings(), "cache_size": 0}
-    if mode == "exact":
-        cfg["arms"] = ["exact"]
+    cfg = {**port.settings(), "cache_size": 0, "independent_support": True}
+    if mode in ("exact", "lexical"):
+        cfg["arms"] = [mode]
     elif mode == "hashed":
         cfg["arms"].append("hashed")
     retriever = Measured(create_retriever(**pools, **port.options(), config=cfg), operations)
-    parameters = dict(queries=cases["queries"], revision=REVISION, as_of="2026-06-01T00:00:00Z", k=DEPTH, budget_tokens=CONTEXT)
+    parameters = dict(queries=cases["queries"], revision=REVISION, as_of="2026-06-01T00:00:00Z", k=DEPTH, budget_tokens=CONTEXT, metrics=True)
     result = await evaluate(retriever, **parameters)
     dispatched, degraded = dict(operations.by_arm), dict(operations.degraded)
     tracemalloc.start()
@@ -135,7 +135,8 @@ async def bench(mode, scale):
     await evaluate(replay, **parameters)
     order_digest = digest(retriever.ordered)
     fields = ("queries", "query_digest", "answerable", "unanswerable", "recall", "answered_recall", "budget_recall", "mrr", "precision",
-              "correct_abstentions", "wrong_abstentions", "citations", "invalid_citations", "disputes", "disputes_marked", "latency_ms")
+              "correct_abstentions", "wrong_abstentions", "citations", "invalid_citations", "disputes", "disputes_marked", "latency_ms",
+              "recall_at_k", "mrr_at_k", "ndcg_at_k", "citation_recall", "abstention_precision", "abstention_recall")
     print(json.dumps({
         "mode": mode, "synthetic": True, **{k: result[k] for k in fields},
         "index_scale": scale, "documents": len(cases["documents"]), "code_chunks": len(cases["code"]),

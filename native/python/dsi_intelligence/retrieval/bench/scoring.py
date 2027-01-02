@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from math import log2
 from time import perf_counter
 from typing import Any
 
@@ -60,8 +61,38 @@ def _score(rows: Sequence[Row]) -> dict[str, Any]:
     }
 
 
+def _rank_metrics(expected: set[str], ranking: Sequence[Sequence[str]], k: int, cited: set[str]) -> Row:
+    """Binary relevance at the primary rank depth. Aliases may cover expected IDs but earn one gain per rank."""
+    found: set[str] = set()
+    discounted, first = 0.0, 0
+    for rank, group in enumerate(ranking[:k], 1):
+        newly_found = (expected & set(group)) - found
+        if newly_found:
+            found.update(newly_found)
+            discounted += 1 / log2(rank + 1)
+            first = first or rank
+    ideal = sum(1 / log2(rank + 1) for rank in range(1, min(k, len(expected)) + 1))
+    return {
+        "recall_at_k": len(found) / len(expected), "mrr_at_k": 1 / first if first else 0,
+        "ndcg_at_k": discounted / ideal, "citation_recall": len(expected & cited) / len(expected),
+    }
+
+
+def _quality_at_k(rows: Sequence[Row]) -> Row:
+    measured = [r["ranking_metrics"] for r in rows if r["ranking_metrics"] is not None]
+    fields = ("recall_at_k", "mrr_at_k", "ndcg_at_k", "citation_recall")
+    correct = sum(not r["answered"] and r["recall"] is None for r in rows)
+    return {
+        **{k: _rate(add_up(r[k] for r in measured), len(measured)) for k in fields},
+        "false_answers": len(rows) - len(measured) - correct,
+        "abstention_precision": _rate(correct, sum(not r["answered"] for r in rows)),
+        "abstention_recall": _rate(correct, len(rows) - len(measured)),
+    }
+
+
 async def evaluate(
     retriever: Any, *, queries: Sequence[Mapping[str, Any]], revision: str, as_of: str | None = None, k: int = 5, budget_tokens: int = 600,
+    metrics: bool = False,
 ) -> dict[str, Any]:
     """A query can set its own as_of and filters.
 
@@ -73,22 +104,38 @@ async def evaluate(
     returning more text is no advantage.
     disputes: queries about a source conflict, and how many of them were answered with the conflict marked.
     invalid_citations: returned citations that do not resolve to the returned text.
+    With metrics=True, primary ranks exclude supplemental disputes. Citation recall counts only packed citations that
+    resolve to the exact expected passage and digest. These are additional metrics alongside the historical report.
     """
     rows, ms, cited, invalid = [], [], 0, 0
+    detail = {"include_ranking": True} if metrics else {}
     for q in queries:
         when, filters = q.get("as_of") or as_of, {"filters": q["filters"]} if q.get("filters") else {}
         started = perf_counter()
-        r = await retriever.search(query=q["query"], revision=revision, as_of=when, k=k, **filters)
+        r = await retriever.search(query=q["query"], revision=revision, as_of=when, k=k, **filters, **detail)
         ms.append((perf_counter() - started) * 1000)
         pack = pack_context(query=q["query"], result=r, budget_tokens=budget_tokens)
+        packed = [c["id"] for c in pack["citations"]] if pack["ok"] else []
+        valid_ids = set()
         for p in r["passages"]:
             cited += 1
             x = retriever.resolve(p["source"], as_of=when)
-            invalid += not x["ok"] or x["text"] != p["text"] or sha256(x["text"]) != p["digest"]
-        rows.append(_row(q, r, [c["id"] for c in pack["citations"]] if pack["ok"] else []))
+            valid = x["ok"] and x["text"] == p["text"] and sha256(x["text"]) == p["digest"]
+            invalid += not valid
+            if valid and metrics and x.get("id") == p["id"] and x.get("digest") == p["digest"]:
+                valid_ids.add(p["id"])
+        row = _row(q, r, packed)
+        if metrics:
+            expected = set(q["expected"])
+            row["ranking_metrics"] = _rank_metrics(expected, r.get("ranking", ()), k, valid_ids.intersection(packed)) if expected else None
+        rows.append(row)
     kinds = dict.fromkeys(q["kind"] for q in queries)
+
+    def report(group: list[Row]) -> Row:
+        return {**_score(group), **(_quality_at_k(group) if metrics else {})}
+
     return {
-        "k": k, "budget_tokens": budget_tokens, "query_digest": digest(queries), **_score(rows), "citations": cited, "invalid_citations": invalid,
+        "k": k, "budget_tokens": budget_tokens, "query_digest": digest(queries), **report(rows), "citations": cited, "invalid_citations": invalid,
         "latency_ms": {"p50": _percentile(ms, 0.5), "p95": _percentile(ms, 0.95)},
-        "by_kind": {kind: _score([r for r in rows if r["kind"] == kind]) for kind in kinds}, "rows": rows,
+        "by_kind": {kind: report([r for r in rows if r["kind"] == kind]) for kind in kinds}, "rows": rows,
     }

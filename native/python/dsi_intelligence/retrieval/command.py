@@ -19,8 +19,9 @@ from .vectors import build_vectors, finite_number
 
 NAME = "retrieval"
 SUMMARY = (
-    "Compare retrieval arms on the synthetic development set: retrieval bench [--models FILE.json] [--rows] | retrieval scenarios [--rows] | "
-    "retrieval independent [--rows] | retrieval support [--rows] | retrieval scale [--passages N]"
+    "Compare retrieval arms on the synthetic development set: retrieval bench [--models FILE.json] [--metrics] [--rows] | "
+    "retrieval scenarios [--metrics] [--rows] | retrieval independent [--metrics] [--rows] | retrieval support [--rows] | retrieval scale [--passages N]. "
+    "Use --independent-support with bench, scenarios or independent to measure the current assistant support policy."
 )
 
 _ARMS = {
@@ -34,38 +35,46 @@ _SETTINGS = {
 }
 
 
-async def _measure(options: Mapping[str, Any], cases: Mapping[str, Any], rows: bool, *, warm: bool = True) -> dict[str, Any]:
+async def _measure(options: Mapping[str, Any], cases: Mapping[str, Any], rows: bool, *, independent_support: bool, warm: bool = True) -> dict[str, Any]:
     """The first pass warms the process. The cache is off, so the second pass is measured without it."""
     from .bench.scoring import evaluate
 
-    r = create_retriever(**{**options, "config": {**options["config"], "cache_size": 0}})
+    config = {**options["config"], "cache_size": 0}
+    if independent_support:
+        config["independent_support"] = True
+    r = create_retriever(**{**options, "config": config})
     if warm:
         await evaluate(r, **cases)
     out = await evaluate(r, **cases)
+    if independent_support:
+        out["support_policy"] = "independent"
     if not rows:
         del out["rows"]
     return out
 
 
-async def _scenarios(rows: bool) -> dict[str, Any]:
+async def _scenarios(rows: bool, metrics: bool, independent_support: bool) -> dict[str, Any]:
     from .bench.corpus import REVISION
     from .bench.scenarios import SCENARIOS, scenario_pools
 
-    pools, cases = scenario_pools(), {"queries": SCENARIOS["queries"], "revision": REVISION}
-    settings = {label: await _measure({**pools, "config": {"arms": arms}}, cases, rows) for label, arms in _SETTINGS.items()}
+    pools, cases = scenario_pools(), {"queries": SCENARIOS["queries"], "revision": REVISION, "metrics": metrics}
+    settings = {
+        label: await _measure({**pools, "config": {"arms": arms}}, cases, rows, independent_support=independent_support)
+        for label, arms in _SETTINGS.items()
+    }
     return {"schema": "dsi.retrieval-scenario-bench.v1", "dataset": digest(SCENARIOS), "settings": settings}
 
 
-async def _independent(rows: bool) -> dict[str, Any]:
+async def _independent(rows: bool, metrics: bool, independent_support: bool) -> dict[str, Any]:
     """Both halves of the independent set. Neither is a holdout any more, see the file."""
     from .bench.corpus import REVISION
     from .bench.independent import INDEPENDENT, independent_pools
 
     halves: dict[str, Any] = {}
     for half in ("tuned_on", "scored_once"):
-        cases = {"queries": INDEPENDENT[half], "revision": REVISION}
+        cases = {"queries": INDEPENDENT[half], "revision": REVISION, "metrics": metrics}
         halves[half] = {
-            label: await _measure({**independent_pools(), "config": {"arms": (_ARMS | _SETTINGS)[label]}}, cases, rows)
+            label: await _measure({**independent_pools(), "config": {"arms": (_ARMS | _SETTINGS)[label]}}, cases, rows, independent_support=independent_support)
             for label in ("lexical", "exact+lexical", "exact+lexical+hashed", "+symbol")
         }
     return {"schema": "dsi.retrieval-independent-bench.v1", "dataset": digest(INDEPENDENT), "halves": halves}
@@ -160,15 +169,15 @@ async def _model_arms(models: Mapping[str, Any], pools: Mapping[str, Any]) -> di
     return arms
 
 
-async def _bench(models_file: str | None, rows: bool) -> dict[str, Any]:
+async def _bench(models_file: str | None, rows: bool, metrics: bool, independent_support: bool) -> dict[str, Any]:
     from .bench.corpus import DEV, REVISION, dev_pools
 
     pools, models = dev_pools(), _read_models(models_file)
-    cases = {"queries": DEV["queries"], "revision": REVISION, "as_of": DEV["as_of"]}
-    arms = {label: await _measure({**pools, "config": {"arms": list_}}, cases, rows) for label, list_ in _ARMS.items()}
+    cases = {"queries": DEV["queries"], "revision": REVISION, "as_of": DEV["as_of"], "metrics": metrics}
+    arms = {label: await _measure({**pools, "config": {"arms": list_}}, cases, rows, independent_support=independent_support) for label, list_ in _ARMS.items()}
     # A model is slow and already loaded, so one pass is enough.
     for label, options in (await _model_arms(models, pools)).items():
-        arms[label] = await _measure({**pools, **options}, cases, rows, warm=False)
+        arms[label] = await _measure({**pools, **options}, cases, rows, independent_support=independent_support, warm=False)
     not_run = {"website": "the import gate does not allow the website file"}
     for label, model in (("learned", "embedder"), ("reranked", "reranker")):
         if model not in models:
@@ -178,25 +187,27 @@ async def _bench(models_file: str | None, rows: bool) -> dict[str, Any]:
 
 
 async def run(argv: Sequence[str], io: Any) -> int:
-    values, actions = parse(argv, {"models": "text", "rows": "flag", "passages": "text"}, positionals=True)
+    values, actions = parse(argv, {"models": "text", "rows": "flag", "metrics": "flag", "independent-support": "flag", "passages": "text"}, positionals=True)
     models, rows, passages = values.get("models"), values.get("rows", False), values.get("passages")
+    metrics = values.get("metrics", False)
+    independent_support = values.get("independent-support", False)
     match actions:
         case ["scenarios"] if models is None and passages is None:
-            out = await _scenarios(rows)
+            out = await _scenarios(rows, metrics, independent_support)
         case ["independent"] if models is None and passages is None:
-            out = await _independent(rows)
-        case ["support"] if models is None and passages is None:
+            out = await _independent(rows, metrics, independent_support)
+        case ["support"] if models is None and passages is None and not (metrics or independent_support):
             out = await _support(rows)
-        case ["calibrate"] if models is None and passages is None:
+        case ["calibrate"] if models is None and passages is None and not (metrics or independent_support):
             from .bench.support import calibrate
 
             out = await calibrate()
             if not rows:
                 del out["curves"]
-        case ["scale"] if models is None and not rows:
+        case ["scale"] if models is None and not rows and not (metrics or independent_support):
             out = await _scale(passages)
         case ["bench"] if passages is None:
-            out = await _bench(models, rows)
+            out = await _bench(models, rows, metrics, independent_support)
         case _:
             fail("usage", "unknown_action", "bench, scenarios, independent or scale")  # the exact words of the reference; the usage line has `support`
     io.out(pretty(out))

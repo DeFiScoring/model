@@ -36,7 +36,7 @@ from .vectors import finite_number, pin_of, rank_all, stop_if_cancelled, vector_
 Record = dict[str, Any]
 
 ARMS = ("exact", "lexical", "hashed", "learned", "symbol", "entity")
-#: min_rerank lets the reranker alone decide what supports an answer. With None it only reorders. max_opposing is per claim and
+#: min_rerank sets the support threshold on the reranker. With None it only reorders. max_opposing is per claim and
 #: stance. The values were chosen on the synthetic development queries. They are not validated on real research.
 DEFAULTS: Mapping[str, Any] = MappingProxyType({
     "arms": ["exact", "lexical"], "depth": 50, "rrf": 60, "rerank_depth": 20, "max_per_source": 3, "max_pool_share": 0.7, "min_coverage": 0.45,
@@ -48,6 +48,9 @@ _NO_FILTERS: Mapping[str, Any] = MappingProxyType({})
 _NO_FLAGS: Mapping[str, bool] = MappingProxyType({"supported": False, "named": False, "explains": False})
 #: What a code port can replace in the index of its pool.
 _INDEX_METHODS = ("exact", "lexical", "hashed", "symbol", "coverage", "holds", "about", "related")
+
+
+_ENTITY_FILTERS = {"entities": set.union, "all_entities": set.intersection}
 
 
 def _get(port: Any, name: str) -> Any:
@@ -377,7 +380,7 @@ class Retriever:
             holds = index.holds(names, i) and (form is None or form(docs[i]["text"]))
             if cfg["min_rerank"] is not None:
                 supported = "rerank" in x and x["rerank"] >= cfg["min_rerank"]
-                if cfg["demands"]:
+                if cfg.get("independent_support") or cfg["demands"]:
                     supported = supported and holds and not (strict and match == 0)
             else:
                 worded = (match == 1 or covered >= enough) and about
@@ -464,28 +467,34 @@ class Retriever:
                     join(had, x, n)
         return [{**x, "supported": any(b["supported"] for b in x["by"])} for x in out.values()]
 
-    def _opposing(self, taken: list[Record], docs: list[Record], by_id: Mapping[str, Record], ranked: list[Record]) -> tuple[list[Record], list[str]]:
+    def _opposing(self, taken: list[Record], docs: list[Record], by_id: Mapping[str, Record], ranked: list[list[Record]]) -> tuple[list[Record], list[str]]:
         """The best passages of every stance that a claim in the result is missing, in addition to k.
 
-        They are no more relevant than the passage that brought them in. The second list names the ones above the limit.
+        Under independent support, a disagreement supports a part only when the passage itself passed that part's checks.
+        The second list names the ones above the limit.
         """
         stances: dict[str, set[Any]] = {}
-        support: dict[str, list[Mapping[str, bool]]] = {}
+        anchors: dict[str, list[Mapping[str, bool]]] = {}
+        independent = self.config.get("independent_support")
         for x in taken:
             p = by_id[x["id"]]
             if claim := p.get("claim"):
                 stances.setdefault(claim, set()).add(p.get("stance"))
-                had = support.get(claim) or [_NO_FLAGS] * len(x["by"])
-                support[claim] = [{**_NO_FLAGS, "supported": True} if own["supported"] else b for b, own in zip(had, x["by"], strict=True)]
-        score, more, cut = {x["id"]: x["score"] for x in ranked}, [], []
+                if not independent:
+                    had = anchors.get(claim) or [_NO_FLAGS] * len(x["by"])
+                    anchors[claim] = [{**_NO_FLAGS, "supported": True} if own["supported"] else b for b, own in zip(had, x["by"], strict=True)]
+        score = {x["id"]: x["score"] for part in ranked for x in part}
+        supported = [{x["id"] for x in part if x["supported"]} for part in ranked] if independent else []
+        more, cut = [], []
         for claim, shown in stances.items():
-            by, n = support[claim], dict[Any, int]()
+            n: dict[Any, int] = {}
             others = [d for d in docs if d.get("claim") == claim and d.get("stance") not in shown]
             for d in sorted(others, key=lambda d: (-score.get(d["id"], 0), u16(d["id"]))):
                 n[d.get("stance")] = n.get(d.get("stance"), 0) + 1
                 if n[d.get("stance")] > self.config["max_opposing"]:
                     cut.append(d["id"])
                 else:
+                    by = [{**_NO_FLAGS, "supported": d["id"] in part} for part in supported] if independent else anchors[claim]
                     more.append({"id": d["id"], "score": 0, "ranks": {}, "supported": any(b["supported"] for b in by), "by": by, "pool": d["pool"]})
         return more, cut
 
@@ -543,7 +552,7 @@ class Retriever:
                 lists["code"] = await self._rank_pool("code", e.code, part, {"revision": self._revision}, degraded, signal, linked, queries, live, code_rights)
             stop_if_cancelled(signal)
             found.append(self._merge(lists, by_id, keys, k))
-            ranked += lists.get("documents", [])
+            ranked.append(lists.get("documents", []))
         best = self._interleave(found, by_id, keys, k) if len(parts) > 1 else [{**x, "by": [_flags(x)]} for x in found[0]]
         more, cut = self._opposing(best, e.documents, by_id, ranked)
         taken = [*best, *more]
@@ -582,7 +591,7 @@ class Retriever:
 
     async def search(
         self, *, query: Any = None, as_of: Any = None, revision: Any = None, release: Any = None, k: Any = 8, filters: Any = _NO_FILTERS,
-        signal: CancelToken | None = None,
+        signal: CancelToken | None = None, include_ranking: bool = False,
     ) -> Record:
         """status "ok" means that at least one current passage supports the query.
 
@@ -594,7 +603,7 @@ class Retriever:
         when = utc_ms(as_of)
         if when is None:
             return self._refused("as_of_required")
-        if filter_problem(filters) or ("entities" in filters and self._entities is None):
+        if filter_problem(filters) or (self._entities is None and _ENTITY_FILTERS.keys() & filters.keys()):
             return self._refused("invalid_filter")
         if self._code is not None and revision != self._revision:
             return self._refused("revision_mismatch")
@@ -608,16 +617,15 @@ class Retriever:
             return self._refused("release_mismatch", base)
 
         named: Record = {"entities": [], "ambiguous": [], "records": []}
+        graph_state, graph_pin = None, None
         wanted: set[str] = set()
         if self._entities is not None:
             available = {p["id"] for p in e.documents}
             try:
+                graph_state = self._entities.state()
+                graph_pin = digest(graph_state)
                 named = self._entities.match(query, as_of, available)
-                for entity in filters.get("entities", ()):
-                    records = self._entities.records(entity, as_of, available)
-                    if records is None:
-                        return self._refused("unknown_entity", base)
-                    wanted.update(records)
+                wanted = self._entity_records(filters, as_of, available)
             except Exception as x:
                 return self._refused(_code_of(x, "entities_unavailable"), base)
         filtered = self._filter(e, filters, wanted) if filters else 0
@@ -630,7 +638,7 @@ class Retriever:
             return {**self._refused("retrieval_model_unavailable", base), "degraded": [why]}
         copy_keys = {d["id"]: _copy_key(d) for d in docs}
         pinned = self._pinned()
-        key = self._cache_key(query, as_of, k, filters, base, named, e, docs, copy_keys, pinned)
+        key = self._cache_key(query, as_of, k, filters, base, named, graph_state, e, docs, copy_keys, pinned)
         permissions = self._ranking_permissions(docs)
         rights = view_rights(e.view, _get(self._exclusion, "digest")) if self._reranker is not None or "learned" in self.config["arms"] else None
         degraded: set[str] = set()
@@ -652,6 +660,12 @@ class Retriever:
             live = self._live(e.view, shown, by_id)
         except Exception as x:
             return self._refused(_code_of(x, "knowledge_unavailable"), base)
+        if self._entities is not None:
+            try:
+                if digest(self._entities.state()) != graph_pin:
+                    return self._refused("retrieval_scope_changed", base)
+            except Exception as x:
+                return self._refused(_code_of(x, "entities_unavailable"), base)
         if (self._embedder is not None or self._reranker is not None) and self._pinned() != pinned:
             return self._refused("retrieval_model_changed", base)
         if permissions and permissions != self._ranking_permissions(docs):
@@ -668,6 +682,8 @@ class Retriever:
             "evidence": {"passages": len(current), "origins": _origins([by_id[c["id"]] for p in current for c in (p, *p.get("copies", ()))])},
             "possible_conflicts": possible_conflicts([p for p in passages if p["state"] not in HISTORICAL]),
         }
+        if include_ranking:
+            result["ranking"] = [[p["id"], *(c["id"] for c in p.get("copies", ()))] for p in passages if p["ranks"]]
         if self._entities is not None:
             result["entities"] = {"matched": named["entities"], "ambiguous": named["ambiguous"]}
         if filters:
@@ -682,6 +698,19 @@ class Retriever:
         # A rejected or superseded finding is history. It cannot support an answer by itself.
         code = "insufficient_evidence" if docs else "no_eligible_evidence"
         return {**self._refused(code), **result, "passages": [], "possible_conflicts": [], "unsupported": [p["id"] for p in passages]}
+
+    def _entity_records(self, filters: Mapping[str, Any], as_of: str, available: set[str]) -> set[str]:
+        scopes = []
+        for key, combine in _ENTITY_FILTERS.items():
+            if ids := filters.get(key):
+                choices = []
+                for entity in ids:
+                    records = self._entities.records(entity, as_of, available)
+                    if records is None:
+                        fail("refused", "unknown_entity")
+                    choices.append(set(records))
+                scopes.append(combine(*choices))
+        return set.intersection(*scopes) if scopes else set()
 
     @staticmethod
     def _filter(e: _Eligible, filters: Mapping[str, Any], wanted: Collection[str]) -> int:
@@ -699,14 +728,14 @@ class Retriever:
         return before - len(e.documents) - len(e.code)
 
     def _cache_key(
-        self, query: str, as_of: str, k: int, filters: Mapping[str, Any], base: Record, named: Record, e: _Eligible, docs: Sequence[Record],
+        self, query: str, as_of: str, k: int, filters: Mapping[str, Any], base: Record, named: Record, graph_state: Any, e: _Eligible, docs: Sequence[Record],
         copy_keys: Mapping[str, str], pinned: str,
     ) -> str:
         """Digest of all that a result depends on, so that a change of any of it asks again."""
         eligible = [[d["id"], d["state"], *_searched(d), d.get("claim"), d.get("stance"), copy_keys[d["id"]]] for d in docs]
         rest = {
             "pinned": pinned, "query": query, "k": k, "filters": dict(filters), "as_of": as_of, "base": base,
-            "entities": None if self._entities is None else [self._entities.state(), named], "notice": None if e.view is None else e.view.get("notice"),
+            "entities": None if self._entities is None else [graph_state, named], "notice": None if e.view is None else e.view.get("notice"),
         }
         # Without a digest the key stays that of the first implementation. Then only the version of the reranker tells of a change.
         if self._reranker is not None and (one := _get(self._reranker, "model_digest")) is not None:
@@ -821,6 +850,7 @@ def create_retriever(
     ranker(docs) returns {name of an index method: function} for the methods that it replaces.
     embedder, vectors, reranker: optional ports. await reranker.score(query, texts, signal=) returns one number per text.
     A reranker can have a model_digest that covers everything that changes a score. Without one, only its version tells the cache of a change.
+    config.independent_support: require passage-specific support for disputed context and reranked hits.
     entities: optional port with match(query, as_of, available), records(id, as_of, available) and state(), from graph_entities().
     exclusion: the evaluation exclusion port. Without it, nothing is eligible.
     """
