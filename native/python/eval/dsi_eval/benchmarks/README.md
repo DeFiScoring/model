@@ -198,3 +198,41 @@ The CLI with no process retains its unavailable or unrun behavior.
 
 Rollback removes the optional process flags. Qualified or random-weight
 experiments still use their separately authorized native trial entry point.
+
+## Benchmark controller memory
+
+Large stdout can distort a benchmark's controller memory even when the
+worker's own RSS is low. The controller now hashes completed stdout in
+bounded chunks from its existing spool file. Failed output does not contribute
+to the output digest. The spool still needs disk space for the outstanding
+outputs. Use the same input, output SHA-256, runtime and filesystem when
+comparing runs. Native benchmark workers get a private temporary directory
+under the controller's configured `TMPDIR`. The directory is cleaned on return
+or timeout, and the worker's environment otherwise retains the existing
+narrow allowance.
+
+From `native/python/eval`, run the public synthetic output benchmark on each
+revision using the same interpreter and temporary volume:
+
+```bash
+python -m tests.benchmarks.output_load
+```
+
+The workload uses six runs per lane. Each run writes the same 4 MiB to stdout.
+Controller peaks are traced Python allocations, measured separately from the
+worker's RSS. These measurements used Python 3.12.14 on an AMD EPYC 9V74 Cloud
+instance with a four-CPU quota and a 32 GiB memory limit.
+
+| Concurrent workers | Completed before / after | Controller peak before | Controller peak after |
+|---:|---:|---:|---:|
+| 1 | 6 / 6 | 4.04 MiB | 0.29 MiB |
+| 2 | 12 / 12 | 8.06 MiB | 0.56 MiB |
+| 4 | 24 / 24 | 12.11 MiB | 0.84 MiB |
+
+All outputs had SHA-256
+`2b07811057df887086f06a67edc6ebf911de8b6741156e7a2eb1416a4b8b1b2e`.
+The original implementation was measured at
+`c0b411828a22ca60d443c95c467f772132ca28df` with the same benchmark harness.
+Shared-host latency varied between runs. The observations support the controller
+allocation bound. Use the workload's wall-time percentiles and throughput as
+diagnostics when repeating it on a quiet host.

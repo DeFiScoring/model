@@ -10,6 +10,7 @@ A run is one whole process, with its start. Every row says whether it is a real 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import os
 import shutil
@@ -114,8 +115,12 @@ def _once(work: Work, timeout_s: float, cancel: threading.Event) -> _Run:
         if len(numbers) != 6:
             return _Run("failed")
         code, started, ended, cpu, peak, floor = map(int, numbers)
+        wall_ms, cpu_ms = (ended - started) / 1e6, cpu / 1e6
+        if code != 0:
+            return _Run("failed", wall_ms, cpu_ms, peak, floor)
         said.seek(0)
-        return _Run("completed" if code == 0 else "failed", (ended - started) / 1e6, cpu / 1e6, peak, floor, sha256(said.read()))
+        output = hashlib.file_digest(said, "sha256").hexdigest()
+        return _Run("completed", wall_ms, cpu_ms, peak, floor, output)
 
 
 def _memory(done: Sequence[_Run]) -> dict[str, Any]:
