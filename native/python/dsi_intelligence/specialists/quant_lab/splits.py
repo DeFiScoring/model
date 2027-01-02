@@ -30,7 +30,7 @@ class Fold:
     @property
     def training_digest(self) -> str:
         return digest({"known_at": self.known_at, "examples": [
-            [e.entity, e.at, e.sources, e.key, e.used, repr(e.last_label), repr(e.y), e.label_known] for e in self.train
+            [e.identity, e.at, e.sources, e.key, e.used, repr(e.last_label), repr(e.y), e.label_known, e.label_sources] for e in self.train
         ]})
 
 
@@ -58,10 +58,10 @@ def walk_forward(
         end = times[(n + 1) * size] if n < folds else times[-1] + 1
         known_at = start - embargo_ms
         available = examples if training_at is None else training_at(known_at)
-        train = sorted(known_before(available, start, embargo_ms=embargo_ms), key=lambda e: (e.at, e.entity))
+        train = sorted(known_before(available, start, embargo_ms=embargo_ms), key=lambda e: (e.at, e.identity))
         if len(train) < min_train:
             fail("abstained", "too_few_examples_to_train")
-        predictions = sorted((e for e in examples if start <= e.at < end), key=lambda e: (e.at, e.entity))
+        predictions = sorted((e for e in examples if start <= e.at < end), key=lambda e: (e.at, e.identity))
         groups = {g for e in train for g in e.sources}
         apart = [e for e in predictions if groups.isdisjoint(e.sources)]
         test = [e for e in apart if e.y is not None]
@@ -76,13 +76,21 @@ def walk_forward(
 
 def scoreable_folds(folds: Sequence[Fold], labelled: Sequence[Example]) -> list[Fold]:
     """Attach observed outcomes after the calendar, membership and quarantine are fixed."""
-    outcomes = {(e.entity, e.at): e for e in labelled}
+    outcomes = {(e.identity, e.at): e for e in labelled}
     if len(outcomes) != len(labelled):
         fail("refused", "duplicate_loss_observation")
     out = []
     for f in folds:
-        test = [replace(e, y=outcome.y, label_known=outcome.label_known)
-                for e in f.predictions if (outcome := outcomes.get((e.entity, e.at))) is not None]
+        test = []
+        for decision in f.predictions:
+            outcome = outcomes.get(decision.identity_at)
+            if outcome is None:
+                continue
+            scored = replace(decision, y=outcome.y, label_known=outcome.label_known,
+                             label_sources=outcome.label_sources, label_status=outcome.label_status, label_event=outcome.label_event)
+            if scored != outcome:
+                fail("refused", "outcome_decision_inputs_mismatch")
+            test.append(scored)
         if not test:
             fail("abstained", "no_test_outcomes")
         out.append(replace(f, test=test, dropped={**f.dropped, "test_label_unavailable": len(f.predictions) - len(test)}))
@@ -104,7 +112,7 @@ def leaks(folds: Sequence[Fold], *, proxy_limit: float = 0.98) -> list[Json]:
         add(n, "training_label_known_after_the_test_starts", sum(e.label_known > f.known_at for e in f.train))
         add(n, "training_example_from_the_test_time", sum(e.at >= f.start for e in f.train))
         add(n, "group_on_both_sides", len({g for e in f.train for g in e.sources} & {g for e in held for g in e.sources}))
-        add(n, "example_twice", len(both) - len({(e.entity, e.at) for e in both}))
+        add(n, "example_twice", len(both) - len({(e.identity, e.at) for e in both}))
         for name in sorted(f.train[0].x):
             if separation(f.train, name) >= proxy_limit:
                 out.append({"fold": n, "code": "feature_gives_the_label_away", "count": 1, "feature": name})

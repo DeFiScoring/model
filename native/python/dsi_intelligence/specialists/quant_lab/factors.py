@@ -21,12 +21,12 @@ from ...core.kit import has_exactly, is_int
 from ...core.times import iso, utc_ms
 from .cohort import compare, read_cohort
 from .experiment import refuse_real_run
-from .features import Example, build, check_manifest
+from .features import Example, build, check_manifest, observation_scope, scoped_subject, visible_rows
 from .metrics import rounded
 from .models import solve
 
 Json = dict[str, Any]
-STUDY, RESULT = "dsi.lab-factor-study.v1", "dsi.lab-factor-result.v1"
+STUDY, RESULT = "dsi.lab-factor-study.v2", "dsi.lab-factor-result.v2"
 PLAN = ("id", "factors", "dropped", "min_entities", "min_dates", "block_dates", "draws", "seed", "regimes", "frozen_at")
 ALPHA, ROUNDS = 0.05, 400
 #: Shares of the entities on which a relation that was shown is looked for again.
@@ -79,7 +79,7 @@ def freeze(plan: Mapping[str, Any], *, manifest: Mapping[str, Any], cohort: Mapp
         fail("refused", "block_shorter_than_the_horizon")
     if len(tried) / (plan["draws"] + 1) > ALPHA:
         fail("refused", "too_few_draws_for_so_many_tests")
-    read_cohort(cohort)
+    read_cohort(cohort, require_scoped=True)
     body = {
         "schema": STUDY, **{k: plan[k] for k in PLAN}, "tests": len(tried), "error_rate": ALPHA, "correction": CORRECTION,
         "horizon_seconds": m["label"]["horizon_seconds"],
@@ -132,7 +132,7 @@ class _Table:
             if x is None or y is None:
                 self.skipped["outcome_equal" if y is None else "factor_equal_or_missing"] += 1
                 continue
-            self.rows.append((at, tuple(e.entity for e in es), x, y))
+            self.rows.append((at, tuple(e.identity for e in es), x, y))
         self.each = [(at, _dot(x, y)) for at, _, x, y in self.rows]
 
     def mean(self) -> float:
@@ -207,9 +207,9 @@ def assess(examples: Sequence[Example], study: Mapping[str, Any], *, normal: str
             fail("refused", "leakage_found", "feature_known_after_its_time")
         days[e.at].append(e)
     for es in days.values():
-        es.sort(key=lambda e: e.entity)
+        es.sort(key=lambda e: e.identity)
     names, least = [f["name"] for f in study["factors"]], study["min_entities"]
-    everyone = sorted({e.entity for e in examples})
+    everyone = sorted({e.identity for e in examples})
     orders = _orders(everyone, study["draws"], f"{study['seed']}/orders")
     tables = {n: _Table(days, lambda e, n=n: e.x[n], normal, least) for n in names}
     last = _Table(days, lambda e: _last(e, normal), normal, least)
@@ -295,7 +295,7 @@ def _fewer(days: Mapping[int, Sequence[Example]], everyone: Sequence[str], facto
     steps: list[Json] = []
     for share in SHARES:
         kept = sorted(mixed[: math.ceil(len(mixed) * share)])
-        t = _Table({at: [e for e in es if e.entity in set(kept)] for at, es in days.items()}, lambda e: e.x[factor["name"]], normal, study["min_entities"])
+        t = _Table({at: [e for e in es if e.identity in set(kept)] for at, es in days.items()}, lambda e: e.x[factor["name"]], normal, study["min_entities"])
         shown = False
         if len(t.each) >= study["min_dates"]:
             # The strictest factor of the correction, because the other factors are not tested again.
@@ -317,16 +317,27 @@ def run_study(data: Mapping[str, Any], study: Mapping[str, Any], *, frozen_diges
     now = freeze({k: study[k] for k in PLAN}, manifest=data["manifest"], cohort=data["cohort"], times=data["times"], until=data["until"])
     if now["digest"] != frozen_digest:
         fail("refused", "data_differs_from_the_frozen_study")
-    examples, left_out = build(data["manifest"], data["rows"], data["times"], until=data["until"])
     label = data["manifest"]["label"]
+    span = label["horizon_seconds"] * 1000
+    cohort = read_cohort(data["cohort"], require_scoped=True)
+    rows = visible_rows(data["rows"], data["until"])
+    exclusions: dict[tuple[str, int], str] = {}
+    eligibility = {t: cohort.at(t) for t in data["times"]}
+    examples, left_out = build(data["manifest"], rows, data["times"], until=data["until"], exclusions=exclusions,
+                               exit_at=lambda identity, at, cutoff: cohort.outcome_exit(identity, at, cutoff, span),
+                               coverage_gap=lambda identity, at, cutoff: cohort.coverage_gap(identity, at, cutoff, span),
+                               eligible=lambda identity, at: identity in eligibility[at], declared=cohort.subjects)
+    subjects = {scoped_subject(r["entity"], observation_scope(r["entity"], r["scope"])) for r in rows}
     examples, survivorship = compare(
-        read_cohort(data["cohort"]), examples, {r["entity"] for r in data["rows"]}, data["times"], span=label["horizon_seconds"] * 1000, until=data["until"])
+        cohort, examples, subjects, data["times"], span=span, until=data["until"], exclusions=exclusions)
+
     if not examples:
         fail("abstained", "no_examples")
     found = assess(examples, study, normal=label["classes"][0] if label["kind"] == "class" else None)
     out = rounded({
         "schema": RESULT, "id": study["id"], "use": "research_only", "qualification": "unqualified", "notice": NOTICE, "synthetic": True,
         "study_digest": frozen_digest,
-        "rows_digest": digest(data["rows"]), "tests": study["tests"], "dropped": study["dropped"], "error_rate": ALPHA, "correction": CORRECTION,
+        "rows_digest": digest(sorted(rows, key=lambda r: r["id"])), "tests": study["tests"], "dropped": study["dropped"],
+        "error_rate": ALPHA, "correction": CORRECTION,
         "examples": len(examples), "left_out": left_out, "survivorship": survivorship, "factors": {n: r for n, r in found.items() if not only or n in only}})
     return {**out, "digest": digest(out)}
