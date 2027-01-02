@@ -327,6 +327,12 @@ class _Import:
         seen = (record or {}).get("last_exported_at") or (last["exported_at"] if last else None)
         eval_holdout = m.get("eval_holdout") is True or evaluation_path(m["path"])
         class_key = _class_key(m, eval_holdout)
+        subject = {**m, "object_digest": m["sha256"], "catalogue_bound": bool(last and last.get("catalogue_bound"))}
+        if not _shut(m) and not eval_holdout and not self._folder.permits(subject):
+            reason = "catalogue_source_not_current"
+            self.reasons[reason] = self.reasons.get(reason, 0) + 1
+            self._line(candidate_id, m, "refused", reason)
+            return
 
         same = lambda v: (
             v["object_digest"] == m["sha256"] and v["revision"] == m["revision"] and v["class_key"] == class_key
@@ -385,6 +391,7 @@ class _Import:
         return None, "revision_content_conflict" if conflict else "older_revision" if older else "revision_order_unknown" if unordered else None
 
     def _version(self, m: Record, p: Record, number: int, class_key: str, eval_holdout: bool) -> Record:
+        parent_scope = self._folder.scope_of(m["parent_key"])
         return {
             "version": number, "revision": m["revision"], "object_digest": m["sha256"], "class_key": class_key, "outcome": p["outcome"], "reason": p["reason"],
             "source_key": m["source_key"], "parent_key": m["parent_key"], "modified_at": m["modified_at"], "access_class": m["access_class"],
@@ -395,6 +402,7 @@ class _Import:
             **({"family": m["family"]} if truthy(m.get("family")) else {}),
             **({"attribution": m["attribution"]} if "attribution" in m else {}),
             **({"catalogue_bound": True} if self._folder.known(m["source_key"]) else {}),
+            **({"catalogue_parent_scope": parent_scope} if parent_scope is not None else {}),
             **({"eval_holdout": True} if eval_holdout else {}),
             **({"open_tabs": _open_tabs(m)} if "tabs" in m else {}),
         }
@@ -453,8 +461,23 @@ class _Ancestry:
             parent = self._container.get(parent) or self.current.get(parent, {}).get("parent_key")
         return list(keys)
 
-    def unavailable(self, keys: list[str]) -> bool:
-        return any(v["outcome"] in ("held", "withheld") or not self.folder.permits(v) for key in keys if (v := self.current.get(key)) is not None)
+    def _bound_parent(self, v: Record) -> bool:
+        parent = v["parent_key"]
+        if not self.folder.known(parent):
+            return "catalogue_parent_scope" not in v
+        scope = self.folder.scope_of(parent)
+        return scope is not None and v.get("catalogue_parent_scope") == scope
+
+    def unavailable(self, version: Record, keys: list[str]) -> bool:
+        if not self._bound_parent(version):
+            return True
+        for key in keys:
+            v = self.current.get(key)
+            if self.folder.known(key) and (v is None or v["outcome"] != "candidate"):
+                return True
+            if v is not None and (v["outcome"] in ("held", "withheld") or not self.folder.permits(v) or not self._bound_parent(v)):
+                return True
+        return False
 
 
 def list_candidates(store: Store, *, candidate_id: str | None = None) -> list[Record]:
@@ -473,7 +496,7 @@ def list_candidates(store: Store, *, candidate_id: str | None = None) -> list[Re
         ancestors = ancestry.above(v)
         parents = [ancestry.current[k] for k in ancestors if k in ancestry.current]
         # What was derived from a withheld source is withheld with it.
-        if ancestry.unavailable(ancestors):
+        if ancestry.unavailable(v, ancestors):
             continue
         version = {**v, "access_class": max((x["access_class"] for x in parents), key=_ACCESS_ORDER.index)}
         holdout = v["object_digest"] in marked or any(x.get("eval_holdout") for x in parents)
@@ -524,10 +547,10 @@ def resolve_citation(store: Store, citation: Record) -> str | None:
     ancestry = _Ancestry(records, folder)
     for r in records.values():
         current = r["versions"][-1]
-        if ancestry.unavailable(ancestry.above(current)):
+        if ancestry.unavailable(current, ancestry.above(current)):
             continue
         for v in r["versions"]:
-            if v["revision"] != c["revision"] or not folder.permits(v, historical=True) or ancestry.unavailable(ancestry.above(v)):
+            if v["revision"] != c["revision"] or not folder.permits(v, historical=True) or ancestry.unavailable(v, ancestry.above(v)):
                 continue
             d = next((d for d in _documents_of(store, v) if (d["source_key"], d["object_digest"], d["text_digest"]) == want), None)
             if d is None:

@@ -65,6 +65,23 @@ The catalogue refuses missing folders, incomplete listings, conflicting placemen
 
 The optional binding step requires one catalogued root and an exact match between the file paths, sizes and exported-byte digests of the local export and its latest checked observation. This works for exports whose metadata includes the names and digests of the files as delivered. For example, separately generated Office exports may require the exporter to record the delivered filename and digest. Drive metadata without a delivered-byte digest can be catalogued. It cannot verify a local document. Sources start held. A subsequent change of provider revision requires a new review, even when the bytes match. If a newer observation arrives after inventory, repeat inventory before approved import.
 
+### Synchronization and recovery
+
+Keep using the same approved folder root. A complete unchanged capture advances the observation time without adding another
+content revision. A delayed conflicting capture is refused, including one taken in the gap between a content change and a
+later unchanged capture. A different root requires a separately reviewed store.
+
+The capture command records the digest of the complete catalogue in
+`DSI_HOME/watermarks/research-drive-catalogue.sha256` before replacing the current catalogue. Candidate and citation reads,
+bound inventory and imports stop when the catalogue is missing, restored to older bytes or inconsistent with the retained
+watermark. If writing the catalogue was interrupted, use the same paired observation to finish the marked transition. If the
+current catalogue was lost, restore the matching catalogue from a separately retained copy. Keep the latest watermark when
+restoring the research directory. Existing catalogues receive a watermark when an operator records the next verified observation.
+
+Use the current published catalogue, exact provider revision and delivered bytes before admitting new derivatives. The
+intake can propose release withdrawals. The existing independently signed notice remains required to revoke a published
+generation, invalidate cached context and retire derived release artifacts.
+
 The runtime consumes only the operator's offline observation file. An independent real-data rehearsal still needs the currently authorized export, the original register, and a second reviewer. The tests use invented register tabs, titles, IDs and values. The public 95-tab count and available sheet names shape the fixture.
 
 `decide_alias()` and `to_upstream_bundle()` remain library interfaces for reviewed crosswalks and the product importer.
